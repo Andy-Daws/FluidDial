@@ -399,7 +399,7 @@ extern "C" void handle_other(char* line) {
     // Route to the streaming JSON parser if either (a) this line opens a
     // new JSON object, or (b) a previous chunk left the outer brace open.
     // FluidNC sends {"files":[...]} etc. without the [MSG:JSON:...] wrapper
-    // and splits the body across multiple lines for large file/macro lists.
+    // and splits the body across multiple lines for large file lists.
     if (*line == '{' || json_in_progress()) {
         handle_json(line);
         return;
@@ -431,10 +431,6 @@ extern "C" void show_error(int error) {
         // "error:N" without a JSON wrapper ends an in-flight document.
         json_reset_depth();
     }
-    // Telnet returns bare "error:N" with no JSON wrapper when $File/SendJSON
-    // is rejected (file not present, etc). Without this hook the macro chain
-    // sits on "Reading Macros" forever because endDocument never fires.
-    file_request_failed_advance();
     request_redisplay();
 }
 

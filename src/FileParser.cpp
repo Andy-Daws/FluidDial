@@ -11,10 +11,6 @@
 #include <JsonStreamingParser.h>
 #include <JsonListener.h>
 
-#include "MacroItem.h"
-
-extern Menu macroMenu;
-
 fileinfo              fileInfo;
 std::vector<fileinfo> fileVector;
 
@@ -105,351 +101,6 @@ public:
     }
 } filesListListener;
 
-std::vector<Macro*> macros;
-
-class MacroListListener : public JsonListener {
-private:
-    std::string* _valuep;
-
-    std::string _name;
-    std::string _filename;
-    std::string _target;
-
-public:
-    void whitespace(char c) override {}
-
-    void startDocument() override {}
-    void startArray() override { macroMenu.removeAllItems(); }
-    void startObject() override {
-        _name.clear();
-        _target.clear();
-        _filename.clear();
-    }
-
-    void key(const char* key) override {
-        if (strcmp(key, "name") == 0) {
-            _valuep = &_name;
-            return;
-        }
-        if (strcmp(key, "filename") == 0) {
-            _valuep = &_filename;
-            return;
-        }
-        if (strcmp(key, "target") == 0) {
-            _valuep = &_target;
-            return;
-        }
-        _valuep = nullptr;
-    }
-
-    void value(const char* value) override {
-        if (_valuep) {
-            *_valuep = value;
-        }
-    }
-
-    void endArray() override {}
-    void endObject() override {
-        if (_target == "ESP") {
-            _filename.insert(0, "/localfs");
-        } else if (_target == "SD") {
-            _filename.insert(0, "/sd");
-        } else {
-            return;
-        }
-        macroMenu.addItem(new MacroItem { _name.c_str(), _filename });
-    }
-
-    void endDocument() override {
-        current_scene->onFilesList();
-        init_listener();
-    }
-} macroLinesListener;
-
-class MacrocfgListener : public JsonListener {
-private:
-    std::string* _valuep;
-
-    std::string _name;
-    std::string _filename;
-    std::string _target;
-
-    int _level = 0;
-
-public:
-    void whitespace(char c) override {}
-
-    void startDocument() override {}
-    void startArray() override { macroMenu.removeAllItems(); }
-    void startObject() override {
-        if (++_level = 2) {
-            _name.clear();
-            _target.clear();
-            _filename.clear();
-        }
-    }
-    void key(const char* key) override {
-        if (strcmp(key, "name") == 0) {
-            _valuep = &_name;
-            return;
-        }
-        if (strcmp(key, "filename") == 0) {
-            _valuep = &_filename;
-            return;
-        }
-        if (strcmp(key, "target") == 0) {
-            _valuep = &_target;
-            return;
-        }
-        _valuep = nullptr;
-    }
-
-    void value(const char* value) override {
-        if (_valuep) {
-            *_valuep = value;
-        }
-    }
-
-    void endArray() override {
-        // Otherwise this is the end
-        current_scene->onFilesList();
-        parser.setListener(pInitialListener);
-    }
-    void endObject() override {
-        if (--_level = 1) {
-            if (_target == "ESP") {
-                _filename.insert(0, "/localfs");
-            } else if (_target == "SD") {
-                _filename.insert(0, "/sd");
-            } else {
-                return;
-            }
-            macroMenu.addItem(new MacroItem { _name.c_str(), _filename });
-            return;
-        }
-    }
-
-    void endDocument() override {}
-} macrocfgListener;
-
-class PreferencesListener : public JsonListener {
-private:
-    std::string* _valuep;
-
-    std::string _name;
-    std::string _filename;
-    std::string _target;
-    std::string _key;
-
-    int  _level             = 0;
-    bool _in_macros_section = false;
-
-public:
-    void whitespace(char c) override {}
-
-    void startDocument() override {}
-    void startArray() override {
-        if (_in_macros_section) {
-            macroMenu.removeAllItems();
-        }
-    }
-    void endArray() override {
-        if (_in_macros_section) {
-            _in_macros_section = false;
-            current_scene->onFilesList();
-        }
-    }
-
-    void startObject() override { ++_level; }
-    void key(const char* key) override {
-        _key = key;
-#ifdef FNC_RX_TRACE
-        // Surface every key the preferences listener actually sees, with its
-        // depth-from-listener-perspective, so we can verify the structure
-        // matches what _level == 2 expects.
-        dbg_printf("[prefs] L%d key=%s\n", _level, key);
-#endif
-        if (_level < 2) {
-            // The only thing we care about is the macros section at level 2
-            return;
-        }
-        if (_level == 2 && (strcmp(key, "macros") == 0)) {
-            _in_macros_section = true;
-            return;
-        }
-        if (_in_macros_section) {
-            if (strcmp(key, "action") == 0) {
-                _valuep = &_filename;
-                return;
-            }
-            if (strcmp(key, "type") == 0) {
-                _valuep = &_target;
-                return;
-            }
-            if (strcmp(key, "name") == 0) {
-                _valuep = &_name;
-                return;
-            }
-            // Ignore id, icon, and key fields
-            _valuep = nullptr;
-        }
-    }
-
-    void value(const char* value) override {
-        if (_valuep) {
-            *_valuep = value;
-            _valuep  = nullptr;
-        }
-    }
-
-    void endObject() override {
-        --_level;
-        if (_in_macros_section) {
-            if (_target == "FS") {
-                _filename.insert(0, "/localfs/");
-            } else if (_target == "SD") {
-                _filename.insert(0, "/sd/");
-            } else if (_target == "CMD") {
-                _filename.insert(0, "cmd:");
-            } else {
-                return;
-            }
-            macroMenu.addItem(new MacroItem { _name.c_str(), _filename });
-            return;
-        }
-        if (_level == 0) {
-            parser.setListener(pInitialListener);
-        }
-    }
-
-    void endDocument() override {}
-} preferencesListener;
-
-JsonStreamingParser* macro_parser;
-
-bool reading_macros = false;
-
-void request_json_file(const char* name) {
-    send_linef("$File/SendJSON=/%s", name);
-    parser_needs_reset = true;
-}
-
-// Track which file request is in flight so we can advance the macro
-// chain if FluidNC rejects it with a bare "error:N" (Telnet's terse
-// error form, no JSON wrapper). Without this, a rejection on
-// $File/SendJSON=macrocfg.json never unblocks the chain and the macro
-// menu sits forever on "Reading Macros". Cleared either via the success
-// path (try_next_macro_file from JSON endDocument) or via the failure
-// path (file_request_failed_advance from show_error).
-static JsonListener* s_pending_file_listener = nullptr;
-
-// Cooldown millisecond stamp from the last chain advance. FluidNC over
-// Telnet can emit a bare "error:N" for a failed file request AFTER it
-// has already wrapped that failure in a JSON-status response — by then
-// the chain has advanced to the next file and the stray error byte
-// would falsely advance again. Within this window the second advance
-// is suppressed.
-static uint32_t s_chain_advance_at_ms = 0;
-static constexpr uint32_t CHAIN_ADVANCE_COOLDOWN_MS = 250;
-
-void request_macro_list_wu2() {
-#ifdef FNC_RX_TRACE
-    dbg_printf("[macro-chain] request macrocfg.json (wu2)\n");
-#endif
-    s_pending_file_listener = &macrocfgListener;
-    request_json_file("macrocfg.json");
-}
-void request_macro_list_wu3() {
-#ifdef FNC_RX_TRACE
-    dbg_printf("[macro-chain] request preferences.json (wu3)\n");
-#endif
-    s_pending_file_listener = &preferencesListener;
-    request_json_file("preferences.json");
-}
-
-void try_next_macro_file(JsonListener* listener) {
-    s_pending_file_listener = nullptr;
-    s_chain_advance_at_ms   = milliseconds();
-    // We use schedule_action to avoid reentering
-    // the parser code.
-    if (!listener) {
-#ifdef FNC_RX_TRACE
-        dbg_printf("[macro-chain] start -> wu2\n");
-#endif
-        schedule_action(request_macro_list_wu2);
-        return;
-    }
-    if (listener == &preferencesListener) {
-#ifdef FNC_RX_TRACE
-        dbg_printf("[macro-chain] preferences exhausted -> No Macros\n");
-#endif
-        current_scene->onError("No Macros");
-        return;
-    }
-    if (listener == &macrocfgListener) {
-#ifdef FNC_RX_TRACE
-        dbg_printf("[macro-chain] macrocfg miss -> wu3\n");
-#endif
-        schedule_action(request_macro_list_wu3);
-    }
-}
-
-// Called from show_error in FluidNCModel.cpp. If a macrocfg.json or
-// preferences.json request is in flight when FluidNC returns a bare
-// error:N (no JSON wrapper), advance the chain as if endDocument had
-// fired with non-ok status. Without this the macro chain hangs forever
-// on the "Reading Macros" screen when Telnet rejects $File/SendJSON.
-//
-// Suppress when json_in_progress(): FluidNC interleaves messages on the
-// wire, so an error:N from a previously-failed request can arrive AFTER
-// the next request's JSON has started streaming. Advancing in that case
-// kills a healthy in-flight document and shows "No Macros" even though
-// the macros are right there in the buffer.
-extern "C" void file_request_failed_advance() {
-    if (json_in_progress()) {
-#ifdef FNC_RX_TRACE
-        dbg_printf("[macro-chain] stale error suppressed (JSON in flight)\n");
-#endif
-        return;
-    }
-    // Suppress stray error bytes that arrive immediately after a
-    // chain advance — they belong to the request we just transitioned
-    // away from, not the one that's now pending.
-    if (s_chain_advance_at_ms != 0 &&
-        (milliseconds() - s_chain_advance_at_ms) < CHAIN_ADVANCE_COOLDOWN_MS) {
-#ifdef FNC_RX_TRACE
-        dbg_printf("[macro-chain] stale error suppressed (advance cooldown)\n");
-#endif
-        return;
-    }
-    JsonListener* l = s_pending_file_listener;
-    if (l) {
-#ifdef FNC_RX_TRACE
-        dbg_printf("[macro-chain] file request failed, advancing from %s\n",
-                   l == &macrocfgListener ? "macrocfg" :
-                   l == &preferencesListener ? "preferences" : "?");
-#endif
-        s_pending_file_listener = nullptr;
-        try_next_macro_file(l);
-    }
-}
-
-void request_macros() {
-    try_next_macro_file(nullptr);
-}
-
-void init_macro_parser() {
-    macro_parser = new JsonStreamingParser();
-    macro_parser->setListener(&macroLinesListener);
-}
-
-void macro_parser_parse_line(const char* line) {
-    char c;
-    while ((c = *line++) != '\0') {
-        macro_parser->parse(c);
-    }
-}
-
 class FileLinesListener : public JsonListener {
 private:
     bool _in_array;
@@ -461,21 +112,11 @@ public:
 
     void startDocument() override {}
     void startArray() override {
-        if (reading_macros) {
-            reading_macros = false;
-            init_macro_parser();
-            return;
-        }
         fileLines.clear();
         _in_array = true;
     }
     void endArray() override {
         _in_array = false;
-        if (macro_parser) {
-            delete macro_parser;
-            macro_parser = nullptr;
-            parser.setListener(pInitialListener);
-        }
         // init_listener();
     }
 
@@ -489,10 +130,6 @@ public:
     }
 
     void value(const char* value) override {
-        if (macro_parser) {
-            macro_parser_parse_line(value);
-            return;
-        }
         if (_in_array) {
             fileLines.push_back(value);
         }
@@ -508,85 +145,30 @@ public:
     void endDocument() override {}
 } fileLinesListener;
 
-bool is_file(const char* str, const char* filename) {
-    const char* s = strstr(str, filename);
-    return s && strlen(s) == strlen(filename);
-}
-
 class InitialListener : public JsonListener {
 private:
     // Some keys are handled immediately and some have to wait
     // for the value.  key_t records the latter type.
     typedef enum {
         NONE,
-        PATH,
-        CMD,
-        ARGUMENT,
-        STATUS,
         ERROR,
     } key_t;
 
     key_t _key;
 
-    std::string _cmd;
-    std::string _argument;
-    std::string _status;
-
-    bool _is_json_file = false;
-
-    JsonListener* _file_listener = nullptr;
-
 public:
     void whitespace(char c) override {}
-    void startDocument() override {
-        _key          = NONE;
-        _is_json_file = false;
-        _status       = "ok";
-    }
+    void startDocument() override { _key = NONE; }
     void value(const char* value) override {
-        switch (_key) {
-            case PATH:
-                // Old style json encapsulated in file lines array
-                reading_macros = is_file(value, "macrocfg.json");
-                break;
-            case CMD:
-                _cmd = value;
-                if (strcmp(value, "$File/SendJSON") == 0) {
-                    _is_json_file = true;
-                }
-                break;
-            case ARGUMENT:
-                _argument = value;
-                if (_is_json_file) {
-                    _is_json_file = false;
-                    if (is_file(value, "macrocfg.json")) {
-                        _file_listener = &macrocfgListener;
-                    } else if (is_file(value, "preferences.json")) {
-                        _file_listener = &preferencesListener;
-                    } else {
-                        _file_listener = nullptr;
-                    }
-                }
-                break;
-            case STATUS:
-                _status = value;
-                break;
-            case ERROR:
-                current_scene->onError(value);
-                break;
+        if (_key == ERROR) {
+            current_scene->onError(value);
         }
         _key = NONE;
     }
 
     void endArray() override {}
     void endObject() override { parser_needs_reset = true; }
-    void endDocument() override {
-        parser_needs_reset = true;
-        if (_status != "ok" && _file_listener) {
-            _status = "ok";
-            try_next_macro_file(_file_listener);
-        }
-    }
+    void endDocument() override { parser_needs_reset = true; }
     void startArray() override {}
     void startObject() override {}
 
@@ -600,30 +182,8 @@ public:
             parser.setListener(&fileLinesListener);
             return;
         }
-        if (strcmp(key, "result") == 0) {
-            if (_file_listener) {
-                parser.setListener(_file_listener);
-            }
-            return;
-        }
 
         // Keys where we must wait for the value
-        if (strcmp(key, "path") == 0) {
-            _key = PATH;
-            return;
-        }
-        if (strcmp(key, "cmd") == 0) {
-            _key = CMD;
-            return;
-        }
-        if (strcmp(key, "argument") == 0) {
-            _key = ARGUMENT;
-            return;
-        }
-        if (strcmp(key, "status") == 0) {
-            _key = STATUS;
-            return;
-        }
         if (strcmp(key, "error") == 0) {
             _key = ERROR;
             return;
@@ -651,7 +211,6 @@ void init_file_list() {
 }
 
 void request_file_preview(const char* name, int firstline, int nlines) {
-    reading_macros = false;
     send_linef("$File/ShowSome=%d:%d,%s", firstline, firstline + nlines, name);
     // parser.reset();
 }
@@ -682,7 +241,7 @@ void json_reset_depth() {
 // Feed a chunk into the parser one char at a time, counting outer-brace
 // depth as we go. Tracks string state (incl. backslash escapes) across
 // chunk boundaries so '{' and '}' inside JSON string values — for
-// example a macro action like "G92 Z{z}" — don't inflate the counter
+// example a G-code string like "G92 Z{z}" — don't inflate the counter
 // and prevent the document from ever returning to depth 0.
 static void parser_feed_line(const char* line) {
     char c;
@@ -725,7 +284,7 @@ extern "C" void handle_json(const char* line) {
 #endif
     // Only reset the parser at a document boundary, never mid-stream — a reset
     // in the middle of a multi-chunk document loses the in-flight state and
-    // the macro list comes back empty.
+    // the document comes back incomplete.
     if (parser_needs_reset && s_json_depth == 0) {
         parser_needs_reset = false;
         parser.setListener(pInitialListener);

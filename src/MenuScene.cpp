@@ -10,6 +10,17 @@
 
 void noop(void* arg) {}
 
+// TEMPORARY (Version_2): greying out the main-menu icons while FluidNC is
+// disconnected is turned OFF, so every screen can be opened and tested on
+// the bench without a controller attached.
+// TO REVERSE: set this to 1 (or delete the #if/#else/#endif in
+// MenuScene::onEntry() below, keeping the original disableIcons() branch).
+// Original behaviour: when disconnected, every icon except Settings is
+// disabled and can't be opened.
+#ifndef DISABLE_ICONS_WHEN_DISCONNECTED
+#    define DISABLE_ICONS_WHEN_DISCONNECTED 0
+#endif
+
 const int buttonRadius = 30;
 
 static const char* menu_help_text[] = { "FluidDial",
@@ -42,10 +53,10 @@ extern Scene homingScene;
 //extern Scene joggingScene;
 //extern Scene joggingScene2;
 extern Scene multiJogScene;
-extern Scene probingScene;
-extern Scene toolchangeScene;
+extern Scene blank1Scene;
+extern Scene blank2Scene;
 extern Scene statusScene;
-extern Scene macroMenu;
+extern Scene blank3Scene;
 
 #ifdef USE_WMB_FSS
 extern Scene wmbFileSelectScene;
@@ -61,8 +72,8 @@ extern Scene aboutScene;
 IB statusButton("Status", &statusScene, "statustp.png");
 IB homingButton("Homing", &homingScene, "hometp.png");
 IB jogButton("Jog", &jogScene, "jogtp.png");
-IB probeButton("Probe", &probingScene, "probetp.png");
-IB toolchangeButton("Tools", &toolchangeScene, "toolchangetp.png");
+IB blank1Button("Blank_1", &blank1Scene, "blank1tp.png");
+IB blank2Button("Blank_2", &blank2Scene, "blank2tp.png");
 
 #ifdef USE_WMB_FSS
 IB filesButton("Files", &wmbFileSelectScene, "filestp.png");
@@ -70,7 +81,7 @@ IB filesButton("Files", &wmbFileSelectScene, "filestp.png");
 IB filesButton("Files", &fileSelectScene, "filestp.png");
 #endif
 
-IB controlButton("Macros", &macroMenu, "macrostp.png");
+IB blank3Button("Blank_3", &blank3Scene, "blank3tp.png");
 #ifdef USE_WIFI
 // WiFi scene replaces About button; will reintroduce display orientation later
 extern WiFiSetupScene wifiSetupScene;
@@ -86,29 +97,36 @@ public:
         statusButton.disable();
         homingButton.disable();
         jogButton.disable();
-        probeButton.disable();
-        toolchangeButton.disable();
+        blank1Button.disable();
+        blank2Button.disable();
         filesButton.disable();
-        controlButton.disable();
+        blank3Button.disable();
         setupButton.enable();
     }
     void enableIcons() {
         statusButton.enable();
         homingButton.enable();
         jogButton.enable();
-        probeButton.enable();
-        toolchangeButton.enable();
+        blank1Button.enable();
+        blank2Button.enable();
         filesButton.enable();
-        controlButton.enable();
+        blank3Button.enable();
         setupButton.enable();
     }
     void onEntry(void* arg) {
         PieMenu::onEntry(arg);
+#if DISABLE_ICONS_WHEN_DISCONNECTED
+        // Original behaviour: grey out all icons but Settings when disconnected.
         if (state == Disconnected) {
             disableIcons();
         } else {
             enableIcons();
         }
+#else
+        // TEMPORARY (Version_2): always enabled, even when disconnected.
+        // See DISABLE_ICONS_WHEN_DISCONNECTED at the top of this file to reverse.
+        enableIcons();
+#endif
     }
     void onTouchClick() override {
         if (touchIsCenter() && state == Alarm) {
@@ -143,10 +161,10 @@ Scene* initMenus() {
     menuScene.addItem(&statusButton);
     menuScene.addItem(&homingButton);
     menuScene.addItem(&jogButton);
-    menuScene.addItem(&probeButton);
-    menuScene.addItem(&toolchangeButton);
+    menuScene.addItem(&blank1Button);
+    menuScene.addItem(&blank2Button);
     menuScene.addItem(&filesButton);
-    menuScene.addItem(&controlButton);
+    menuScene.addItem(&blank3Button);
     menuScene.addItem(&setupButton);
 
     return &menuScene;

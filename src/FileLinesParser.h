@@ -10,7 +10,6 @@ extern std::string dirName;
 extern int         dirLevel;
 
 extern void request_file_list();
-extern void request_macro_list();
 
 extern std::vector<std::string> fileLines;
 

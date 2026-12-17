@@ -17,16 +17,6 @@ extern std::vector<fileinfo> fileVector;
 
 extern void request_file_list(const char* dirname);
 
-struct Macro {
-    std::string name;
-    std::string filename;
-    std::string target;
-};
-
-extern std::vector<Macro*> macros;
-
-extern void request_macros();
-
 extern void request_file_preview(const char* name, int firstline, int lastline);
 
 extern std::string current_filename;
@@ -44,9 +34,3 @@ bool json_in_progress();
 // (socket close, "ok"/"error:" delimiter, $-response) ends the document
 // abruptly so the next legitimate document starts with a clean parser.
 void json_reset_depth();
-
-// Called from show_error when FluidNC returns a bare "error:N" (no JSON
-// wrapper, as Telnet does). Advances the macro file chain so the
-// "Reading Macros" UI doesn't hang when a $File/SendJSON request was
-// rejected. No-op if no file request is currently in flight.
-extern "C" void file_request_failed_advance();
