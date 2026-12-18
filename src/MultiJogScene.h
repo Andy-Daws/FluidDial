@@ -1,0 +1,638 @@
+// Copyright (c) 2023 Mitch Bradley
+// Use of this source code is governed by a GPLv3 license that can be found in the LICENSE file.
+
+#pragma once
+
+#include "Config.h"
+
+#include "Scene.h"
+#include "ConfirmScene.h"
+#include "e4math.h"
+#include "System.h"  // dbg_printf()
+
+//   Jog tracing — enable with -DJOG_TRACE
+//   flow: 0=Blocking(UART) 1=Timed(ESP-NOW horizon) 2=Window(Telnet ok-count)
+//   o=<outstanding queue ms, Timed>  w=<un-acked $J lines, Window>
+//   J s  send   t=<ms> a=<accum> dt=<ms since last send> f=<feed mm/min>
+//               e=<estimated exec ms> o=<...> w=<...> b=<send block ms>
+//   J rev        direction reversal -> JogCancel issued
+//   J DROP       dynamic jog skipped: flow control says hold (o>=cap or w>=window)
+//   J STOP       dial-still timeout -> jog cancelled
+//   J P  send   precise-mode send (b=<send block ms>)
+//   J WAIT queue precise: holding because flow control says hold (see o / w)
+#ifdef JOG_TRACE
+#    define JOG_DBG(...) dbg_printf(__VA_ARGS__)
+#else
+#    define JOG_DBG(...) ((void)0)
+#endif
+
+extern Scene fileSelectScene;
+
+// Version_2: the Jog Help text and the Jog Mode help/settings screen were
+// removed. The green button toggles Dynamic/Precise jog mode directly.
+
+// The Jog scene. HomingScene (HomingScene.cpp) derives from it to reuse the
+// axis letters, axis selection and hand-wheel jogging.
+class MultiJogScene : public Scene {
+protected:
+    // Default to the tenths position: CYD encoder handwheels give many pulses per turn
+    static const int DEFAULT_DIST_INDEX = 1;  // tenths
+    int          _dist_index[6] = { DEFAULT_DIST_INDEX, DEFAULT_DIST_INDEX, DEFAULT_DIST_INDEX, DEFAULT_DIST_INDEX, DEFAULT_DIST_INDEX, DEFAULT_DIST_INDEX };
+    int          max_index() { return 5; }  // 10^3 = 1000;
+    int          min_index() { return 0; }  // 10^3 = 1000;
+    int          _selected_mask = 1 << 0;
+    int          num_axes() { return (n_axes > 0 && n_axes <= 6) ? n_axes : 3; }
+    bool         _cancelling    = false;
+    bool         _cancel_held   = false;
+    // Jog behavior: 1 = Dynamic (paced, handwheel-follow), 0 = Precise (exact
+    // clicks x step size). Persists in NVS
+    int          _dynamic_mode  = 1;
+    // Jog rates, set with the pink "Jog Rate" button and saved in NVS
+    // ("JogRateDyn", "JogRatePrec") so they survive a restart.
+    // Dynamic: the fastest feed a handwheel jog may use, in mm/min (converted
+    // to in/min when the machine is in inches). The actual feed follows the
+    // handwheel speed, down to JOG_RATE_MIN. Choices: 1000, 2000 ... 10000.
+    // Precise: the distance moved per handwheel click, in thousandths of an
+    // inch (converted to mm when the machine is in mm). Choices: 1, 10, 100,
+    // 1000 = 0.001", 0.01", 0.1", 1".
+    int          _jog_rate_dynamic = 10000;
+    int          _jog_rate_precise = 10;
+    static const int JOG_RATE_MIN     = 1000;   // slowest Dynamic feed, mm/min
+    static const int JOG_RATE_DYN_MAX = 10000;  // Dynamic choices: 1000..10000
+    static const int JOG_RATE_DYN_STEP = 1000;
+    static const int JOG_FEED_PRECISE = 10000;  // feed for Precise moves, mm/min
+
+    // Jog Rate editing: the pink button starts a 10 s window in which the
+    // handwheel cycles through the choices for the current mode instead of
+    // jogging. When the window ends, the shown choice is stored.
+    static const uint32_t RATE_EDIT_MS = 10000;
+    bool                  _rate_edit       = false;
+    uint32_t              _rate_edit_end   = 0;
+    int                   _rate_edit_value = 0;  // choice being shown while editing
+
+    // A jog rate in mm/min as a feed in the machine's current units
+    e4_t jog_feed(int rate_mm_per_min) {
+        return e4_from_int(inInches ? (int)(rate_mm_per_min / 25.4f + 0.5f) : rate_mm_per_min);
+    }
+    // Precise step per handwheel click in the machine's units, as e4
+    // (fixed point x10000): 0.001" = 10, or 0.0254 mm = 254.
+    e4_t precise_step() { return (e4_t)_jog_rate_precise * (inInches ? 10 : 254); }
+
+    // MPG jog rate-limiting: accumulate encoder ticks and send at most one
+    // jog command per MPG_INTERVAL_MS to avoid flooding FluidNC's planner queue.
+    static const uint32_t MPG_INTERVAL_MS = 30;   // min spacing between jog commands
+    static const uint32_t MPG_STOP_MS     = 280;  // dial-still time that ends a jog
+    static const uint32_t QUEUE_CAP_MS    = 180;  // max motion kept buffered ahead (Timed)
+
+    static const int      JOG_WINDOW = 8;
+
+    static const uint32_t CANCEL_RESEND_MS = 80;
+    static const uint32_t CANCEL_MIN_MS    = 250;
+    static const uint32_t CANCEL_MAX_MS    = 1500;
+    int      _mpg_accum        = 0;
+    uint32_t _last_mpg_ms      = 0;
+    uint32_t _last_mpg_tick_ms = 0;
+    int8_t   _jog_dir          = 0;   // -1/0/+1: direction of the live dial jog
+    uint32_t _jog_drain_ms     = 0;   // estimated millis() when the buffer empties
+    bool     _mpg_jogging      = false;
+    bool     _cancel_pending   = false;
+    uint32_t _cancel_req_ms    = 0;
+    uint32_t _last_cancel_ms   = 0;
+
+    uint32_t jog_outstanding_ms(uint32_t now) const {
+        int32_t remaining = (int32_t)(_jog_drain_ms - now);
+        return remaining > 0 ? (uint32_t)remaining : 0;
+    }
+
+    bool jog_send_blocked(uint32_t now) {
+        switch (jog_flow_control()) {
+            case JogFlowControl::Window:
+                return jog_window_outstanding() >= JOG_WINDOW;
+            case JogFlowControl::Timed:
+                return jog_outstanding_ms(now) >= QUEUE_CAP_MS;
+            default:
+                return false;
+        }
+    }
+
+    void reset_jog_runtime() {
+        _mpg_jogging      = false;
+        _mpg_accum        = 0;
+        _last_mpg_ms      = 0;
+        _last_mpg_tick_ms = 0;
+        _jog_dir          = 0;
+        _jog_drain_ms     = 0;
+        _cancel_pending   = false;
+        _cancelling       = false;
+        _cancel_held      = false;
+    }
+
+public:
+    MultiJogScene(const char* name = "Jog") : Scene(name, 4) {}
+
+    e4_t distance(int axis) {
+        if (!_dynamic_mode) {
+            return precise_step();  // set with the Jog Rate button
+        }
+        return e4_power10(_dist_index[axis] - num_digits());
+    }
+    bool selected(int axis) { return _selected_mask & (1 << axis); }
+    bool only(int axis) { return _selected_mask == (1 << axis); }
+
+    int  next(int axis) { return (axis < num_axes() - 1) ? axis + 1 : 0; }
+    void select(int axis) { _selected_mask |= 1 << axis; }
+    void unselect(int axis) { _selected_mask &= ~(1 << axis); }
+
+    // Axis letters (X Y Z ...) on one horizontal line where the Y position row
+    // used to be, each centred in an equal-width column across the screen.
+    // The position values that used to follow each letter are no longer shown.
+    // Row centre. At 2.5x scale the letters span about y 65-127, below the
+    // status / "ESP-NOW Not Paired" box (y 24-60) and above the pink Jog Rate
+    // button (y 149-209).
+    static constexpr int   AXIS_ROW_Y      = 106;
+    static constexpr int   AXIS_ROW_HALF_H = 35;    // touch band half-height (letters are ~62px tall)
+    static constexpr float AXIS_TEXT_SCALE = 2.5f;  // 150% larger than the old MEDIUM letters (2x, then +25%)
+
+    int axis_column_w() { return display_short_side() / num_axes(); }
+
+    // Pink on-screen button (data/pink_button.png, 60x60) above the orange
+    // (centre) button: centred horizontally, half way between the Y letter's
+    // original row (y=117) and the button legend line (y=228). No action yet.
+    // Fixed position: it did not move when the axis letters were raised.
+    static constexpr int PINK_BTN_X      = 120;
+    static constexpr int PINK_BTN_Y      = (117 + 228) / 2 + 7;  // 179: moved down 7px
+    static constexpr int PINK_BTN_RADIUS = 30;
+    LGFX_Sprite*         _pink_btn_img   = nullptr;  // decoded once, like the menu icons
+
+    void drawPinkButton() {
+        if (_pink_btn_img == nullptr) {
+            _pink_btn_img = new LGFX_Sprite(&canvas);
+            _pink_btn_img->setColorDepth(canvas.getColorDepth());
+            _pink_btn_img->createSprite(2 * PINK_BTN_RADIUS, 2 * PINK_BTN_RADIUS);
+            drawPngFile(_pink_btn_img, "pink_button.png", 0, 0);
+        }
+        // Colour 0 (black) is transparent, so the corners show the background
+        _pink_btn_img->pushSprite(PINK_BTN_X - PINK_BTN_RADIUS, PINK_BTN_Y - PINK_BTN_RADIUS, 0);
+        // "Jog Rate" legend, styled like the button legends (TINY, in the
+        // button's colour), centred in the space left of the button.
+        int label_x = (PINK_BTN_X - PINK_BTN_RADIUS) / 2;
+        text("Jog Rate", label_x, PINK_BTN_Y, PINK, TINY, middle_center);
+        // Jog rate value for the current mode, centred in the space right of
+        // the button and level with "Jog Rate". Dynamic: top speed in the
+        // machine's units per minute. Precise: step per click in inches.
+        // Shown in yellow while it is being changed with the handwheel.
+        int  rate    = _rate_edit ? _rate_edit_value : (_dynamic_mode ? _jog_rate_dynamic : _jog_rate_precise);
+        int  right_l = PINK_BTN_X + PINK_BTN_RADIUS;
+        char rate_str[12];
+        if (_dynamic_mode) {
+            snprintf(rate_str, sizeof(rate_str), "%d", inInches ? (int)(rate / 25.4f + 0.5f) : rate);
+        } else {
+            snprintf(rate_str, sizeof(rate_str), "%d.%03d\"", rate / 1000, rate % 1000);
+        }
+        text(rate_str, right_l + (display_short_side() - right_l) / 2, PINK_BTN_Y, _rate_edit ? YELLOW : PINK, TINY, middle_center);
+    }
+    // A derived scene that does not draw the pink Jog Rate button returns false
+    virtual bool has_jog_rate_button() { return true; }
+    bool pinkButtonTouched() {
+        int dx = touchX - PINK_BTN_X;
+        int dy = touchY - PINK_BTN_Y;
+        return dx * dx + dy * dy <= PINK_BTN_RADIUS * PINK_BTN_RADIUS;
+    }
+    // Pink "Jog Rate" button: start (or restart) the 10 s edit window
+    void onPinkButtonPress() {
+        cancel_jog();  // the handwheel stops jogging while the rate is edited
+        _mpg_accum       = 0;
+        _rate_edit_value = _dynamic_mode ? _jog_rate_dynamic : _jog_rate_precise;
+        _rate_edit       = true;
+        _rate_edit_end   = millis() + RATE_EDIT_MS;
+        reDisplay();
+    }
+    // One handwheel click while editing: next/previous choice, wrapping round
+    void rate_edit_step(int delta) {
+        if (_dynamic_mode) {
+            const int n = JOG_RATE_DYN_MAX / JOG_RATE_DYN_STEP;  // 10 choices
+            int       i = _rate_edit_value / JOG_RATE_DYN_STEP - 1;
+            i           = ((i + delta) % n + n) % n;
+            _rate_edit_value = (i + 1) * JOG_RATE_DYN_STEP;
+        } else {
+            static const int choices[] = { 1, 10, 100, 1000 };  // thousandths
+            const int        n         = 4;
+            int              i         = 0;
+            while (i < n && choices[i] != _rate_edit_value) {
+                i++;
+            }
+            if (i == n) {
+                i = 0;
+            }
+            i                = ((i + delta) % n + n) % n;
+            _rate_edit_value = choices[i];
+        }
+    }
+    // Store the shown choice and end editing
+    void rate_edit_finish() {
+        // Saved in NVS so the rates survive a restart
+        if (_dynamic_mode) {
+            _jog_rate_dynamic = _rate_edit_value;
+            setPref("JogRateDyn", _jog_rate_dynamic);
+        } else {
+            _jog_rate_precise = _rate_edit_value;
+            setPref("JogRatePrec", _jog_rate_precise);
+        }
+        _rate_edit = false;
+    }
+
+    void drawAxisLetters() {
+        extern const GFXfont* font[];  // Text.cpp
+        int col_w = axis_column_w();
+        canvas.setFont(font[MEDIUM]);
+        canvas.setTextSize(AXIS_TEXT_SCALE);
+        canvas.setTextDatum(middle_center);
+        for (int axis = 0; axis < num_axes(); axis++) {
+            canvas.setTextColor(selected(axis) ? GREEN : DARKGREY);
+            canvas.drawString(axisNumToCStr(axis), col_w * axis + col_w / 2, AXIS_ROW_Y);
+        }
+        canvas.setTextSize(1);  // other drawing assumes unscaled text
+    }
+
+    void reDisplay() {
+        background();
+        drawMenuTitle("Jog");
+        if (state == Idle) {
+            centered_text(_dynamic_mode ? "Dynamic" : "Precise", 36, 65535, TINY);
+        } else {
+            drawStatus();
+        }
+
+        if (state != Jog && _cancelling) {
+            _cancelling = false;
+        }
+        if (_cancelling || _cancel_held) {
+            centered_text("Jog Canceled", 120, RED, MEDIUM);
+        } else {
+            drawAxisLetters();
+            if (state == Jog) {
+                centered_text("Touch to cancel jog", 185, YELLOW, TINY);
+            } else {
+                drawPinkButton();  // hidden while jogging ("Touch to cancel jog")
+                // Purple "Back", green "Toggle" (Dynamic/Precise jog mode),
+                // orange (centre) "Zero All" (zeros X, Y and Z)
+                drawButtonLegends("Back", "Toggle", "Zero All");
+            }
+        }
+        refreshDisplay();
+    }
+    // Zero X, Y and Z together in the current work coordinate system,
+    // whatever axes are selected. Axes beyond Z (if configured) are untouched.
+    void zero_all_axes() {
+        std::string cmd = "G10L20P0";
+        int         n   = num_axes() < 3 ? num_axes() : 3;
+        for (int axis = 0; axis < n; axis++) {
+            cmd += axisNumToChar(axis);
+            cmd += "0";
+        }
+        send_line(cmd.c_str());
+    }
+    // Read the jog settings saved in NVS (namespace "Jog"). Called on every
+    // entry so settings changed elsewhere are picked up.
+    void load_settings() {
+        initPrefs();  // opens the namespace once; the handle stays open
+        for (size_t axis = 0; axis < num_axes(); axis++) {
+            getPref("DistanceDigit", axis, &_dist_index[axis]);
+        }
+        getPref("JogMode", &_dynamic_mode);
+        // Jog rates saved by the Jog Rate button; ignore bad values
+        int v = _jog_rate_dynamic;
+        getPref("JogRateDyn", &v);
+        if (v >= JOG_RATE_DYN_STEP && v <= JOG_RATE_DYN_MAX && v % JOG_RATE_DYN_STEP == 0) {
+            _jog_rate_dynamic = v;
+        }
+        v = _jog_rate_precise;
+        getPref("JogRatePrec", &v);
+        if (v == 1 || v == 10 || v == 100 || v == 1000) {
+            _jog_rate_precise = v;
+        }
+    }
+    // Use another jog scene's mode, rates and step sizes (the Homing scene
+    // jogs with the settings made on the Jog scene).
+    void copy_jog_settings_from(const MultiJogScene& other) {
+        for (int axis = 0; axis < 6; axis++) {
+            _dist_index[axis] = other._dist_index[axis];
+        }
+        _dynamic_mode     = other._dynamic_mode;
+        _jog_rate_dynamic = other._jog_rate_dynamic;
+        _jog_rate_precise = other._jog_rate_precise;
+    }
+    void onEntry(void* arg) override { load_settings(); }
+
+    void cancel_jog() {
+        bool was_jogging = _mpg_jogging || (state == Jog);
+        reset_jog_runtime();
+        if (was_jogging) {
+            send_jog_cancel();
+            _cancel_pending = true;
+            _cancelling     = true;
+            _cancel_req_ms  = millis();
+            _last_cancel_ms = _cancel_req_ms;
+        }
+    }
+    void toggleMode() {
+        _rate_edit = false;  // an unfinished Jog Rate edit is dropped
+        cancel_jog();  // never leave motion running across a behavior change
+        _dynamic_mode = !_dynamic_mode;
+        setPref("JogMode", _dynamic_mode);
+    }
+    void onTouchPress() {
+        if (state == Jog) {
+            _cancel_held = true;
+            cancel_jog();
+        }
+        reDisplay();
+    }
+
+    void onTouchRelease() {
+        _cancel_held = false;
+        reDisplay();
+    }
+
+    // Version_2: tap-to-pick-axis (top/bottom) and tap-to-set-digit
+    // (left/right) were removed. Tap an axis letter to select only that axis;
+    // touch and hold a letter to add/remove it from a multi-axis selection.
+    void onTouchClick() {
+        if (state == Jog || _cancelling || _cancel_held) {
+            return;
+        }
+        if (has_jog_rate_button() && pinkButtonTouched()) {
+            onPinkButtonPress();
+            return;
+        }
+        if (std::abs(touchY - AXIS_ROW_Y) <= AXIS_ROW_HALF_H && touchX >= 0) {
+            int axis = touchX / axis_column_w();
+            if (axis >= num_axes()) {
+                return;
+            }
+            _selected_mask = 1 << axis;
+            reDisplay();
+        }
+    }
+    void onTouchHold() {
+        // Select multiple axes: touch and hold an axis letter in the row
+        if (std::abs(touchY - AXIS_ROW_Y) <= AXIS_ROW_HALF_H && touchX >= 0) {
+            int axis = touchX / axis_column_w();
+            if (axis >= num_axes()) {
+                return;
+            }
+            if (selected(axis) && !only(axis)) {
+                unselect(axis);
+            } else {
+                select(axis);
+            }
+            reDisplay();
+            return;
+        }
+    }
+
+    void onRightFlick() override {
+        activate_scene(&fileSelectScene);
+    }
+
+    e4_t mpg_move_distance(int delta) {
+        e4_t move = 0;
+        for (int axis = 0; axis < num_axes(); ++axis) {
+            if (selected(axis)) {
+                move = e4_magnitude(move, delta * distance(axis));
+            }
+        }
+        return move;
+    }
+
+    void send_mpg_jog(int delta, e4_t feed) {
+        std::string cmd("$J=G91");
+        cmd += inInches ? "G20" : "G21";
+        cmd += "F";
+        cmd += e4_to_cstr(feed, 0);
+        for (int axis = 0; axis < num_axes(); ++axis) {
+            if (selected(axis)) {
+                cmd += axisNumToChar(axis);
+                // Precise steps need 4 decimals (0.001" = 0.0254 mm)
+                cmd += e4_to_cstr(delta * distance(axis), _dynamic_mode ? (inInches ? 3 : 2) : 4);
+            }
+        }
+        send_jog_line(cmd.c_str());
+        _mpg_jogging = true;
+    }
+    // Button layout (Version_2): purple (left) = Back,
+    // green = Toggle jog mode (Dynamic/Precise), orange = Zero All
+    // (X, Y and Z).
+    // The hold-to-jog Jog-/Jog+ buttons were removed; jog with the hand wheel.
+    void onGreenButtonPress() {
+        toggleMode();
+        reDisplay();
+    }
+    void onDialButtonPress() override { zero_all_axes(); }
+    // Any jog in progress is cancelled by onExit().
+    void onPurpleButtonPress() { pop_scene(); }
+
+    void service_mpg(bool force = false) {
+        if (state == Disconnected) {
+            reset_jog_runtime();
+            return;
+        }
+        if (_cancel_pending) {
+            return;
+        }
+        if (_mpg_accum == 0) {
+            return;
+        }
+        uint32_t now = millis();
+        if (!force && (now - _last_mpg_ms) < MPG_INTERVAL_MS) {
+            return;
+        }
+
+        int dir = (_mpg_accum > 0) ? 1 : -1;
+        JogFlowControl flow = jog_flow_control();
+
+        if (_jog_dir != 0 && dir != _jog_dir) {
+            JOG_DBG("J rev t=%u %d->%d\n", (unsigned)now, _jog_dir, dir);
+            send_jog_cancel();
+            _cancel_pending = true;
+            _cancelling     = true;
+            _cancel_req_ms  = now;
+            _last_cancel_ms = now;
+            _jog_dir        = 0;
+            _jog_drain_ms = now;
+            return;
+        }
+
+        _cancel_pending = false;
+        _cancelling     = false;
+
+        e4_t move = mpg_move_distance(_mpg_accum);
+        if (move == 0) {
+            _mpg_accum   = 0;
+            _last_mpg_ms = now;
+            return;
+        }
+
+        // Velocity-matched feed: feed[units/min] = move / dt * 60000ms
+        uint32_t dt     = (_last_mpg_ms == 0) ? MPG_INTERVAL_MS : (now - _last_mpg_ms);
+        int64_t  feed64 = (int64_t)move * 60000 / (int64_t)dt;
+        e4_t     f_max  = jog_feed(_jog_rate_dynamic);
+        e4_t     f_min  = jog_feed(JOG_RATE_MIN);
+        e4_t     feed   = (feed64 > f_max) ? f_max : (feed64 < f_min ? f_min : (e4_t)feed64);
+
+        uint32_t outstanding =
+            flow == JogFlowControl::Timed ? jog_outstanding_ms(now) : 0;
+        if (jog_send_blocked(now)) {
+            JOG_DBG("J DROP t=%u a=%d w=%d o=%u\n", (unsigned)now, _mpg_accum,
+                    jog_window_outstanding(), (unsigned)outstanding);
+            _mpg_accum   = 0;
+            _last_mpg_ms = now;
+            return;
+        }
+
+        int      acc = _mpg_accum;  // captured for trace
+        uint32_t t0  = millis();
+        send_mpg_jog(_mpg_accum, feed);
+        uint32_t blk = millis() - t0;
+        _jog_dir = dir;
+
+        // Track the estimated buffer drain time
+        uint32_t exec_ms = (uint32_t)((int64_t)move * 60000 / feed);
+        if (flow == JogFlowControl::Timed) {
+            _jog_drain_ms = now + outstanding + exec_ms;
+        }
+
+        JOG_DBG("J s t=%u a=%d dt=%u f=%ld e=%u o=%u w=%d b=%u flow=%d\n",
+                (unsigned)now, acc, (unsigned)dt, (long)(feed / 10000),
+                (unsigned)exec_ms, (unsigned)outstanding,
+                jog_window_outstanding(), (unsigned)blk, (int)flow);
+
+        _mpg_accum   = 0;
+        _last_mpg_ms = now;
+    }
+
+    // Precise mode: move by exactly (detents x step size). Each finite $J
+    // completes on its own, so the final position always equals the dialed-in count
+    void precise_flush() {
+        if (state == Disconnected) {
+            reset_jog_runtime();
+            return;
+        }
+        if (_mpg_accum == 0) {
+            return;
+        }
+        uint32_t now = millis();
+        if ((now - _last_mpg_ms) >= MPG_INTERVAL_MS) {
+            JogFlowControl flow = jog_flow_control();
+            e4_t     move = mpg_move_distance(_mpg_accum);
+            e4_t     feed = jog_feed(JOG_FEED_PRECISE);
+            uint32_t outstanding =
+                flow == JogFlowControl::Timed ? jog_outstanding_ms(now) : 0;
+            if (jog_send_blocked(now)) {
+                JOG_DBG("J WAIT queue t=%u a=%d w=%d o=%u\n",
+                        (unsigned)now, _mpg_accum,
+                        jog_window_outstanding(), (unsigned)outstanding);
+                return;
+            }
+
+            _cancel_pending = false;
+            _cancelling     = false;
+            int      acc = _mpg_accum;
+            uint32_t t0  = millis();
+            send_mpg_jog(_mpg_accum, feed);
+
+            uint32_t exec_ms = (uint32_t)((int64_t)move * 60000 / feed);
+            if (flow == JogFlowControl::Timed) {
+                _jog_drain_ms = now + outstanding + exec_ms;
+            }
+
+            JOG_DBG("J P t=%u a=%d e=%u o=%u w=%d b=%u flow=%d\n",
+                    (unsigned)now, acc, (unsigned)exec_ms,
+                    (unsigned)outstanding, jog_window_outstanding(),
+                    (unsigned)(millis() - t0), (int)flow);
+            _mpg_accum   = 0;
+            _last_mpg_ms = now;
+        }
+    }
+
+    // Tenths and hundreths unit steps jog more smoothly in precise mode and update fast enough to feel real-time
+    bool dynamic_jog_active() {
+        if (!_dynamic_mode) {
+            return false;
+        }
+        for (int axis = 0; axis < num_axes(); axis++) {
+            if (selected(axis) && _dist_index[axis] >= num_digits()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    void onEncoder(int delta) {
+        if (_rate_edit) {
+            rate_edit_step(delta);
+            reDisplay();
+            return;
+        }
+        _mpg_accum += delta;
+        _last_mpg_tick_ms = millis();
+        if (dynamic_jog_active()) {
+            service_mpg();
+        } else {
+            precise_flush();
+        }
+    }
+
+    void onPoll() override {
+        if (_rate_edit && (int32_t)(millis() - _rate_edit_end) >= 0) {
+            rate_edit_finish();  // 10 s are up: store the shown choice
+            reDisplay();
+        }
+        if (state == Disconnected) {
+            reset_jog_runtime();
+            return;
+        }
+        if (dynamic_jog_active()) {
+            service_mpg();
+            // Stop jogging once the dial has been still long enough
+            if (_mpg_jogging && _last_mpg_tick_ms != 0) {
+                uint32_t now = millis();
+                if ((now - _last_mpg_tick_ms) >= MPG_STOP_MS) {
+                    service_mpg(true);
+                    if (_mpg_accum == 0) {
+                        JOG_DBG("J STOP t=%u\n", (unsigned)now);
+                        cancel_jog();
+                    }
+                }
+            }
+        } else {
+            precise_flush();
+        }
+        // Resend the cancel until the controller confirms it has left the Jog state
+        if (_cancel_pending) {
+            uint32_t now   = millis();
+            uint32_t since = now - _cancel_req_ms;
+            if ((state != Jog && since >= CANCEL_MIN_MS) || since >= CANCEL_MAX_MS) {
+                _cancel_pending = false;
+            } else if ((now - _last_cancel_ms) >= CANCEL_RESEND_MS) {
+                send_jog_cancel();
+                _last_cancel_ms = now;
+            }
+        }
+    }
+
+    // No onDROChange(): positions are no longer shown, so a position change
+    // needs no redraw.
+    void onLimitsChange() {
+        request_redisplay();
+    }
+    void onAlarm() {
+        request_redisplay();
+    }
+    void onExit() {
+        _rate_edit = false;  // an unfinished Jog Rate edit is dropped
+        cancel_jog();
+    }
+};
+
+extern MultiJogScene multiJogScene;

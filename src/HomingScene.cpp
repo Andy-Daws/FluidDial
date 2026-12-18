@@ -3,10 +3,19 @@
 
 #include "Scene.h"
 #include "ConfigItem.h"
+#include "MultiJogScene.h"
 
 extern Scene statusScene;
 
 #define HOMING_N_AXIS 6
+
+// TEMPORARY while testing the device: the "Invalid State For Homing" warning
+// (shown instead of the axis letters when the machine is not Idle, Homing,
+// Alarm or Jog, e.g. Disconnected) is turned off, so the letters always show.
+// Set to 1 (or build with -DHOMING_INVALID_STATE_WARNING=1) to restore it.
+#ifndef HOMING_INVALID_STATE_WARNING
+#    define HOMING_INVALID_STATE_WARNING 0
+#endif
 
 static int homing_axis_count() {
     if (n_axes <= 0) {
@@ -53,10 +62,6 @@ bool homes_in_all(int axis) {
     return homing_cycles[axis].known() && homing_cycles[axis].get() != 0;
 }
 
-bool can_home_individually(int axis) {
-    return homing_allows[axis].known() && homing_allows[axis].get();
-}
-
 bool has_home_all_axes() {
     for (int axis = 0; axis < homing_axis_count(); ++axis) {
         if (homes_in_all(axis)) {
@@ -75,25 +80,29 @@ bool have_homing_info() {
     return true;
 }
 
-class HomingScene : public Scene {
+// The Homing scene reuses the Jog scene (MultiJogScene.h): the same row of
+// axis letters, the same axis selection (tap a letter; touch and hold to add
+// or remove axes) and hand-wheel jogging of the selected axes, using the jog
+// mode and rate set on the Jog scene. There is no Jog Rate button or mode
+// toggle here.
+class HomingScene : public MultiJogScene {
 private:
-    int _axis_to_home = -1;
-    int _auto         = false;
-
-    bool _allows[HOMING_N_AXIS];
+    int _auto = false;
 
 public:
-    HomingScene() : Scene("Home", 4) {}
+    HomingScene() : MultiJogScene("Homing") {}
 
-    bool is_homing(int axis) {
-        return _axis_to_home == -1 ? homes_in_all(axis) : (_axis_to_home == axis && can_home_individually(axis));
-    }
+    bool has_jog_rate_button() override { return false; }
+
     void onEntry(void* arg) override {
         const char* s = static_cast<const char*>(arg);
         if (state == Idle && _auto) {
             pop_scene();
         }
-        _auto         = s && strcmp(s, "auto") == 0;
+        _auto = s && strcmp(s, "auto") == 0;
+        // Jog with the settings saved on the Jog scene
+        multiJogScene.load_settings();
+        copy_jog_settings_from(multiJogScene);
         if (!have_homing_info()) {
             schedule_action(detect_homing_info);
         }
@@ -103,115 +112,59 @@ public:
 #ifdef AUTO_HOMING_RETURN
         if (old_state == Homing && state == Idle && _auto) {
             pop_scene();
+            return;
         }
 #endif
+        reDisplay();
     }
     // Button layout:
-    //   purple (left) = Back, in every state
-    //   orange (dial, centre) = no action, no label
-    //   green (right) = Home All / Home<axis> in Idle or Alarm
+    //   purple (left) = Back, in every state (any jog is cancelled on exit)
+    //   orange (centre) = no action, no label
+    //   green (right) = Home All in Idle or Alarm
     // Hold / Resume are on the physical yellow button (Scene.cpp).
     // No on-screen E-Stop (the physical red button is the stop) and no
     // Unlock/Reset here: clear an alarm with Enable on the Status scene.
     void onGreenButtonPress() override {
-        if (state == Idle || state == Alarm) {
-            if (_axis_to_home != -1) {
-                if (can_home_individually(_axis_to_home)) {
-                    send_linef("$H%c", axisNumToChar(_axis_to_home));
-                }
-            } else if (has_home_all_axes()) {
-                send_line("$H");
-            }
+        if ((state == Idle || state == Alarm) && has_home_all_axes()) {
+            send_line("$H");
         }
     }
-    void onPurpleButtonPress() override { pop_scene(); }  // Back
+    void onDialButtonPress() override {}  // no Zero All here
+    void onRightFlick() override {}       // no flick to the Files scene
 
-    void increment_axis_to_home() {
-        do {
-            ++_axis_to_home;
-            if (_axis_to_home >= homing_axis_count()) {
-                _axis_to_home = -1;
-                return;
-            }
-        } while (!can_home_individually(_axis_to_home));
-    }
-    void decrement_axis_to_home() {
-        do {
-            if (_axis_to_home == -1) {
-                _axis_to_home = homing_axis_count() - 1;
-            } else if (--_axis_to_home < 0) {
-                _axis_to_home = -1;
-                return;
-            }
-        } while (!can_home_individually(_axis_to_home));
-    }
-    void onTouchClick() {
-        if (state == Idle || state == Homing || state == Alarm) {
-            increment_axis_to_home();
-            reDisplay();
-            ackBeep();
-        }
-    }
-
+    // The hand wheel jogs the selected axes, only when FluidNC can jog
+    // (Idle, or already jogging). In Alarm or while homing it does nothing.
     void onEncoder(int delta) override {
-        if (delta < 0) {
-            decrement_axis_to_home();
-        } else {
-            increment_axis_to_home();
+        if (state == Idle || state == Jog) {
+            MultiJogScene::onEncoder(delta);
         }
-        reDisplay();
     }
-    void onDROChange() { reDisplay(); }  // also covers any status change
 
-    void reDisplay() {
+    bool valid_state() { return state == Idle || state == Homing || state == Alarm || state == Jog; }
+
+    void reDisplay() override {
         background();
-        drawMenuTitle(current_scene->name());
+        drawMenuTitle(name());
         drawStatus();
 
-        std::string grnLabel    = "";
-        std::string green       = "Home ";
-
-        int active_axes = homing_axis_count();
-        int dro_height  = (active_axes <= 3) ? 32 : (active_axes == 4 ? 25 : 18);
-        int dro_gap     = (active_axes <= 3) ? 33 : (active_axes == 6 ? 20 : dro_height + 5);
-        int start_y     = 68;
-        if (active_axes > 3) {
-            static constexpr int list_top    = 64;
-            static constexpr int list_bottom = 200;
-            int list_height = dro_height + (active_axes - 1) * dro_gap;
-            start_y         = list_top + (list_bottom - list_top - list_height) / 2;
+        if (state != Jog && _cancelling) {
+            _cancelling = false;
         }
-        fontnum_t font  = (active_axes <= 4) ? MEDIUM : SMALL;
-        DRO dro(16, start_y, 210, dro_height, font, dro_gap);
-
-        if (false && state == Homing) {
-            for (int axis = 0; axis < active_axes; axis++) {
-                dro.draw(axis, -1, true);
-            }
-
-        } else if (state == Idle || state == Homing || state == Alarm) {
-            for (int axis = 0; axis < active_axes; ++axis) {
-                dro.drawHoming(axis, is_homing(axis), is_homed(axis));
-            }
-
-
-            if (state != Homing) {
-                if (!have_homing_info()) {
-                    // homing info still being read: no green action yet
-                } else if (_axis_to_home == -1) {
-                    if (has_home_all_axes()) {
-                        grnLabel = "Home All";
-                    }
-                } else if (can_home_individually(_axis_to_home)) {
-                    grnLabel = "Home";
-                    grnLabel += axisNumToChar(_axis_to_home);
-                }
-            }
-        } else {
+        const char* grnLabel = "";
+        if (HOMING_INVALID_STATE_WARNING && !valid_state()) {
             centered_text("Invalid State", 105, WHITE, MEDIUM);
             centered_text("For Homing", 145, WHITE, MEDIUM);
+        } else if (_cancelling || _cancel_held) {
+            centered_text("Jog Canceled", 120, RED, MEDIUM);
+        } else {
+            drawAxisLetters();
+            if (state == Jog) {
+                centered_text("Touch to cancel jog", 185, YELLOW, TINY);
+            } else if ((state == Idle || state == Alarm) && have_homing_info() && has_home_all_axes()) {
+                grnLabel = "Home All";
+            }
         }
-        drawButtonLegends("Back", grnLabel.c_str(), "");
+        drawButtonLegends("Back", grnLabel, "");
 
         refreshDisplay();
     }

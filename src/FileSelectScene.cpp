@@ -57,8 +57,8 @@ public:
     }
 
     // Button layout (Version_2): purple (left) = Back,
-    // dial/orange (centre) = Refresh or Up.., green = Load / Down.. (unchanged).
-    // Previously purple was Refresh/Up.. and the dial button was Back.
+    // orange (centre) = Refresh or Up.., green = Load / Down.. (unchanged).
+    // Previously purple was Refresh/Up.. and the orange button was Back.
     void onDialButtonPress() { refreshOrUp(); }
 
     void onGreenButtonPress() {

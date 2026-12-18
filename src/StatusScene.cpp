@@ -44,7 +44,7 @@ public:
 
     // Button layout:
     //   purple (left) = Back, in every state
-    //   orange (dial, centre) = Rst Ovr (reset feed/spindle override) while
+    //   orange (centre) = Rst Ovr (reset feed/spindle override) while
     //     running or on hold
     //   green (right) = Enable. The label is always shown; it acts only in
     //     Alarm (unlock; a critical alarm asks to confirm a soft reset first).

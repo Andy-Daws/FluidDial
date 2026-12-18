@@ -16,7 +16,7 @@ public:
     // Green button (bottom right)
     void onGreenButtonPress() override {}
 
-    // Dial button (bottom centre): no action (Back moved to purple)
+    // Orange (centre) button: no action (Back moved to purple)
     void onDialButtonPress() override {}
 
     void onLeftFlick() override { pop_scene(); }
