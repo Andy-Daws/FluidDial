@@ -117,7 +117,7 @@ std::map<state_t, int> stateFGColors = {
 };
 // clang-format on
 
-void drawStatus() {
+void drawStatus(bool jog_as_idle) {
     static constexpr int x      = 100;
     static constexpr int y      = 24;
     static constexpr int width  = 140;
@@ -158,11 +158,12 @@ void drawStatus() {
         return;
     }
 
-    int bgColor = stateBGColors[state];
+    bool as_idle = jog_as_idle && state == Jog;
+    int  bgColor = stateBGColors[as_idle ? Idle : state];
     if (bgColor != 1) {
         canvas.fillRoundRect((display_short_side() - width) / 2, y, width, height, 5, bgColor);
     }
-    int fgColor = stateFGColors[state];
+    int fgColor = stateFGColors[as_idle ? Idle : state];
     if (state == Alarm) {
         // "Alarm" over the alarm name (e.g. "Unhomed"), the pair centred
         // vertically in the box on their capitals, placed by baseline:
@@ -191,7 +192,7 @@ void drawStatus() {
         text(line1.c_str(), cx, top + caps1 - 1, fgColor, SMALL, baseline_center);
         text(line2.c_str(), cx, top + caps1 + gap + caps2 - 1, fgColor, TINY, baseline_center);
     } else {
-        centered_text(my_state_string, y + height / 2 + 3, fgColor, MEDIUM);
+        centered_text(as_idle ? "Idle" : my_state_string, y + height / 2 + 3, fgColor, MEDIUM);
     }
 }
 
@@ -343,6 +344,27 @@ void drawButtonLegends(const char* purple, const char* green, const char* orange
     } else {
         centered_text(orange, DIAL_BUTTON_LINE, centreColor);
     }
+}
+
+void drawCentreChoiceLegend(const char* left, const char* right, bool right_selected, int color) {
+    extern const GFXfont* font[];  // Text.cpp
+    canvas.setFont(font[TINY]);
+    canvas.setTextSize(1);
+    int w_left  = canvas.textWidth(left);
+    int w_slash = canvas.textWidth(" / ");  // spaced: "mm / in"
+    int w_right = canvas.textWidth(right);
+    int x       = canvas.width() / 2 - (w_left + w_slash + w_right) / 2;
+    int y       = DIAL_BUTTON_LINE;
+    text(left, x, y, color, TINY, middle_left);
+    text(" / ", x + w_left, y, color, TINY, middle_left);
+    text(right, x + w_left + w_slash, y, color, TINY, middle_left);
+
+    // Box round the selected choice: 3 px clear each side, 19 px tall,
+    // centred on the legend line (ends at y 237, inside the 240-px canvas)
+    static constexpr int pad = 3, half_h = 9, radius = 3;
+    int bx = right_selected ? x + w_left + w_slash : x;
+    int bw = right_selected ? w_right : w_left;
+    canvas.drawRoundRect(bx - pad, y - half_h, bw + 2 * pad, 2 * half_h + 1, radius, color);
 }
 
 void putDigit(int& n, int x, int y, int color, fontnum_t font = MEDIUM) {

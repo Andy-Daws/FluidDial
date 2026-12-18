@@ -8,7 +8,6 @@
 #include <vector>
 #include <string>
 
-extern Scene helpScene;
 
 typedef int color_t;
 typedef void (*callback_t)(void*);
@@ -157,9 +156,9 @@ public:
 
     int _selected = 0;
 
-    Menu(const char* name, const char** help_text = nullptr) : Scene(name, 4, help_text) {}
+    Menu(const char* name) : Scene(name, 4) {}
 
-    Menu(const char* name, int num_items, const char** help_text = nullptr) : Scene(name, 4, help_text), _num_items(num_items) {
+    Menu(const char* name, int num_items) : Scene(name, 4), _num_items(num_items) {
         _items.reserve(num_items);
         _positions.reserve(num_items);
     }
@@ -206,10 +205,6 @@ public:
         reDisplay();
     }
     void onTouchClick() override {
-        if (_help_text && touchIsCenter()) {
-            push_scene(&helpScene), (void*)_help_text;
-            return;
-        }
         select(touchedItem(touchX, touchY));
         ackBeep();
     }

@@ -8,6 +8,7 @@
 #include "Scene.h"
 #include "ConfirmScene.h"
 #include "e4math.h"
+#include "ZSafe.h"  // Z step cap, Z never jogs Dynamic
 #include "System.h"  // dbg_printf()
 
 //   Jog tracing — enable with -DJOG_TRACE
@@ -36,30 +37,36 @@ extern Scene fileSelectScene;
 class MultiJogScene : public Scene {
 protected:
     // Default to the tenths position: CYD encoder handwheels give many pulses per turn
-    static const int DEFAULT_DIST_INDEX = 1;  // tenths
-    int          _dist_index[6] = { DEFAULT_DIST_INDEX, DEFAULT_DIST_INDEX, DEFAULT_DIST_INDEX, DEFAULT_DIST_INDEX, DEFAULT_DIST_INDEX, DEFAULT_DIST_INDEX };
-    int          max_index() { return 5; }  // 10^3 = 1000;
-    int          min_index() { return 0; }  // 10^3 = 1000;
     int          _selected_mask = 1 << 0;
     int          num_axes() { return (n_axes > 0 && n_axes <= 6) ? n_axes : 3; }
     bool         _cancelling    = false;
-    bool         _cancel_held   = false;
     // Jog behavior: 1 = Dynamic (paced, handwheel-follow), 0 = Precise (exact
     // clicks x step size). Persists in NVS
     int          _dynamic_mode  = 1;
     // Jog rates, set with the pink "Jog Rate" button and saved in NVS
     // ("JogRateDyn", "JogRatePrec") so they survive a restart.
     // Dynamic: the fastest feed a handwheel jog may use, in mm/min (converted
-    // to in/min when the machine is in inches). The actual feed follows the
-    // handwheel speed, down to JOG_RATE_MIN. Choices: 1000, 2000 ... 10000.
+    // to in/min when FluidNC is in inches). The actual feed follows the
+    // handwheel speed, down to JOG_RATE_MIN (or the chosen rate, if that is
+    // lower). Choices: 254, 2540, 5080 ... 25400 mm/min, exactly
+    // 10, 100, 200 ... 1000 in/min, so the inch display shows round numbers.
+    // Shown in mm or inches to match FluidNC.
     // Precise: the distance moved per handwheel click, in thousandths of an
     // inch (converted to mm when the machine is in mm). Choices: 1, 10, 100,
     // 1000 = 0.001", 0.01", 0.1", 1".
-    int          _jog_rate_dynamic = 10000;
+    int          _jog_rate_dynamic = 10160;  // mm/min (400 in/min)
     int          _jog_rate_precise = 10;
     static const int JOG_RATE_MIN     = 1000;   // slowest Dynamic feed, mm/min
-    static const int JOG_RATE_DYN_MAX = 10000;  // Dynamic choices: 1000..10000
-    static const int JOG_RATE_DYN_STEP = 1000;
+    static constexpr int JOG_RATE_DYN_CHOICES[] = { 254, 2540, 5080, 7620, 10160, 12700, 15240, 17780, 20320, 22860, 25400 };  // mm/min = 10, 100 ... 1000 in/min
+    static const int JOG_RATE_DYN_N   = sizeof(JOG_RATE_DYN_CHOICES) / sizeof(JOG_RATE_DYN_CHOICES[0]);
+    static bool valid_dyn_rate(int v) {
+        for (int i = 0; i < JOG_RATE_DYN_N; i++) {
+            if (JOG_RATE_DYN_CHOICES[i] == v) {
+                return true;
+            }
+        }
+        return false;
+    }
     static const int JOG_FEED_PRECISE = 10000;  // feed for Precise moves, mm/min
 
     // Jog Rate editing: the pink button starts a 10 s window in which the
@@ -74,15 +81,38 @@ protected:
     static const uint32_t ZEROED_MS     = 1000;
     bool                  _zeroed_shown = false;
     uint32_t              _zeroed_until = 0;
+
+    // "Jog Done" shown for JOG_DONE_MS in place of the Dynamic / Precise
+    // label once FluidNC has confirmed a hand-wheel jog is complete: it
+    // reports Idle at least JOG_DONE_QUIET_MS after the last jog command was
+    // sent (so status-report lag and the Idle/Jog flips between hand-wheel
+    // steps do not count), with no jog cancel still waiting for confirmation.
+    static const uint32_t JOG_DONE_MS       = 1000;
+    static const uint32_t JOG_DONE_QUIET_MS = 300;
+    bool                  _jog_session      = false;  // jog sent, not yet confirmed done
+    uint32_t              _jog_sent_ms      = 0;      // when the last jog command was sent
+    bool                  _jog_done_shown   = false;
+    uint32_t              _jog_done_until   = 0;
+
+    // Scenes that have no Dynamic / Precise label (Homing) skip "Jog Done"
+    virtual bool shows_jog_done() { return true; }
     int                   _rate_edit_value = 0;  // choice being shown while editing
 
     // A jog rate in mm/min as a feed in the machine's current units
     e4_t jog_feed(int rate_mm_per_min) {
         return e4_from_int(inInches ? (int)(rate_mm_per_min / 25.4f + 0.5f) : rate_mm_per_min);
     }
+
     // Precise step per handwheel click in the machine's units, as e4
     // (fixed point x10000): 0.001" = 10, or 0.0254 mm = 254.
     e4_t precise_step() { return (e4_t)_jog_rate_precise * (inInches ? 10 : 254); }
+
+    // Dynamic distance per handwheel click, as e4: 1 mm, or 0.04" in inches.
+    // The feed follows how fast the wheel turns (service_mpg()), from
+    // JOG_RATE_MIN up to the Jog Rate. (Version_2 removed the tap-to-set
+    // step digit; while it remained, a default 0.1 mm step silently made
+    // Dynamic jog in fixed small steps, finer than Precise.)
+    e4_t dynamic_step() { return inInches ? 400 : 10000; }
 
     // MPG jog rate-limiting: accumulate encoder ticks and send at most one
     // jog command per MPG_INTERVAL_MS to avoid flooding FluidNC's planner queue.
@@ -130,17 +160,20 @@ protected:
         _jog_drain_ms     = 0;
         _cancel_pending   = false;
         _cancelling       = false;
-        _cancel_held      = false;
     }
 
 public:
     MultiJogScene(const char* name = "Jog") : Scene(name, 4) {}
 
     e4_t distance(int axis) {
+        if (axis == Z_AXIS) {
+            // Z: always the Precise step, at most 0.1" (ZSafe.h)
+            return z_safe_step(precise_step(), inInches);
+        }
         if (!_dynamic_mode) {
             return precise_step();  // set with the Jog Rate button
         }
-        return e4_power10(_dist_index[axis] - num_digits());
+        return dynamic_step();
     }
     bool selected(int axis) { return _selected_mask & (1 << axis); }
     bool only(int axis) { return _selected_mask == (1 << axis); }
@@ -203,18 +236,33 @@ public:
         int label_x = (PINK_BTN_X - PINK_BTN_RADIUS) / 2;
         text("Jog Rate", label_x, PINK_BTN_Y, PINK, TINY, middle_center);
         // Jog rate value for the current mode, centred in the space right of
-        // the button and level with "Jog Rate". Dynamic: top speed in the
-        // machine's units per minute. Precise: step per click in inches.
+        // the button. Dynamic: top speed per minute in FluidNC's current
+        // units. Precise: step per click in inches.
         // Shown in yellow while it is being changed with the handwheel.
         int  rate    = _rate_edit ? _rate_edit_value : (_dynamic_mode ? _jog_rate_dynamic : _jog_rate_precise);
         int  right_l = PINK_BTN_X + PINK_BTN_RADIUS;
         char rate_str[12];
+        // Two lines, number over units, the pair centred vertically on the
+        // "Jog Rate" label (PINK_BTN_Y). Dynamic: "mm/min" or "in/min" to
+        // match FluidNC's units. Precise: the step per click, in "in".
+        const char* units;
         if (_dynamic_mode) {
-            snprintf(rate_str, sizeof(rate_str), "%d", inInches ? (int)(rate / 25.4f + 0.5f) : rate);
+            if (inInches) {
+                snprintf(rate_str, sizeof(rate_str), "%d", (int)(rate / 25.4f + 0.5f));
+                units = "in/min";
+            } else {
+                snprintf(rate_str, sizeof(rate_str), "%d", rate);
+                units = "mm/min";
+            }
         } else {
-            snprintf(rate_str, sizeof(rate_str), "%d.%03d\"", rate / 1000, rate % 1000);
+            snprintf(rate_str, sizeof(rate_str), "%d.%03d", rate / 1000, rate % 1000);
+            units = "in";
         }
-        text(rate_str, right_l + (display_short_side() - right_l) / 2, PINK_BTN_Y, _rate_edit ? YELLOW : PINK, TINY, middle_center);
+        static constexpr int half_pitch = 9;  // line centres 18 px apart
+        int                  rate_x     = right_l + (display_short_side() - right_l) / 2;
+        int                  rate_color = _rate_edit ? YELLOW : PINK;
+        text(rate_str, rate_x, PINK_BTN_Y - half_pitch, rate_color, TINY, middle_center);
+        text(units, rate_x, PINK_BTN_Y + half_pitch, rate_color, TINY, middle_center);
     }
     // A derived scene that does not draw the pink Jog Rate button returns false
     virtual bool has_jog_rate_button() { return true; }
@@ -223,8 +271,14 @@ public:
         int dy = touchY - PINK_BTN_Y;
         return dx * dx + dy * dy <= PINK_BTN_RADIUS * PINK_BTN_RADIUS;
     }
-    // Pink "Jog Rate" button: start (or restart) the 10 s edit window
+    // Pink "Jog Rate" button: start the 10 s edit window. Pressed again
+    // while editing, it accepts the shown rate at once (as the timer would).
     void onPinkButtonPress() {
+        if (_rate_edit) {
+            rate_edit_finish();
+            reDisplay();
+            return;
+        }
         cancel_jog();  // the handwheel stops jogging while the rate is edited
         _mpg_accum       = 0;
         _rate_edit_value = _dynamic_mode ? _jog_rate_dynamic : _jog_rate_precise;
@@ -235,10 +289,16 @@ public:
     // One handwheel click while editing: next/previous choice, wrapping round
     void rate_edit_step(int delta) {
         if (_dynamic_mode) {
-            const int n = JOG_RATE_DYN_MAX / JOG_RATE_DYN_STEP;  // 10 choices
-            int       i = _rate_edit_value / JOG_RATE_DYN_STEP - 1;
-            i           = ((i + delta) % n + n) % n;
-            _rate_edit_value = (i + 1) * JOG_RATE_DYN_STEP;
+            const int n = JOG_RATE_DYN_N;
+            int       i = 0;
+            while (i < n && JOG_RATE_DYN_CHOICES[i] != _rate_edit_value) {
+                i++;
+            }
+            if (i == n) {
+                i = 0;
+            }
+            i                = ((i + delta) % n + n) % n;
+            _rate_edit_value = JOG_RATE_DYN_CHOICES[i];
         } else {
             static const int choices[] = { 1, 10, 100, 1000 };  // thousandths
             const int        n         = 4;
@@ -285,8 +345,14 @@ public:
     void reDisplay() {
         background();
         drawMenuTitle("Jog");
-        if (state == Idle) {
-            centered_text(_dynamic_mode ? "Dynamic" : "Precise", 36, 65535, TINY);
+        // Idle and Jog draw the same, so hand-wheel jogging (which flips the
+        // state between Idle and Jog) does not make the screen flicker
+        if (state == Idle || state == Jog) {
+            if (_jog_done_shown) {
+                centered_text("Jog Done", 36, GREEN, TINY);
+            } else {
+                centered_text(_dynamic_mode ? "Dynamic" : "Precise", 36, 65535, TINY);
+            }
         } else {
             drawStatus();
         }
@@ -294,23 +360,17 @@ public:
         if (state != Jog && _cancelling) {
             _cancelling = false;
         }
-        if (_cancelling || _cancel_held) {
-            centered_text("Jog Canceled", 120, RED, MEDIUM);
+        // No "Jog Canceled" message: the screen stays as it is while a jog
+        // cancel is in flight (_cancelling still blocks taps meanwhile)
+        if (state == Alarm) {
+            drawAlarmJogMessage();  // the hand wheel cannot jog in Alarm
         } else {
-            if (state == Alarm) {
-                drawAlarmJogMessage();  // the hand wheel cannot jog in Alarm
-            } else {
-                drawAxisLetters();
-            }
-            if (state == Jog) {
-                centered_text("Touch to cancel jog", 185, YELLOW, TINY);
-            } else {
-                drawPinkButton();  // hidden while jogging ("Touch to cancel jog")
-                // Purple "Back", green "Toggle" (Dynamic/Precise jog mode),
-                // orange (centre) "Zero All" (zeros X, Y and Z)
-                drawButtonLegends("Back", "Toggle", _zeroed_shown ? "Zeroed" : "Zero All");
-            }
+            drawAxisLetters();
         }
+        drawPinkButton();
+        // Purple "Back", green "Toggle" (Dynamic/Precise jog mode),
+        // orange (centre) "Zero All" (zeros X, Y and Z)
+        drawButtonLegends("Back", "Toggle", _zeroed_shown ? "Zeroed" : "Zero All");
         refreshDisplay();
     }
     // Zero X, Y and Z together in the current work coordinate system,
@@ -328,14 +388,12 @@ public:
     // entry so settings changed elsewhere are picked up.
     void load_settings() {
         initPrefs();  // opens the namespace once; the handle stays open
-        for (size_t axis = 0; axis < num_axes(); axis++) {
-            getPref("DistanceDigit", axis, &_dist_index[axis]);
-        }
         getPref("JogMode", &_dynamic_mode);
-        // Jog rates saved by the Jog Rate button; ignore bad values
+        // Jog rates saved by the Jog Rate button; ignore bad values (an
+        // older choice that is no longer offered falls back to the default)
         int v = _jog_rate_dynamic;
         getPref("JogRateDyn", &v);
-        if (v >= JOG_RATE_DYN_STEP && v <= JOG_RATE_DYN_MAX && v % JOG_RATE_DYN_STEP == 0) {
+        if (valid_dyn_rate(v)) {
             _jog_rate_dynamic = v;
         }
         v = _jog_rate_precise;
@@ -347,14 +405,27 @@ public:
     // Use another jog scene's mode, rates and step sizes (the Homing scene
     // jogs with the settings made on the Jog scene).
     void copy_jog_settings_from(const MultiJogScene& other) {
-        for (int axis = 0; axis < 6; axis++) {
-            _dist_index[axis] = other._dist_index[axis];
-        }
         _dynamic_mode     = other._dynamic_mode;
         _jog_rate_dynamic = other._jog_rate_dynamic;
         _jog_rate_precise = other._jog_rate_precise;
     }
-    void onEntry(void* arg) override { load_settings(); }
+    // Ask FluidNC for its G-code modes ($G). The reply sets fncInches
+    // (FluidNC's G20 / G21), used by Pause Home. The pendant's own units
+    // (inInches: jog distances, rates and their display) are not affected;
+    // jog commands carry their own G20/G21. Refreshed on entry because
+    // FluidNC's units can change after connecting.
+    void refresh_units() {
+        if (state != Disconnected) {
+            send_line("$G");
+        }
+    }
+
+    void onEntry(void* arg) override {
+        refresh_units();
+        load_settings();
+        _jog_session    = false;
+        _jog_done_shown = false;
+    }
 
     void cancel_jog() {
         bool was_jogging = _mpg_jogging || (state == Jog);
@@ -373,24 +444,11 @@ public:
         _dynamic_mode = !_dynamic_mode;
         setPref("JogMode", _dynamic_mode);
     }
-    void onTouchPress() {
-        if (state == Jog) {
-            _cancel_held = true;
-            cancel_jog();
-        }
-        reDisplay();
-    }
-
-    void onTouchRelease() {
-        _cancel_held = false;
-        reDisplay();
-    }
-
     // Version_2: tap-to-pick-axis (top/bottom) and tap-to-set-digit
     // (left/right) were removed. Tap an axis letter to select only that axis;
     // touch and hold a letter to add/remove it from a multi-axis selection.
     void onTouchClick() {
-        if (state == Jog || _cancelling || _cancel_held) {
+        if (state == Jog || _cancelling) {
             return;
         }
         if (has_jog_rate_button() && pinkButtonTouched()) {
@@ -446,12 +504,19 @@ public:
         for (int axis = 0; axis < num_axes(); ++axis) {
             if (selected(axis)) {
                 cmd += axisNumToChar(axis);
-                // Precise steps need 4 decimals (0.001" = 0.0254 mm)
-                cmd += e4_to_cstr(delta * distance(axis), _dynamic_mode ? (inInches ? 3 : 2) : 4);
+                // Precise steps need 4 decimals (0.001" = 0.0254 mm); so
+                // does Z, which always moves by the Precise step
+                cmd += e4_to_cstr(delta * distance(axis), dynamic_jog_active() ? (inInches ? 3 : 2) : 4);
             }
         }
         send_jog_line(cmd.c_str());
         _mpg_jogging = true;
+        _jog_session = true;
+        _jog_sent_ms = millis();
+        if (_jog_done_shown) {
+            _jog_done_shown = false;  // a new jog started: back to Dynamic / Precise
+            request_redisplay();
+        }
     }
     // Button layout (Version_2): purple (left) = Back,
     // green = Toggle jog mode (Dynamic/Precise), orange = Zero All
@@ -522,6 +587,9 @@ public:
         int64_t  feed64 = (int64_t)move * 60000 / (int64_t)dt;
         e4_t     f_max  = jog_feed(_jog_rate_dynamic);
         e4_t     f_min  = jog_feed(JOG_RATE_MIN);
+        if (f_min > f_max) {
+            f_min = f_max;  // a chosen rate below JOG_RATE_MIN is the whole range
+        }
         e4_t     feed   = (feed64 > f_max) ? f_max : (feed64 < f_min ? f_min : (e4_t)feed64);
 
         uint32_t outstanding =
@@ -599,18 +667,10 @@ public:
         }
     }
 
-    // Tenths and hundreths unit steps jog more smoothly in precise mode and update fast enough to feel real-time
-    bool dynamic_jog_active() {
-        if (!_dynamic_mode) {
-            return false;
-        }
-        for (int axis = 0; axis < num_axes(); axis++) {
-            if (selected(axis) && _dist_index[axis] >= num_digits()) {
-                return true;
-            }
-        }
-        return false;
-    }
+    // Dynamic mode follows the hand wheel's speed (service_mpg()); Precise
+    // mode moves exactly clicks x step (precise_flush()). A jog that
+    // includes Z is always Precise (ZSafe.h), whatever the mode.
+    bool dynamic_jog_active() { return _dynamic_mode && !selected(Z_AXIS); }
 
     // FluidNC accepts jogs only in Idle (or while already jogging); in Alarm
     // (e.g. Unhomed after a restart with must_home), Run, Hold etc. it rejects
@@ -649,6 +709,22 @@ public:
         if (_zeroed_shown && (int32_t)(millis() - _zeroed_until) >= 0) {
             _zeroed_shown = false;  // back to "Zero All"
             reDisplay();
+        }
+        if (_jog_done_shown && (int32_t)(millis() - _jog_done_until) >= 0) {
+            _jog_done_shown = false;  // back to Dynamic / Precise
+            reDisplay();
+        }
+        if (_jog_session && !can_jog()) {
+            _jog_session = false;  // Alarm, Disconnected, ...: not a completed jog
+        }
+        if (_jog_session && state == Idle && !_cancel_pending && _mpg_accum == 0 &&
+            (millis() - _jog_sent_ms) >= JOG_DONE_QUIET_MS) {
+            _jog_session = false;  // FluidNC is Idle: the jog is complete
+            if (shows_jog_done()) {
+                _jog_done_shown = true;
+                _jog_done_until = millis() + JOG_DONE_MS;
+                reDisplay();
+            }
         }
         if (_rate_edit && (int32_t)(millis() - _rate_edit_end) >= 0) {
             rate_edit_finish();  // 10 s are up: store the shown choice

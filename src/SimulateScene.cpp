@@ -1,14 +1,15 @@
 // Copyright (c) 2023 - Barton Dring
 // Use of this source code is governed by a GPLv3 license that can be found in the LICENSE file.
 
-// Blank_2: placeholder scene (formerly the Tools scene). Only the bottom
+// Simulate (formerly Blank_2, before that the Tools scene): placeholder
+// scene, opened by the play icon on the main menu. Only the bottom
 // button legends and their handlers remain; add functionality here.
 
 #include "Scene.h"
 
-class Blank2Scene : public Scene {
+class SimulateScene : public Scene {
 public:
-    Blank2Scene() : Scene("Blank_2", 4) {}
+    SimulateScene() : Scene("Simulate", 4) {}
 
     // Purple (left) button: back to the menu
     void onPurpleButtonPress() override { pop_scene(); }
@@ -33,4 +34,4 @@ public:
     }
 };
 
-Blank2Scene blank2Scene;
+SimulateScene simulateScene;

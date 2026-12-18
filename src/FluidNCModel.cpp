@@ -35,7 +35,8 @@ std::string myModes = "no data";
 
 int      lastAlarm = 0;
 int      lastError = 0;
-bool     inInches  = false;
+bool     inInches  = false;  // pendant units (see FluidNCModel.h)
+bool     fncInches = false;  // FluidNC modal units
 uint32_t errorExpire;
 
 int num_digits() {
@@ -463,7 +464,8 @@ extern "C" void show_alarm(int alarm) {
 }
 
 extern "C" void show_gcode_modes(struct gcode_modes* modes) {
-    inInches = strcmp(modes->units, "In") == 0 || strcmp(modes->units, "G20") == 0;
+    // FluidNC's units only: the pendant's own units (inInches) are its own setting
+    fncInches = strcmp(modes->units, "In") == 0 || strcmp(modes->units, "G20") == 0;
 
     myModes = modes->wcs;
     myModes += " ";

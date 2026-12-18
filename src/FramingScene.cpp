@@ -1,14 +1,15 @@
 // Copyright (c) 2023 - Barton Dring
 // Use of this source code is governed by a GPLv3 license that can be found in the LICENSE file.
 
-// Blank_3: placeholder scene (formerly the Macros menu). Only the bottom
+// Framing (formerly Blank_1, before that the Probe scene): placeholder
+// scene, opened by the frame icon on the main menu. Only the bottom
 // button legends and their handlers remain; add functionality here.
 
 #include "Scene.h"
 
-class Blank3Scene : public Scene {
+class FramingScene : public Scene {
 public:
-    Blank3Scene() : Scene("Blank_3", 4) {}
+    FramingScene() : Scene("Framing", 4) {}
 
     // Purple (left) button: back to the menu
     void onPurpleButtonPress() override { pop_scene(); }
@@ -33,4 +34,4 @@ public:
     }
 };
 
-Blank3Scene blank3Scene;
+FramingScene framingScene;

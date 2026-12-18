@@ -18,15 +18,6 @@ void noop(void* arg) {}
 
 const int buttonRadius = 30;
 
-static const char* menu_help_text[] = { "FluidDial",
-                                        "Touch icon for scene",
-                                        "Touch center for help",
-                                        "Flick left to go back",
-                                        "Authors: @bdring,@Mitch",
-                                        "Bradley,@bDuthieDev,",
-                                        "@Design8Studio",
-                                        "WiFi by @Figamore",
-                                        NULL };
 
 // PieMenu axisMenu("Axes", buttonRadius);
 
@@ -48,10 +39,11 @@ extern Scene homingScene;
 //extern Scene joggingScene;
 //extern Scene joggingScene2;
 extern Scene multiJogScene;
-extern Scene blank1Scene;
-extern Scene blank2Scene;
+extern Scene framingScene;
+extern Scene simulateScene;
 extern Scene statusScene;
-extern Scene blank3Scene;
+extern Scene cameraScene;
+extern Scene plasmaScene;
 
 extern Scene fileSelectScene;
 
@@ -62,43 +54,68 @@ extern Scene aboutScene;
 IB statusButton("Status", &statusScene, "statustp.png");
 IB homingButton("Homing", &homingScene, "hometp.png");
 IB jogButton("Jog", &jogScene, "jogtp.png");
-IB blank1Button("Blank_1", &blank1Scene, "blank1tp.png");
-IB blank2Button("Blank_2", &blank2Scene, "blank2tp.png");
+IB framingButton("Framing", &framingScene, "framingtp.png");
+IB simulateButton("Simulate", &simulateScene, "simulatetp.png");
 
 IB filesButton("Files", &fileSelectScene, "filestp.png");
 
-IB blank3Button("Blank_3", &blank3Scene, "blank3tp.png");
+IB cameraButton("Camera", &cameraScene, "cameratp.png");
 // WiFi scene replaces About button; will reintroduce display orientation later
 extern WiFiSetupScene wifiSetupScene;
 IB setupButton("Settings", &wifiSetupScene, "abouttp.png");
 
 class MenuScene : public PieMenu {
 public:
-    MenuScene() : PieMenu("Main", buttonRadius, menu_help_text) {}
+    MenuScene() : PieMenu("Main", buttonRadius) {}
     // No on-screen purple/orange/green buttons on the home screen: the button
     // strip is left blank and taps there are ignored (see redrawButtons() and
     // screen_button_touched() in Hardware2432.cpp). The physical buttons
     // are not mapped to scenes either (PHYSICAL_BUTTONS_DRIVE_SCENES in
     // Scene.cpp), so nothing opens a menu item except a tap.
     bool showButtons() override { return false; }
+
+    // Plasma logo in the centre of the ring of icons, in place of the
+    // selected item's name. The PNG is 90x90 (about 1.25x the width of "Status")
+    // and is read from LittleFS once, then kept in a sprite. Black is the
+    // transparent colour, as for the menu icons.
+    static constexpr const char* CENTRE_ICON      = "plasmatp.png";
+    static constexpr int         CENTRE_ICON_SIZE = 90;
+    LGFX_Sprite*                 _centre_icon     = nullptr;
+
+    void menuBackground() override {
+        if (!drawStatusInButtonStrip()) {
+            PieMenu::menuBackground();
+            return;
+        }
+        background();
+        if (_centre_icon == nullptr) {
+            _centre_icon = new LGFX_Sprite(&canvas);
+            _centre_icon->setColorDepth(canvas.getColorDepth());
+            _centre_icon->createSprite(CENTRE_ICON_SIZE, CENTRE_ICON_SIZE);
+            _centre_icon->fillSprite(0);
+            drawPngFile(_centre_icon, CENTRE_ICON, 0, 0);
+        }
+        Point c = Point { 0, 0 }.to_display();
+        _centre_icon->pushSprite(c.x - CENTRE_ICON_SIZE / 2, c.y - CENTRE_ICON_SIZE / 2, 0);
+    }
     void disableIcons() {
         statusButton.disable();
         homingButton.disable();
         jogButton.disable();
-        blank1Button.disable();
-        blank2Button.disable();
+        framingButton.disable();
+        simulateButton.disable();
         filesButton.disable();
-        blank3Button.disable();
+        cameraButton.disable();
         setupButton.enable();
     }
     void enableIcons() {
         statusButton.enable();
         homingButton.enable();
         jogButton.enable();
-        blank1Button.enable();
-        blank2Button.enable();
+        framingButton.enable();
+        simulateButton.enable();
         filesButton.enable();
-        blank3Button.enable();
+        cameraButton.enable();
         setupButton.enable();
     }
     void onEntry(void* arg) {
@@ -116,9 +133,10 @@ public:
         enableIcons();
 #endif
     }
+    // Centre (the plasma logo): a tap opens the Plasma scene.
     void onTouchClick() override {
-        if (touchIsCenter() && state == Alarm) {
-            push_scene(&statusScene);
+        if (touchIsCenter()) {
+            push_scene(&plasmaScene);
             return;
         }
         PieMenu::onTouchClick();
@@ -147,16 +165,16 @@ public:
 
 Scene* initMenus() {
     // Items are placed clockwise from the top, in the order added. This order
-    // matches the home screen layout: Status at top, Blank_1 top-right,
-    // Blank_2 right, Jog bottom-right, Homing bottom, Files bottom-left,
-    // Blank_3 left, Settings top-left.
+    // matches the home screen layout: Status at top, Framing top-right,
+    // Simulate right, Jog bottom-right, Homing bottom, Files bottom-left,
+    // Camera left, Settings top-left.
     menuScene.addItem(&statusButton);
-    menuScene.addItem(&blank1Button);
-    menuScene.addItem(&blank2Button);
+    menuScene.addItem(&framingButton);
+    menuScene.addItem(&simulateButton);
     menuScene.addItem(&jogButton);
     menuScene.addItem(&homingButton);
     menuScene.addItem(&filesButton);
-    menuScene.addItem(&blank3Button);
+    menuScene.addItem(&cameraButton);
     menuScene.addItem(&setupButton);
 
     return &menuScene;

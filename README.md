@@ -92,13 +92,13 @@ Icons arranged in a circle; tap an icon to open it. The machine state is shown i
 
 ### Status
 
-Machine state, X/Y/Z positions and active G-code modes. Purple: Back.
+Machine state, X/Y/Z work positions and a job progress bar (0%–100%). Purple: Back. Green: Enable (clears an alarm). Orange: **mm/in** switches the pendant's units between mm and inches and saves the choice; it changes what the pendant shows and the units of its jog commands, not FluidNC's G20/G21.
 
 <img src="docs/images/statusScene.jpg" width="240" alt="Status scene showing Idle and X, Y, Z positions">
 
 ### Jog
 
-Tap an axis letter to select it, turn the hand wheel to jog. Purple: Back, orange: Zero All (X, Y and Z), green: Toggle between Dynamic and Precise jog modes. The pink **Jog Rate** button opens a 10 second window in which the hand wheel picks the Dynamic top speed (1000–10000 mm/min) or the Precise step (0.001", 0.01", 0.1", 1").
+Tap an axis letter to select it, turn the hand wheel to jog. Purple: Back, orange: Zero All (X, Y and Z), green: Toggle between Dynamic and Precise jog modes. Dynamic moves 1 mm (0.04") per click with the speed following how fast the wheel turns, from 1000 mm/min up to the Jog Rate; Precise moves exactly one step per click. Z is always jogged by the Precise step, at most 0.1" per click, in either mode and also on the Homing screen (src/ZSafe.h). The pink **Jog Rate** button opens a 10 second window in which the hand wheel picks the Dynamic top speed (10, 100, 200 … 1000 in/min = 254, 2540, 5080 … 25400 mm/min; shown in mm or inches to match FluidNC) or the Precise step (0.001", 0.01", 0.1", 1"). Press Jog Rate again before the 10 seconds are up to accept the shown value straight away.
 
 <img src="docs/images/jogScene.jpg" width="240" alt="Jog scene with X selected, Jog Rate button and Back, Zero All, Toggle legends">
 
@@ -106,7 +106,7 @@ Tap an axis letter to select it, turn the hand wheel to jog. Purple: Back, orang
 
 Tap the **Z Home Disabled / Enabled** label to choose whether Z is homed; the choice is saved. With Z disabled (the default) only X and Y are shown and green **Home** sends `$HXY` (needs `homing/allow_single_axis: true` on X and Y); with Z enabled it shows X, Y and Z and sends `$H`. Home works in Idle only; in Alarm the green button is greyed out.
 
-The blue **Set Pause Home** button saves the current X, Y and Z work position ("Saved" shows for a second). The physical blue button then returns to it from any screen (Idle only): Z lifts first if the saved Z is higher, otherwise it lowers last. After Home with no position saved it goes to X 0, Y 0 only.
+The blue **Set Pause Home** button saves the current X, Y and Z work position ("Saved" shows for a second). The physical blue button then returns to it from any screen (Idle only): Z lifts first if the saved Z is higher, otherwise it lowers last. X and Y move at rapid; Z moves at a fixed safe feed of 1000 mm/min (Z_SAFE_FEED_MM_PER_MIN in src/ZSafe.h). After Home with no position saved it goes to X 0, Y 0 only.
 
 Purple: Back. The axis letters work as on Jog: tap a letter to select it (touch and hold to add or remove axes), turn the hand wheel to jog the selected axes in Idle, using the jog mode and rate set on the Jog screen.
 
@@ -118,11 +118,27 @@ Browse and load G-code files. Purple: Back, orange: Refresh (Up.. in a folder), 
 
 <img src="docs/images/filesScene.jpg" width="240" alt="Files scene listing G-code files">
 
-### Blank_1, Blank_2, Blank_3
+### Framing
 
-Placeholder scenes for future functions.
+Opened by the frame icon (data/framingtp.png). A placeholder for now: Back on purple.
 
-<img src="docs/images/blank1Scene.jpg" width="240" alt="Blank_1 placeholder scene"> <img src="docs/images/blank2Scene.jpg" width="240" alt="Blank_2 placeholder scene"> <img src="docs/images/blank3Scene.jpg" width="240" alt="Blank_3 placeholder scene">
+<img src="docs/images/framingScene.jpg" width="240" alt="Framing placeholder scene">
+
+### Simulate
+
+Opened by the play icon (data/simulatetp.png). A placeholder for now: Back on purple.
+
+<img src="docs/images/simulateScene.jpg" width="240" alt="Simulate placeholder scene">
+
+### Camera
+
+Opened by the camera icon (data/cameratp.png). A placeholder for now: Back on purple.
+
+<img src="docs/images/cameraScene.jpg" width="240" alt="Camera placeholder scene">
+
+### Plasma
+
+Opened by tapping the plasma logo in the centre of the main menu (data/plasmatp.png). A placeholder for now: Back on purple.
 
 ---|---|
 | Offset | Tool length offset applied after probing |

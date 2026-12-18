@@ -109,6 +109,7 @@ public:
     HomingScene() : MultiJogScene("Homing") {}
 
     bool has_jog_rate_button() override { return false; }
+    bool shows_jog_done() override { return false; }  // no Dynamic / Precise label here
 
     // "Z Home Enabled" / "Z Home Disabled" label, half way between the bottom
     // of the axis letters (about AXIS_ROW_Y + 31) and the button legend line
@@ -148,7 +149,7 @@ public:
     }
 
     void onTouchClick() override {
-        if (!_saved_shown && state != Jog && !_cancelling && !_cancel_held && zHomeLabelTouched()) {
+        if (!_saved_shown && state != Jog && !_cancelling && zHomeLabelTouched()) {
             set_z_home_enable(!z_home_enable);  // toggle and save
             drop_hidden_axes();
             ackBeep();
@@ -164,6 +165,7 @@ public:
             pop_scene();
         }
         _auto = s && strcmp(s, "auto") == 0;
+        refresh_units();  // FluidNC's current G20 / G21, for Pause Home
         // Jog with the settings saved on the Jog scene
         multiJogScene.load_settings();
         copy_jog_settings_from(multiJogScene);
@@ -209,7 +211,7 @@ public:
     // Same conditions as the "Home" label in reDisplay(): the button does
     // something exactly when the label is shown.
     void onGreenButtonPress() override {
-        if (!home_state_ok() || !have_homing_info() || _cancelling || _cancel_held) {
+        if (!home_state_ok() || !have_homing_info() || _cancelling) {
             return;
         }
         if (z_home_enable) {
@@ -261,7 +263,7 @@ public:
     void reDisplay() override {
         background();
         drawMenuTitle(name());
-        drawStatus();
+        drawStatus(true);  // Jog drawn as Idle: no flicker while hand-wheel jogging
 
         if (state != Jog && _cancelling) {
             _cancelling = false;
@@ -270,24 +272,22 @@ public:
         if (HOMING_INVALID_STATE_WARNING && !valid_state()) {
             centered_text("Invalid State", 105, WHITE, MEDIUM);
             centered_text("For Homing", 145, WHITE, MEDIUM);
-        } else if (_cancelling || _cancel_held) {
-            centered_text("Jog Canceled", 120, RED, MEDIUM);
         } else {
+            // No "Jog Canceled" message (see MultiJogScene::reDisplay)
             drawAxisLetters();
-            if (state == Jog) {
-                centered_text("Touch to cancel jog", 185, YELLOW, TINY);
+            if (_saved_shown) {
+                text("Saved", display_short_side() / 2, Z_LABEL_Y, BUTTON_BLUE, SMALL, middle_center);
             } else {
-                if (_saved_shown) {
-                    text("Saved", display_short_side() / 2, Z_LABEL_Y, BUTTON_BLUE, SMALL, middle_center);
-                } else {
-                    drawZHomeLabel();
-                }
-                // Z Home Enabled: "$H" needs at least one axis in a homing cycle.
-                // Z Home Disabled: "$HXY" needs allow_single_axis on X and Y.
-                if (home_state_ok() && have_homing_info() && (z_home_enable ? has_home_all_axes() : can_home_xy())) {
-                    // "Home Table" until the first homing after a FluidNC restart
-                    grnLabel = (!table_homed || (state == Alarm && lastAlarm == 14)) ? "Home\nTable" : "Home";
-                }
+                drawZHomeLabel();
+            }
+            // Z Home Enabled: "$H" needs at least one axis in a homing cycle.
+            // Z Home Disabled: "$HXY" needs allow_single_axis on X and Y.
+            // While hand-wheel jogging (Jog) the label stays: the Idle/Jog
+            // flips would otherwise flicker it. A press during Jog is ignored
+            // by home_state_ok().
+            if ((home_state_ok() || state == Jog) && have_homing_info() && (z_home_enable ? has_home_all_axes() : can_home_xy())) {
+                // "Home Table" until the first homing after a FluidNC restart
+                grnLabel = (!table_homed || (state == Alarm && lastAlarm == 14)) ? "Home\nTable" : "Home";
             }
         }
         drawButtonLegends("Back", grnLabel, "Set Pause\nHome", BUTTON_BLUE);

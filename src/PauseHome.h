@@ -18,7 +18,8 @@ extern bool  home_pressed;      // false until the green Home button sends a hom
 // Copy the current X, Y and Z work position into the Pause Home variables
 void save_pause_home();
 
-// Rapid (G0) back to the saved position, in work coordinates. Z moves first
+// Back to the saved position, in work coordinates: X / Y with a G0 rapid,
+// Z with a G1 at the safe Z feed (ZSafe.h, Z_SAFE_FEED_MM_PER_MIN). Z moves first
 // if the saved Z is higher than the current Z, otherwise last, so the torch
 // is never lowered before the X/Y move. Allowed once Pause Home has been
 // pressed or the green Home button (Homing scene) has been pressed; until

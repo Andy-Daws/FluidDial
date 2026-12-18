@@ -47,7 +47,13 @@ extern uint32_t           mySpeed;
 extern int                lastAlarm;
 extern int                lastError;
 extern uint32_t           errorExpire;
+// Pendant display units, set on the pendant (orange "mm/in" on the Status
+// screen) and saved in NVS, independent of FluidNC: positions, jog
+// distances / rates and their display. Jog commands carry their own G20/G21.
 extern bool               inInches;
+// FluidNC's own modal units (G20 = true), from its $G reply. Used where a
+// command has no unit word and so runs in FluidNC's units (Pause Home).
+extern bool               fncInches;
 extern uint32_t           mySelectedTool;
 
 int num_digits();

@@ -2,6 +2,7 @@
 
 #include "Settings.h"
 #include "NVS.h"
+#include "FluidNCModel.h"  // inInches
 
 bool z_home_enable = false;
 
@@ -21,12 +22,24 @@ void load_global_settings() {
     int32_t v = z_home_enable ? 1 : 0;
     nvs_get_i32(settings_nvs, "zHomeEnable", &v);  // left unchanged if never saved
     z_home_enable = v != 0;
+
+    v = inInches ? 1 : 0;
+    nvs_get_i32(settings_nvs, "unitsInches", &v);
+    inInches = v != 0;
 }
 
 void set_z_home_enable(bool enable) {
     z_home_enable = enable;
     if (open_settings()) {
         nvs_set_i32(settings_nvs, "zHomeEnable", enable ? 1 : 0);
+        nvs_commit(settings_nvs);
+    }
+}
+
+void set_pendant_inches(bool inches) {
+    inInches = inches;
+    if (open_settings()) {
+        nvs_set_i32(settings_nvs, "unitsInches", inches ? 1 : 0);
         nvs_commit(settings_nvs);
     }
 }

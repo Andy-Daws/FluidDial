@@ -1,14 +1,15 @@
 // Copyright (c) 2023 - Barton Dring
 // Use of this source code is governed by a GPLv3 license that can be found in the LICENSE file.
 
-// Blank_1: placeholder scene (formerly the Probe scene). Only the bottom
-// button legends and their handlers remain; add functionality here.
+// Plasma: placeholder scene, opened by tapping the plasma logo in the centre
+// of the main menu. Title, status and bottom button legends as for the other
+// scenes; add functionality here.
 
 #include "Scene.h"
 
-class Blank1Scene : public Scene {
+class PlasmaScene : public Scene {
 public:
-    Blank1Scene() : Scene("Blank_1", 4) {}
+    PlasmaScene() : Scene("Plasma", 4) {}
 
     // Purple (left) button: back to the menu
     void onPurpleButtonPress() override { pop_scene(); }
@@ -16,7 +17,7 @@ public:
     // Green button (bottom right)
     void onGreenButtonPress() override {}
 
-    // Orange (centre) button: no action (Back moved to purple)
+    // Orange (centre) button: no action
     void onDialButtonPress() override {}
 
     void onLeftFlick() override { pop_scene(); }
@@ -33,4 +34,4 @@ public:
     }
 };
 
-Blank1Scene blank1Scene;
+PlasmaScene plasmaScene;

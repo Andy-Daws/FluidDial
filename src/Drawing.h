@@ -62,7 +62,9 @@ LGFX_Sprite* createPngBackground(const char* filename);
 
 void drawBackground(LGFX_Sprite* sprite);
 void drawBackground(int color);
-void drawStatus();
+// jog_as_idle: draw the Jog state as Idle, so hand-wheel jogging (which flips
+// the state between Idle and Jog) does not make the status box flicker
+void drawStatus(bool jog_as_idle = false);
 void drawStatusTiny(int y);
 void drawStatusSmall(int y);
 void drawStatusBox(LGFX_Sprite& dst, int x, int y, int width, int height, fontnum_t stateFont, fontnum_t linkFont);
@@ -86,6 +88,10 @@ void drawOutlinedRect(Point xy, int width, int height, int bgcolor, int outlinec
 // centreColor: colour of the centre legend (ORANGE, or BUTTON_BLUE where the
 // centre button is drawn blue)
 void drawButtonLegends(const char* purple, const char* green, const char* orange, int centreColor = ORANGE);
+// Centre (orange) legend made of two choices, "left / right", with a box
+// drawn around the selected one (e.g. "mm / in" with the current units boxed).
+// Call after drawButtonLegends() with an empty centre legend.
+void drawCentreChoiceLegend(const char* left, const char* right, bool right_selected, int color = ORANGE);
 void drawMenuTitle(const char* name);
 
 void drawPngFile(const char* filename, Point xy);

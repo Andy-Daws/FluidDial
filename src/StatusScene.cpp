@@ -3,21 +3,14 @@
 
 #include "Scene.h"
 #include "ConfirmScene.h"
+#include "Settings.h"  // set_pendant_inches()
+#include "e4math.h"
 
 extern Scene menuScene;
 
 class StatusScene : public Scene {
 private:
     const char* _entry = nullptr;
-
-    // the fro/sro/rt rotating display state
-    typedef enum {
-        FRO,
-        SRO,
-        RT_FEED_SPEED,
-    } ovrd_display_t;
-
-    ovrd_display_t overd_display = FRO;
 
     // Set when Enable has sent the unlock; cleared when the alarm clears
     // (then back to the main menu), on an error reply, or on a fresh entry.
@@ -44,8 +37,9 @@ public:
 
     // Button layout:
     //   purple (left) = Back, in every state
-    //   orange (centre) = Rst Ovr (reset feed/spindle override) while
-    //     running or on hold
+    //   orange (centre) = "mm/in": switch the pendant's units between mm
+    //     and inches and save them. Pendant only: FluidNC's G20/G21 is
+    //     not changed.
     //   green (right) = Enable. The label is always shown; it acts only in
     //     Alarm (unlock; a critical alarm asks to confirm a soft reset first).
     //     Once a status report shows the alarm cleared, it returns to the
@@ -54,15 +48,6 @@ public:
     // Scene.cpp).
     // There is no on-screen E-Stop: the physical red button is the stop
     // (Reset) on every screen, see dispatch_events() in Scene.cpp.
-    void onDialButtonPress() {
-        if (state == Cycle || state == Hold) {
-            if (overd_display == FRO)
-                fnc_realtime(FeedOvrReset);
-            else if (overd_display == SRO)
-                fnc_realtime(SpindleOvrReset);
-        }
-    }
-
     void onStateChange(state_t old_state) {
         // Enable worked: the status report shows the machine out of Alarm.
         // Go back to the main menu.
@@ -76,24 +61,19 @@ public:
         }
     }
 
-    void onTouchClick() {
-        if (touchY > 150 && (state == Cycle || state == Hold)) {
-            switch (overd_display) {
-                case FRO:
-                    overd_display = SRO;
-                    break;
-                case SRO:
-                    overd_display = RT_FEED_SPEED;
-                    break;
-                case RT_FEED_SPEED:
-                    overd_display = FRO;
-            }
-            reDisplay();
-        }
-        fnc_realtime(StatusReport);  // sometimes you want an extra status
-    }
-
     void onPurpleButtonPress() { pop_scene(); }  // Back
+
+    // Orange "mm/in": toggle the pendant units. The positions shown are
+    // converted at once; the next status report refreshes them anyway.
+    void onDialButtonPress() override {
+        bool to_inches = !inInches;
+        for (int axis = 0; axis < 6; axis++) {
+            myAxes[axis] = to_inches ? e4_mm_to_inch(myAxes[axis]) : e4_inch_to_mm(myAxes[axis]);
+        }
+        set_pendant_inches(to_inches);
+        reDisplay();
+        fnc_realtime(StatusReport);
+    }
 
     // The unlock was refused: stay here and stop waiting for the alarm to clear.
     void onError(const char* errstr) override { _enable_pending = false; }
@@ -112,31 +92,6 @@ public:
                 break;
         }
         fnc_realtime(StatusReport);
-    }
-
-    void onEncoder(int delta) {
-        if (state == Cycle) {
-            switch (overd_display) {
-                case FRO:
-                    if (delta > 0 && myFro < 200) {
-                        fnc_realtime(FeedOvrFinePlus);
-                    } else if (delta < 0 && myFro > 10) {
-                        fnc_realtime(FeedOvrFineMinus);
-                    }
-                    break;
-                case SRO:
-                    if (delta > 0 && mySro < 200) {
-                        fnc_realtime(SpindleOvrFinePlus);
-                    } else if (delta < 0 && mySro > 10) {
-                        fnc_realtime(SpindleOvrFineMinus);
-                    }
-                    break;
-                case RT_FEED_SPEED:
-                    overd_display = FRO;
-            }
-
-            reDisplay();
-        }
     }
 
     void onDROChange() { reDisplay(); }
@@ -163,48 +118,45 @@ public:
             dro.draw(i, -1, true);
         }
 
-        int y = 180;
-        if (state == Cycle || state == Hold) {
-            int width  = 192;
-            int height = 10;
-            if (myPercent > 0) {
-                drawRect(20, y, width, height, 5, LIGHTGREY);
-                width = (width * myPercent) / 100;
-                if (width > 0) {
-                    drawRect(20, y, width, height, 5, GREEN);
-                }
+        // Job progress bar, shown in every state: grey track, green fill for
+        // the percentage FluidNC last reported (empty until it reports one).
+        // "0%" is left-justified at the left screen edge and "100%"
+        // right-justified at the right edge; the bar fills the space between
+        // with the same gap to each label. Bar and labels are 1.5x the old height (labels
+        // stretched vertically only). The G-code modes line that used to sit
+        // here was removed.
+        {
+            static constexpr int   y       = 182;   // top of the bar
+            static constexpr int   height  = 15;    // was 10
+            static constexpr int   margin  = 4;     // screen edge to label
+            static constexpr int   gap     = 6;     // label to bar
+            static constexpr float label_v = 1.5f;  // label height scale
+            extern const GFXfont* font[];           // Text.cpp
+            canvas.setFont(font[TINY]);
+            int screen_w  = display_short_side();
+            int w100      = canvas.textWidth("100%");
+            int bar_left  = margin + canvas.textWidth("0%") + gap;
+            int bar_right = screen_w - margin - w100 - gap;
+            int bar_width = bar_right - bar_left;
+            int mid_y     = y + height / 2;
+
+            canvas.setTextSize(1.0f, label_v);
+            canvas.setTextColor(LIGHTGREY);
+            canvas.setTextDatum(middle_left);
+            canvas.drawString("0%", margin, mid_y);
+            canvas.drawString("100%", bar_right + gap, mid_y);
+            canvas.setTextSize(1);  // other drawing assumes unscaled text
+
+            drawRect(bar_left, y, bar_width, height, height / 2, LIGHTGREY);
+            int pct   = myPercent < 0 ? 0 : (myPercent > 100 ? 100 : myPercent);
+            int width = (bar_width * pct) / 100;
+            if (width > 0) {
+                drawRect(bar_left, y, width, height, height / 2, GREEN);
             }
-            // Feed override
-            char legend[50];
-            switch (overd_display) {
-                case FRO:
-                    sprintf(legend, "Feed Rate Ovr:%d%%", myFro);
-                    break;
-                case SRO:
-                    sprintf(legend, "Spindle Ovr:%d%%", mySro);
-                    break;
-                case RT_FEED_SPEED:
-                    sprintf(legend, "Fd:%d Spd:%d", myFeed, mySpeed);
-            }
-            centered_text(legend, y + 17);
-        } else {
-            centered_text(mode_string(), y + 17, GREEN, TINY);
         }
 
-        const char* encoder_button_text = "Menu";
-
-        const char* grnLabel    = "Enable";
-        const char* yellowLabel = "";
-
-        switch (state) {
-            case Cycle:
-            case Hold:
-                yellowLabel = "Rst Ovr";
-                break;
-            default:
-                break;
-        }
-        drawButtonLegends("Back", grnLabel, yellowLabel);
+        drawButtonLegends("Back", "Enable", "");
+        drawCentreChoiceLegend("mm", "in", inInches);  // current units boxed
 
         if (round_display) {
             drawWiFiSignalBars(70, 20);
