@@ -62,7 +62,9 @@ void SystemScene::activateSelected() {
     }
 }
 
-void SystemScene::onDialButtonPress()  { activateSelected(); }
+// Orange (centre) "More": open the Button Test screen. Back there returns here.
+extern Scene buttonTestScene;
+void SystemScene::onDialButtonPress()  { push_scene(&buttonTestScene); }
 void SystemScene::onGreenButtonPress() { activateSelected(); }
 void SystemScene::onPurpleButtonPress()   { activate_scene(&wifiSetupScene); }
 
@@ -116,7 +118,7 @@ void SystemScene::reDisplay() {
         }
     }
 
-    drawButtonLegends("Back", "Select", "");
+    drawButtonLegends("Back", "Select", "More");
     refreshDisplay();
 }
 

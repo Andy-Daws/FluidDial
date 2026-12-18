@@ -58,6 +58,12 @@ public:
     virtual void onMessage(char* command, char* arguments) {}
     virtual void onEncoder(int delta) {}
     virtual void onPoll() {}
+
+    // A scene that returns true gets the hard-wired buttons itself through
+    // onPhysicalButton(), and their normal actions (Reset, Hold / Resume,
+    // Pause Home) are not run. Used by the Button Test scene.
+    virtual bool capturesPhysicalButtons() { return false; }
+    virtual void onPhysicalButton(int button, bool pressed) {}
     virtual void reDisplay() {}
     virtual void onEntry(void* arg = nullptr) {}
     virtual void onExit() {}

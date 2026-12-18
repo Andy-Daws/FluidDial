@@ -550,38 +550,45 @@ void system_background() {
 }
 
 
-// Reports a change on a hard-wired button: button 0 = red (left),
-// 1 = blue (centre), 2 = yellow (right).
-bool switch_button_touched(bool& pressed, int& button) {
-    static int last_red    = -1;
-    static int last_yellow = -1;
-    static int last_centre = -1;
-    bool       state;
+// Hard-wired buttons, debounced. A change is reported only after the pin
+// has held its new level for BUTTON_DEBOUNCE_MS, so contact bounce does not
+// repeat an action (for example several Resets from one press).
+static constexpr uint32_t BUTTON_DEBOUNCE_MS = 25;
 
-    if (red_button_pin != -1) {
-        state = digitalRead(red_button_pin);
-        if ((int)state != last_red) {
-            last_red = state;
-            button   = 0;
-            pressed  = !state;
-            return true;
+struct switch_state_t {
+    int      stable = -1;  // debounced level (1 = released), -1 = not read yet
+    int      raw    = -1;  // last level read
+    uint32_t since  = 0;   // when raw last changed
+};
+static switch_state_t switches[4];
+
+// Reports a debounced change on a hard-wired button: button 0 = red (left),
+// 1 = blue (centre), 2 = yellow (right), 3 = encoder push button (capacitive
+// CYD only, GPIO35; only the Button Test screen uses it).
+bool switch_button_touched(bool& pressed, int& button) {
+    const int pins[4] = { red_button_pin, centre_button_pin, yellow_button_pin, rotary_button_pin };
+    uint32_t  now     = millis();
+
+    for (int i = 0; i < 4; i++) {
+        if (pins[i] == -1) {
+            continue;
         }
-    }
-    if (centre_button_pin != -1) {
-        state = digitalRead(centre_button_pin);
-        if ((int)state != last_centre) {
-            last_centre = state;
-            button    = 1;
-            pressed   = !state;
-            return true;
+        switch_state_t& sw    = switches[i];
+        int             level = digitalRead(pins[i]);
+        if (sw.stable == -1) {
+            // First read: take the level as it is, with no event
+            sw.stable = sw.raw = level;
+            sw.since           = now;
+            continue;
         }
-    }
-    if (yellow_button_pin != -1) {
-        state = digitalRead(yellow_button_pin);
-        if ((int)state != last_yellow) {
-            last_yellow = state;
-            button     = 2;
-            pressed    = !state;
+        if (level != sw.raw) {
+            sw.raw   = level;
+            sw.since = now;
+        }
+        if (sw.raw != sw.stable && (now - sw.since) >= BUTTON_DEBOUNCE_MS) {
+            sw.stable = sw.raw;
+            button    = i;
+            pressed   = !sw.stable;  // active low
             return true;
         }
     }

@@ -216,7 +216,10 @@ void dispatch_events() {
     bool pressed;
     int  button;
     if (switch_button_touched(pressed, button)) {
-        if (button == 0 && pressed) {
+        if (current_scene && current_scene->capturesPhysicalButtons()) {
+            // Button Test: report the button only, send nothing to FluidNC
+            current_scene->onPhysicalButton(button, pressed);
+        } else if (button == 0 && pressed) {
             // Physical red (left) button = stop, on every screen: send
             // FluidNC a Reset (Ctrl-X). Motion stops at once and the machine
             // goes into Alarm until it is unlocked. This is a software stop
