@@ -1,6 +1,5 @@
 #pragma once
 
-#ifdef USE_WIFI
 
 #include "Scene.h"
 
@@ -18,4 +17,3 @@ public:
 
 extern DisplaySettingsScene displaySettingsScene;
 
-#endif  // USE_WIFI

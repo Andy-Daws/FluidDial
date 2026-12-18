@@ -1,6 +1,5 @@
 // 2026 - Figamore
 
-#ifdef USE_WIFI
 
 #include "TransportScene.h"
 #include "WiFiConnection.h"
@@ -15,18 +14,12 @@ struct TransportItem {
     int           outline;
 };
 
-#ifdef USE_ESPNOW
 static constexpr int N_TRANSPORT = 3;
-#else
-static constexpr int N_TRANSPORT = 2;
-#endif
 
 static const TransportItem kItems[N_TRANSPORT] = {
     { "Wired",    "UART serial cable",  TransportMode::UART,   0x001a4d, 0x4da6ff },
     { "WiFi",     "TCP",     TransportMode::WIFI,   0x003300, 0x66ff66 },
-#ifdef USE_ESPNOW
     { "ESP-NOW",  "No router needed",   TransportMode::ESPNOW, 0x1a001a, 0xcc66ff },
-#endif
 };
 
 static constexpr int ITEM_H       = 46;
@@ -59,9 +52,7 @@ void TransportScene::confirmSelection() {
         // Gracefully close any live WiFi/Telnet connection (FIN) before the reboot
         wifi_shutdown();
         wifi_set_transport(chosen);
-#ifdef ARDUINO
         ESP.restart();
-#endif
     } else {
         pop_scene();
     }
@@ -129,4 +120,3 @@ void TransportScene::reDisplay() {
 
 TransportScene transportScene;
 
-#endif

@@ -4,14 +4,8 @@
 #include "Scene.h"
 #include "ConfigItem.h"
 #include "System.h"
-#ifdef USE_WIFI
-#    include "WiFiConnection.h"
-#endif
+#include "WiFiConnection.h"
 
-#ifndef ARDUINO
-#    include <sys/stat.h>
-#    include <sys/types.h>
-#endif
 #include <vector>
 
 extern Scene homingScene;
@@ -70,14 +64,9 @@ bool touchIsCenter() {
 
 // Whether the hard-wired push buttons (red/blue/yellow on the CYD) call the
 // scenes' onRed/onDial/onGreenButtonPress handlers. Off on the CYD in
-// Version_2; set to 1 to restore the old mapping. On the M5Dial the dial
-// button is the main control, so it stays on there.
+// Version_2; set to 1 to restore the old mapping.
 #ifndef PHYSICAL_BUTTONS_DRIVE_SCENES
-#    ifdef USE_M5
-#        define PHYSICAL_BUTTONS_DRIVE_SCENES 1
-#    else
-#        define PHYSICAL_BUTTONS_DRIVE_SCENES 0
-#    endif
+#    define PHYSICAL_BUTTONS_DRIVE_SCENES 0
 #endif
 
 void dispatch_button(bool pressed, int button) {
@@ -241,9 +230,7 @@ void dispatch_events() {
     if (!fnc_is_connected()) {
         if (state != Disconnected) {
             set_disconnected_state();
-#ifdef USE_WIFI
             wifi_force_ws_reconnect();
-#endif
             extern Scene menuScene;
             activate_at_top_level(&menuScene);
             fnc_realtime(StatusReport);

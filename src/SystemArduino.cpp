@@ -10,10 +10,8 @@
 
 #include <Esp.h>  // ESP.restart()
 
-#ifdef USE_WIFI
-#    include "WiFiConnection.h"
-#    include "PeerLink.h"
-#endif
+#include "WiFiConnection.h"
+#include "PeerLink.h"
 
 // ── UART transport ─────────────────────────────────────────────────────────────
 // Always compiled so the pendant can operate over UART even in a WiFi build
@@ -62,7 +60,6 @@ static bool uart_rx_waiting() {
     return n > 0;
 }
 
-#ifdef USE_WIFI
 extern "C" void fnc_putchar(uint8_t c) {
     if (wifi_use_uart_mode())   { uart_putchar_impl(c); return; }
     if (wifi_use_espnow_mode()) { espnow_putchar(c);    return; }
@@ -85,35 +82,17 @@ extern "C" bool fnc_rx_waiting() {
     if (wifi_use_espnow_mode()) return espnow_rx_available();
     return ws_rx_available();
 }
-#else
-// ── UART-only build ───────────────────────────────────────────────────────────
-extern "C" void fnc_putchar(uint8_t c) { uart_putchar_impl(c); }
-extern "C" bool fnc_rx_waiting()        { return uart_rx_waiting(); }
-extern "C" int  fnc_getchar()          { return observe_fnc_rx(uart_getchar_impl()); }
-#endif
 
 // poll_extra: called by fnc_poll() inside fnc_send_line()'s blocking wait loop.
 // In WiFi mode this MUST drive wifi_poll() so the Telnet socket refills _rx_buf
 // and the "ok" response from FluidNC can be observed — otherwise fnc_send_line()
 // blocks for the full 2000 ms timeout on every second jog command.
 extern "C" void poll_extra() {
-#ifdef USE_WIFI
     if (wifi_use_espnow_mode()) {
         espnow_poll();
     } else {
         wifi_poll();
     }
-#endif
-#ifdef DEBUG_TO_USB
-    if (debugPort.available()) {
-        char c = debugPort.read();
-        if (c == 0x12) {  // CTRL-R
-            ESP.restart();
-            while (1) {}
-        }
-        fnc_putchar(c);  // So you can type commands to FluidNC
-    }
-#endif
 }
 
 void drawPngFile(const char* filename, int x, int y) {
@@ -142,13 +121,13 @@ void init_fnc_uart(int uart_num, int tx_pin, int rx_pin) {
     uart_driver_delete(fnc_uart_port);
     uart_set_pin(fnc_uart_port, (gpio_num_t)tx_pin, (gpio_num_t)rx_pin, -1, -1);
     uart_config_t conf;
-#    if defined(CONFIG_IDF_TARGET_ESP32) || defined(CONFIG_IDF_TARGET_ESP32S2)
+#if defined(CONFIG_IDF_TARGET_ESP32) || defined(CONFIG_IDF_TARGET_ESP32S2)
     conf.source_clk = UART_SCLK_APB;  // ESP32, ESP32S2
-#    endif
-#    if defined(CONFIG_IDF_TARGET_ESP32S3) || defined(CONFIG_IDF_TARGET_ESP32C3)
+#endif
+#if defined(CONFIG_IDF_TARGET_ESP32S3) || defined(CONFIG_IDF_TARGET_ESP32C3)
     // UART_SCLK_XTAL is independent of the APB frequency
     conf.source_clk = UART_SCLK_XTAL;  // ESP32C3, ESP32S3
-#    endif
+#endif
     conf.baud_rate = baudrate;
 
     conf.data_bits           = UART_DATA_8_BITS;
@@ -181,9 +160,7 @@ void init_system() {
     canvas.createSprite(240, 240);  // display.width(), display.height());
 }
 void resetFlowControl() {
-#ifdef USE_WIFI
     if (!wifi_use_uart_mode()) return;  // no-op over WiFi/Telnet
-#endif
     fnc_putchar(0x11);
     uart_ll_force_xon(fnc_uart_port);
 }
@@ -197,19 +174,9 @@ void delay_ms(uint32_t ms) {
 }
 
 void dbg_write(uint8_t c) {
-#ifdef DEBUG_TO_USB
-    if (debugPort.availableForWrite() > 1) {
-        debugPort.write(c);
-    }
-#endif
 }
 
 void dbg_print(const char* s) {
-#ifdef DEBUG_TO_USB
-    if (debugPort.availableForWrite() > strlen(s)) {
-        debugPort.print(s);
-    }
-#endif
 }
 
 nvs_handle_t nvs_init(const char* name) {

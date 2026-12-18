@@ -58,7 +58,7 @@ def addImage(imageName, offset, srcFilePath, dstFileName):
         sys.exit(1)
     manifest['images'][imageName] = image
 
-for envName in ['m5dial', 'cyddial']:
+for envName in ['cyddial']:
     buildDir = os.path.join('.pio', 'build', envName)
     addImage(envName, '0x0000', os.path.join(buildDir, 'merged-flash.bin'), envName + ".bin")
 
@@ -106,12 +106,6 @@ def makeManifest():
 
     addDialType("FluidDial for CYD", "FluidDial for CYD Dial", "FluidDial type")
     addInstallable(fresh_install, False, ["cyddial"])
-
-    mcu = "esp32s3"
-    addMCU(mcu, "ESP32-S3-WROOM-1", "Firmware variant")
-
-    addDialType("FluidDial for M5Dial", "FluidDial for M5Dial", "FluidDial type")
-    addInstallable(fresh_install, False, ["m5dial"])
 
 makeManifest()
 

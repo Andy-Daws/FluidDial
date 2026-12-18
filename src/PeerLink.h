@@ -1,7 +1,6 @@
 // 2026 - Figamore
 
 #pragma once
-#ifdef USE_WIFI
 
 #include <stdint.h>
 #include <stddef.h>
@@ -41,4 +40,3 @@ bool espnow_get_profile(size_t index, ESPNowProfileInfo& out);
 bool espnow_select_profile(size_t index);
 bool espnow_remove_profile(size_t index);
 
-#endif

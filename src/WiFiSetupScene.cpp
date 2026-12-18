@@ -1,6 +1,5 @@
 // 2026 - Figamore
 
-#ifdef USE_WIFI
 
 #include "WiFiSetupScene.h"
 #include "WiFiConnection.h"
@@ -79,9 +78,7 @@ void WiFiSetupScene::onRedButtonPress() {
 
 void WiFiSetupScene::onGreenButtonPress() {
     if (wifi_in_ap_mode()) {
-#ifdef ARDUINO
         ESP.restart();
-#endif
     } else if (wifi_use_espnow_mode()) {
         if (espnow_profile_count() > 0) {
             push_scene(&espnowMachineScene);
@@ -92,9 +89,7 @@ void WiFiSetupScene::onGreenButtonPress() {
         wifi_start_ap_setup();
         reDisplay();
     } else {
-#ifdef ARDUINO
         ESP.restart();
-#endif
     }
 }
 
@@ -358,4 +353,3 @@ void WiFiSetupScene::reDisplay() {
 
 WiFiSetupScene wifiSetupScene;
 
-#endif  // USE_WIFI

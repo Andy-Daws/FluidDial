@@ -1,8 +1,5 @@
 // 2026 - Figamore
 
-#ifdef ARDUINO
-#ifdef USE_WIFI
-#ifdef USE_ESPNOW
 
 #include "ESPNowCrypto.h"
 
@@ -256,6 +253,3 @@ bool acceptReplay(std::atomic<uint32_t>& rx_nonce,
 
 }  // namespace ESPNowCrypto
 
-#endif
-#endif
-#endif

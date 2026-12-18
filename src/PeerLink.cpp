@@ -1,12 +1,9 @@
 // 2026 - Figamore
 
-#ifdef ARDUINO
-#ifdef USE_WIFI
 
 #include "PeerLink.h"
 #include <string.h>
 
-#ifdef USE_ESPNOW
 
 #include "ESPNowCrypto.h"
 #include "FluidNCModel.h"
@@ -1844,35 +1841,4 @@ void espnow_clear_pairing() {
     dbg_println("ESP-NOW: pairing cleared");
 }
 
-#else  // !USE_ESPNOW
 
-// ESP-NOW is excluded from this build. Provide inert stubs so the rest of the
-// firmware (transport dispatch, status UI, pairing scene) links and runs with
-// ESP-NOW simply unavailable. wifi_get_transport() never reports ESPNOW in this
-// configuration, so none of these are reached at runtime
-void        espnow_init() {}
-void        espnow_poll() {}
-void        espnow_putchar(uint8_t) {}
-int         espnow_getchar() { return -1; }
-bool        espnow_rx_available() { return false; }
-bool        espnow_is_paired() { return false; }
-bool        espnow_is_connected() { return false; }
-const char* espnow_status_str() { return ""; }
-void        espnow_start_pairing() {}
-void        espnow_cancel_pairing() {}
-bool        espnow_pairing_complete() { return false; }
-void        espnow_clear_pairing() {}
-bool        espnow_has_saved_pairing() { return false; }
-bool        espnow_is_reconnecting() { return false; }
-int8_t      espnow_rssi() { return -100; }
-int         espnow_signal_bars() { return 0; }
-size_t      espnow_profile_count() { return 0; }
-int         espnow_active_profile_index() { return -1; }
-bool        espnow_get_profile(size_t, ESPNowProfileInfo& out) { memset(&out, 0, sizeof(out)); return false; }
-bool        espnow_select_profile(size_t) { return false; }
-bool        espnow_remove_profile(size_t) { return false; }
-
-#endif  // USE_ESPNOW
-
-#endif  // USE_WIFI
-#endif  // ARDUINO

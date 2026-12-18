@@ -1,6 +1,5 @@
 #pragma once
 
-#ifdef USE_WIFI
 
 #include "Scene.h"
 
@@ -24,4 +23,3 @@ private:
 
 extern TransportScene transportScene;
 
-#endif

@@ -1,6 +1,5 @@
 // 2026 - Figamore
 
-#ifdef USE_WIFI
 
 #include "ESPNowMachineScene.h"
 #include "ESPNowPairingScene.h"
@@ -245,4 +244,3 @@ void ESPNowMachineScene::reDisplay() {
 
 ESPNowMachineScene espnowMachineScene;
 
-#endif  // USE_WIFI

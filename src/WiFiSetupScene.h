@@ -1,6 +1,5 @@
 #pragma once
 
-#ifdef USE_WIFI
 
 #include "Scene.h"
 #include "Button.h"
@@ -26,4 +25,3 @@ private:
 
 extern WiFiSetupScene wifiSetupScene;
 
-#endif  // USE_WIFI

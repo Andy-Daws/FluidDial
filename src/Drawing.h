@@ -89,13 +89,9 @@ void drawMenuTitle(const char* name);
 void drawPngFile(const char* filename, Point xy);
 void drawPngBackground(const char* filename);
 
-#ifdef USE_WIFI
 void drawWiFiSignalBars(int x0, int y_bot);
-#endif
 
-#if defined(USE_M5) || defined(USE_LOVYANGFX)
 void drawBatteryLevel(int x0, int y_bot);
-#endif
 
 void refreshDisplay();
 

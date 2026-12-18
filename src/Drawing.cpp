@@ -5,10 +5,8 @@
 #include "Drawing.h"
 #include "alarm.h"
 #include <map>
-#ifdef USE_WIFI
-#    include "WiFiConnection.h"
-#    include "PeerLink.h"
-#endif
+#include "WiFiConnection.h"
+#include "PeerLink.h"
 
 void drawBackground(int color) {
     canvas.fillSprite(color);
@@ -122,7 +120,6 @@ void drawStatus() {
     static constexpr int width  = 140;
     static constexpr int height = 36;
 
-#ifdef USE_WIFI
     if (state == Disconnected && !wifi_use_uart_mode()) {
         // Not shown in UART mode — fall through to the standard N/C display.
         int         bgColor;
@@ -157,7 +154,6 @@ void drawStatus() {
         centered_text(line2, y + height / 2 + 12, BLACK, TINY);
         return;
     }
-#endif
 
     int bgColor = stateBGColors[state];
     if (bgColor != 1) {
@@ -199,7 +195,6 @@ void drawStatusBox(LGFX_Sprite& dst, int x, int y, int width, int height, fontnu
     int cx    = x + width / 2;
     int ytext = y + height / 2 + (height * 3 + 12) / 25;  // +3 px at the original 25 px height
 
-#ifdef USE_WIFI
     if (state == Disconnected && !wifi_use_uart_mode()) {
         // Not shown in UART mode — fall through to the standard N/C display.
         int         bgColor;
@@ -228,7 +223,6 @@ void drawStatusBox(LGFX_Sprite& dst, int x, int y, int width, int height, fontnu
         box_text(dst, label, cx, ytext, BLACK, linkFont);
         return;
     }
-#endif
 
     int bgColor = stateBGColors[state];
     if (bgColor != 1) {
@@ -351,7 +345,6 @@ void drawMenuTitle(const char* name) {
     centered_text(name, 12);
 }
 
-#ifdef USE_WIFI
 void drawWiFiSignalBars(int x0, int y_bot) {
     int bars;
     int bar_color;
@@ -375,9 +368,7 @@ void drawWiFiSignalBars(int x0, int y_bot) {
         canvas.fillRect(x0 + i * (W + GAP), y_bot - H[i], W, H[i], color);
     }
 }
-#endif
 
-#if defined(USE_M5) || defined(USE_LOVYANGFX)
 void drawBatteryLevel(int x0, int y_bot) {
     int level = battery_level();
     if (level < 0) return;
@@ -422,31 +413,22 @@ void drawBatteryLevel(int x0, int y_bot) {
         canvas.fillTriangle(bx - 3, by, bx + 1, by, bx - 3, by + 4, GREEN);
     }
 }
-#endif
 
-#if defined(USE_M5) || defined(USE_LOVYANGFX)
 static void drawBatteryLevelOverlay() {
     if (round_display) return;   // M5 Dial: battery indicator only shown in menu scene
     int level = battery_level();
     if (level < 0) return;
     drawBatteryLevel(display_short_side() - 29, 20);
 }
-#endif
 
-#ifdef USE_WIFI
 static void drawWiFiSignalOverlay() {
     if (round_display) return;   // M5 Dial: WiFi indicator only shown in menu scene
     drawWiFiSignalBars(5, 20);
 }
-#endif
 
 void refreshDisplay() {
-#ifdef USE_WIFI
     drawWiFiSignalOverlay();
-#endif
-#if defined(USE_M5) || defined(USE_LOVYANGFX)
     drawBatteryLevelOverlay();
-#endif
     display.startWrite();
     canvas.pushSprite(sprite_offset.x, sprite_offset.y);
     display.endWrite();

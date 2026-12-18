@@ -11,9 +11,7 @@
 #include "HomingScene.h"
 #include "BootLog.h"
 
-#ifdef USE_WIFI
-#    include "WiFiConnection.h"  // wifi_use_uart_mode()
-#endif
+#include "WiFiConnection.h"  // wifi_use_uart_mode()
 
 extern Scene statusScene;
 
@@ -272,7 +270,6 @@ void       jog_window_reset() { s_jog_window = 0; }
 
 // Stream network jogs without blocking
 void send_jog_line(const char* s) {
-#ifdef USE_WIFI
     if (!wifi_use_uart_mode()) {  // WiFi / Telnet / ESP-NOW: stream, no ack-gate
         for (const char* p = s; *p; ++p) {
             fnc_putchar((uint8_t)*p);
@@ -285,12 +282,10 @@ void send_jog_line(const char* s) {
         }
         return;
     }
-#endif
     send_line(s);
 }
 
 JogFlowControl jog_flow_control() {
-#ifdef USE_WIFI
     if (wifi_use_uart_mode()) {
         return JogFlowControl::Blocking;
     }
@@ -298,18 +293,13 @@ JogFlowControl jog_flow_control() {
         return JogFlowControl::Timed;
     }
     return JogFlowControl::Window;
-#else
-    return JogFlowControl::Blocking;
-#endif
 }
 
 void send_jog_cancel() {
-#ifdef USE_WIFI
     if (!wifi_use_uart_mode() && !wifi_use_espnow_mode()) {
         wifi_discard_pending_text();
         jog_window_reset();
     }
-#endif
     fnc_realtime(JogCancel);
 }
 
@@ -353,9 +343,6 @@ bool    awaiting_alarm = false;
 static void connect_init() {
     bootlog_printf("connected: state=%s", my_state_string);
     resetFlowControl();                  // clear any stale XOFF on the link
-#ifndef USE_WIFI
-    fnc_realtime((realtime_cmd_t)0x0c);  // Ctrl-L - echo off (UART only)
-#endif
     send_line("$G");                     // Refresh GCode modes
     send_line("$RI=200");                // Enable auto-reporting every 200 ms
 
@@ -585,17 +572,11 @@ static void recover_link(int tick) {
     flush_fnc_rx(20);
     request_status_report();
     if (tick == 3) {
-#ifdef USE_WIFI
         if (wifi_use_uart_mode()) {
             bootlog_printf("recover: re-init uart");
             reinit_fnc_uart();
             request_status_report();
         }
-#else
-        bootlog_printf("recover: re-init uart");
-        reinit_fnc_uart();
-        request_status_report();
-#endif
     }
 }
 

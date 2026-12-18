@@ -1,6 +1,5 @@
 #pragma once
 
-#ifdef USE_WIFI
 
 #include "Scene.h"
 
@@ -16,4 +15,3 @@ public:
 
 extern OTAScene otaScene;
 
-#endif

@@ -1,14 +1,13 @@
 // 2026 - Figamore
 
-#ifdef USE_WIFI
 
-#    include "ESPNowPairingScene.h"
-#    include "PeerLink.h"
-#    include "WiFiConnection.h"
-#    include "Drawing.h"
-#    include "System.h"
-#    include "Scene.h"
-#    include <stdio.h>
+#include "ESPNowPairingScene.h"
+#include "PeerLink.h"
+#include "WiFiConnection.h"
+#include "Drawing.h"
+#include "System.h"
+#include "Scene.h"
+#include <stdio.h>
 
 extern Scene menuScene;
 extern Scene firstBootScene;
@@ -91,4 +90,3 @@ void ESPNowPairingScene::reDisplay() {
 
 ESPNowPairingScene espnowPairingScene;
 
-#endif

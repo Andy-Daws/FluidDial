@@ -25,27 +25,11 @@ void AboutScene::onDialButtonPress() {
     activate_scene(&menuScene);
 }
 void AboutScene::onGreenButtonPress() {
-#ifdef ARDUINO
     esp_restart();
-#endif
 }
 void AboutScene::onRedButtonPress() {
-#ifdef USE_M5
-    set_disconnected_state();
-#    ifdef ARDUINO
-    background();
-    centered_text("Press WAKE (M5) to wakeup", 118, RED, TINY);
-    refreshDisplay();
-    delay_ms(2000);
-
-    deep_sleep(0);
-#    else
-    dbg_println("Sleep");
-#    endif
-#else
     next_layout(1);
     reDisplay();
-#endif
 }
 
 void AboutScene::onTouchClick() {
@@ -89,10 +73,8 @@ void AboutScene::reDisplay() {
     text(intToCStr(FNC_BAUD), val_x, y, GREEN, TINY, bottom_left);
 #endif
 
-#ifndef DEBUG_TO_USB  // backlight shares a pin with this.
     text("Brightness:", key_x, y += y_spacing, LIGHTGREY, TINY, bottom_right);
     text(intToCStr(_brightness), val_x, y, GREEN, TINY, bottom_left);
-#endif
 
     if (wifi_ssid.length()) {
         std::string wifi_str = wifi_mode;
@@ -131,21 +113,13 @@ void AboutScene::reDisplay() {
         }
     }
 
-#ifdef ARDUINO
     const char* greenLegend = "Restart";
-#else
-    const char* greenLegend = "";
-#endif
 
     //drawOptionButton("Tool Menu", enable_tool_menu, 40, 135, 160);
 
     drawMenuTitle(current_scene->name());
 
-#ifdef USE_M5
-    drawButtonLegends("Sleep", greenLegend, "Menu");
-#else
     drawButtonLegends("Layout", greenLegend, "Menu");
-#endif
     drawError();  // if there is one
     refreshDisplay();
 }

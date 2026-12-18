@@ -9,7 +9,6 @@
 // names because the surrounding scenes were already wired against them;
 // the implementation underneath is lwip sockets, not WebSocket.
 
-#ifdef ARDUINO
 
 #include "WiFiConnection.h"
 #include "FluidNCModel.h"
@@ -558,8 +557,8 @@ static inline int rx_pop() {
 
 // ─── Telnet transport primitives ─────────────────────────────────────────────
 // These are called by fnc_putchar/fnc_getchar (defined in SystemArduino.cpp)
-// when the active transport is WiFi. Kept under the ws_* spelling so the
-// SystemArduino dispatch and simulator stubs don't have to rename.
+// when the active transport is WiFi. Kept under the ws_* spelling used by
+// the SystemArduino dispatch.
 
 // Send one byte to FluidNC over the Telnet socket.
 void ws_putchar(uint8_t c) {
@@ -616,13 +615,6 @@ TransportMode wifi_get_transport() {
         _transport_cached = uart ? (int)TransportMode::UART : (int)TransportMode::WIFI;
     }
     prefs.end();
-#ifndef USE_ESPNOW
-    // ESP-NOW excluded from this build: if a saved pairing selected it, fall back
-    // to WiFi so nothing downstream tries to use the unavailable transport
-    if (_transport_cached == (int)TransportMode::ESPNOW) {
-        _transport_cached = (int)TransportMode::WIFI;
-    }
-#endif
     return (TransportMode)_transport_cached;
 }
 
@@ -1398,11 +1390,7 @@ static void handleOtaWifiSave() {
 
 static void handleGetReleases() {
     String j = "{\"current\":\""; j += git_info; j += "\",\"board\":\"";
-#ifdef USE_M5
-    j += "m5dial";
-#else
     j += "cyddial";
-#endif
     j += "\"}";
     httpServer.sendHeader("Cache-Control", "no-cache");
     httpServer.send(200, "application/json", j);
@@ -2055,4 +2043,3 @@ int  wifi_ota_progress()      { return _ota_progress; }
 const char* wifi_ota_ip()     { return _ota_ip_str; }
 const char* wifi_ota_error()  { return _ota_error_msg; }
 
-#endif  // ARDUINO

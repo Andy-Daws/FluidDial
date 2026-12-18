@@ -4,7 +4,6 @@
 // No credentials: spawns AP, browser enters WiFi creds, device restarts.
 // Has credentials: connects STA, browser opens fluiddial.local for OTA.
 
-#ifdef USE_WIFI
 
 #include "OTAScene.h"
 #include "WiFiConnection.h"
@@ -19,11 +18,7 @@ void OTAScene::onEntry(void* arg) {
 void OTAScene::onRedButtonPress() {
     wifi_stop_ota_server();
  
-#ifdef ARDUINO
     esp_restart();
-#else
-    pop_scene();
-#endif
 }
 
 void OTAScene::onGreenButtonPress() {
@@ -112,4 +107,3 @@ void OTAScene::reDisplay() {
 
 OTAScene otaScene;
 
-#endif

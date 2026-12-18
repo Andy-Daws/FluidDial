@@ -6,21 +6,17 @@
 #include "FluidNCModel.h"  // pendant_wait_for_fluidnc_ready()
 #include "Scene.h"
 #include "AboutScene.h"
-#if defined(USE_M5) || defined(USE_LOVYANGFX)
-#    include "BrightnessScene.h"
-#endif
+#include "BrightnessScene.h"
 
-#ifdef USE_WIFI
-#    include "WiFiConnection.h"
-#    include "WiFiSetupScene.h"
-#    include "PeerLink.h"
-#    include "ESPNowPairingScene.h"
-#    include "OTAScene.h"
+#include "WiFiConnection.h"
+#include "WiFiSetupScene.h"
+#include "PeerLink.h"
+#include "ESPNowPairingScene.h"
+#include "OTAScene.h"
 extern Scene firstBootScene;
 static bool _wifi_initialized  = false;
 static bool _first_boot_active = false;
 static bool _ota_boot_mode     = false;  // booted into the dedicated OTA-only loop
-#endif
 
 extern void base_display();
 extern void show_logo();
@@ -30,7 +26,6 @@ extern const char* git_info;
 
 extern AboutScene aboutScene;
 
-#ifdef USE_WIFI
 extern Scene menuScene;
 extern WiFiSetupScene wifiSetupScene;
 
@@ -51,16 +46,11 @@ void first_boot_complete() {
         activate_scene(&wifiSetupScene);
     }
 }
-#endif
 
 void setup() {
     init_system();
 
-#if defined(USE_M5) || defined(USE_LOVYANGFX)
     display.setBrightness(brightnessScene.getBrightness());
-#else
-    display.setBrightness(aboutScene.getBrightness());
-#endif
 
     show_logo();
     delay_ms(1000);  // view the logo and wait for the debug port to connect
@@ -69,35 +59,24 @@ void setup() {
 
     dbg_printf("FluidNC Pendant %s\n", git_info);
 
-#ifdef USE_WIFI
     if (wifi_ota_boot_requested()) {
         _ota_boot_mode = true;
         dbg_println("Booting into OTA update mode");
         activate_scene(&otaScene);
         return;
     }
-#endif
 
-#ifndef USE_WIFI
-    // Bounded boot probe — discards stale bootloader noise, asks FluidNC
-    // for a status report, waits up to 7 s for any RX byte. If it times
-    // out the runtime recovery ladder in fnc_is_connected() takes over.
-    pendant_wait_for_fluidnc_ready(7000);
-#else
     if (wifi_use_uart_mode()) {
         pendant_wait_for_fluidnc_ready(7000);
     }
-#endif
 
     extern Scene* initMenus();
     Scene* menu = initMenus();
 
-#ifdef USE_WIFI
     if (wifi_use_espnow_mode() && !_wifi_initialized) {
         _wifi_initialized = true;
         espnow_init();
     }
-#endif
 
     // For debugging certain views without setting WiFi/UART transports
 #if defined(DEV_SKIP_TO_ESPNOW_PAIRING) && defined(USE_WIFI)
@@ -105,7 +84,7 @@ void setup() {
 #elif defined(DEV_SKIP_TO_SCENE)
     extern Scene DEV_SKIP_TO_SCENE;
     activate_scene(&DEV_SKIP_TO_SCENE);
-#elif defined(USE_WIFI)
+#else
     // On first boot (no transport mode saved yet) show the setup wizard
     // immediately — before the main menu — so the user is never silently
     // dropped into WiFi mode.  first_boot_complete() handles the
@@ -124,13 +103,10 @@ void setup() {
     } else {
         activate_scene(menu);
     }
-#else
-    activate_scene(menu);
 #endif
 }
 
 void loop() {
-#ifdef USE_WIFI
     if (_ota_boot_mode) {
         // Drive the OTA state machine
         wifi_poll();
@@ -155,7 +131,6 @@ void loop() {
             wifi_poll();
         }
     }
-#endif
     // fnc_poll() drains ONE byte per call. The WiFi transport can refill its
     // ring buffer with hundreds of bytes per loop iteration (a kernel TCP
     // window worth — preferences.json bursts in ~5 KB). Drain a chunk per

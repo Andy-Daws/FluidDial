@@ -1,14 +1,12 @@
 // 2026 - Figamore
 // SystemScene.cpp — "More" settings hub: display orientation, restart, sleep.
 
-#ifdef USE_WIFI
 
 #include "SystemScene.h"
 #include "DisplaySettingsScene.h"
 #include "BrightnessScene.h"
 #include "WiFiSetupScene.h"
 #include "WiFiConnection.h"   // wifi_request_ota_reboot()
-#include "OTAScene.h"         // otaScene (simulator entry path)
 #include "Drawing.h"
 #include "System.h"
 #include "FluidNCModel.h"
@@ -20,13 +18,8 @@ struct SysItem {
 
 static const SysItem items[] = {
     { "Restart",    ""                   },
-#ifdef USE_M5
-    { "Sleep",      ""  },
-    { "Brightness", ""     },
-#else
     { "Orientation",    "" },
     { "Brightness", ""     },
-#endif
     { "OTA Update", ""  },
 };
 static const int N_ITEMS = (int)(sizeof(items) / sizeof(items[0]));
@@ -55,34 +48,16 @@ void SystemScene::onEncoder(int delta) {
 void SystemScene::activateSelected() {
     switch (_selected) {
         case 0:
-#ifdef ARDUINO
             esp_restart();
-#endif
             break;
         case 1:
-#ifdef USE_M5
-            set_disconnected_state();
-#    ifdef ARDUINO
-            background();
-            centered_text("Hold WAKE (M5) to wake", 118, RED, TINY);
-            refreshDisplay();
-            delay_ms(2000);
-            deep_sleep(0);
-#    endif
-#else
             activate_scene(&displaySettingsScene);
-#endif
             break;
         case 2:
             activate_scene(&brightnessScene);
             break;
         case 3:
-            // The simulator can't reboot, so just push the scene to preview it.
-#ifdef ARDUINO
             wifi_request_ota_reboot();
-#else
-            push_scene(&otaScene);
-#endif
             break;
     }
 }
@@ -132,7 +107,6 @@ void SystemScene::reDisplay() {
         }
     }
 
-#if defined(USE_LOVYANGFX) && defined(CYD_BATTERY_ADC)
     if (!round_display) {
         int mv = battery_millivolts();
         if (mv > 0) {
@@ -141,7 +115,6 @@ void SystemScene::reDisplay() {
             centered_text(buf, 36, DARKGREY, TINY);
         }
     }
-#endif
 
     drawButtonLegends("Back", "Select", "");
     refreshDisplay();
@@ -149,4 +122,3 @@ void SystemScene::reDisplay() {
 
 SystemScene systemScene;
 
-#endif  // USE_WIFI

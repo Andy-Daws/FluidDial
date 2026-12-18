@@ -5,13 +5,12 @@
 // when built with -DUSE_ESPNOW). The choice is saved to NVS, then transitions
 // directly to the appropriate scene.
 
-#ifdef USE_WIFI
 
-#    include "Scene.h"
-#    include "Drawing.h"
-#    include "Button.h"
-#    include "WiFiConnection.h"
-#    include "ESPNowPairingScene.h"
+#include "Scene.h"
+#include "Drawing.h"
+#include "Button.h"
+#include "WiFiConnection.h"
+#include "ESPNowPairingScene.h"
 
 extern void first_boot_complete();
 
@@ -33,11 +32,7 @@ class FirstBootScene : public Scene {
     bool selectable() { return (millis() - _entry_ms) >= 800; }
 
     int numChoices() {
-#ifdef USE_ESPNOW
         return 3;
-#else
-        return 2;
-#endif
     }
 
     void confirmSelection() {
@@ -45,9 +40,7 @@ class FirstBootScene : public Scene {
         static const TransportMode modes[] = {
             TransportMode::UART,
             TransportMode::WIFI,
-#ifdef USE_ESPNOW
             TransportMode::ESPNOW,
-#endif
         };
         wifi_set_transport(modes[_selected]);
         first_boot_complete();
@@ -88,9 +81,7 @@ public:
 
         int uart_y   = round_display ? UART_BTN_Y   + 4  : UART_BTN_Y;
         int wifi_y   = round_display ? WIFI_BTN_Y   - 4  : WIFI_BTN_Y;
-#ifdef USE_ESPNOW
         int espnow_y = round_display ? ESPNOW_BTN_Y - 12 : ESPNOW_BTN_Y;
-#endif
 
         constexpr int SEL_EXPAND = 8;   // extra px on each side when selected
         constexpr int DOT_R      = 4;
@@ -107,17 +98,13 @@ public:
                     0x003300, 0x66ff66, 0x66ff66,
                     [this]() { _selected = 1; confirmSelection(); });
 
-#ifdef USE_ESPNOW
         espnowBtn.set(btnX(2), espnow_y, btnW(2), BTN_H, "ESP-NOW",
                       0x1a0033, 0xcc66ff, 0xcc66ff,
                       [this]() { _selected = 2; confirmSelection(); });
-#endif
 
         // Dot indicator to the left of the selected button
         int sel_ys[] = { uart_y, wifi_y
-#ifdef USE_ESPNOW
             , espnow_y
-#endif
         };
         int dot_x = (BTN_X - SEL_EXPAND) - DOT_OFFSET;
         int dot_y = sel_ys[_selected] + BTN_H / 2;
@@ -134,12 +121,9 @@ public:
     void onTouchClick() override {
         uartBtn.handleTouch(touchX, touchY);
         wifiBtn.handleTouch(touchX, touchY);
-#ifdef USE_ESPNOW
         espnowBtn.handleTouch(touchX, touchY);
-#endif
     }
 };
 
 FirstBootScene firstBootScene;
 
-#endif  // USE_WIFI

@@ -17,9 +17,7 @@
 #include <driver/uart.h>
 #include "hal/uart_hal.h"
 
-#ifdef USE_WIFI
-#    include "WiFiConnection.h"
-#endif
+#include "WiFiConnection.h"
 
 // This pin is connected to a photoresistor that is ostensibly used
 // for ambient light sensing.  It is possible to repurpose it as a UI
@@ -28,23 +26,16 @@
 // CYD that is supposed to control battery charging, cutting the
 // traces that connect it to the battery circuit and running a wire
 // over to the photoresistor.
-#ifdef PIBOT_PENDANT
-// PiBot uses GPIO 34 for the band switch, not a lockout input.
-int lockout_pin = -1;
-#else
 int lockout_pin = GPIO_NUM_34;
-#endif
 
-#ifdef CYD_BATTERY_ADC
-#    ifndef CYD_BATTERY_ADC_PIN
-#        define CYD_BATTERY_ADC_PIN GPIO_NUM_39
-#    endif
-#    ifndef CYD_BATTERY_ADC_MULTIPLIER_NUM
-#        define CYD_BATTERY_ADC_MULTIPLIER_NUM 1534
-#    endif
-#    ifndef CYD_BATTERY_ADC_MULTIPLIER_DEN
-#        define CYD_BATTERY_ADC_MULTIPLIER_DEN 1000
-#    endif
+#ifndef CYD_BATTERY_ADC_PIN
+#    define CYD_BATTERY_ADC_PIN GPIO_NUM_39
+#endif
+#ifndef CYD_BATTERY_ADC_MULTIPLIER_NUM
+#    define CYD_BATTERY_ADC_MULTIPLIER_NUM 1534
+#endif
+#ifndef CYD_BATTERY_ADC_MULTIPLIER_DEN
+#    define CYD_BATTERY_ADC_MULTIPLIER_DEN 1000
 #endif
 
 m5::Touch_Class  xtouch;
@@ -153,9 +144,6 @@ static void init_panel_st7789() {
     cfg.pin_cs          = GPIO_NUM_15;
     cfg.offset_rotation = base_rotation;
     cfg.bus_shared      = false;
-#ifdef PIBOT_PENDANT
-    cfg.invert = true;
-#endif
     p.config(cfg);
 
     p.light(&light);
@@ -173,9 +161,6 @@ static void init_panel_ili9341() {
     cfg.pin_cs          = GPIO_NUM_15;
     cfg.offset_rotation = base_rotation;
     cfg.bus_shared      = false;
-#ifdef PIBOT_PENDANT
-    cfg.invert = true;
-#endif
     p.config(cfg);
 
     p.light(&light);
@@ -183,9 +168,6 @@ static void init_panel_ili9341() {
     display.setPanel(&p);
 }
 
-#ifdef DEBUG_TO_USB
-Stream& debugPort = Serial;
-#endif
 
 // Hard-wired push buttons, named by their physical cap colour:
 // red = left, blue = centre, yellow = right. (The on-screen buttons are
@@ -202,34 +184,10 @@ int rotary_button_pin = -1;
 
 int enc_a, enc_b;
 
-#ifdef CAPACITIVE_CYD
-#    ifdef PIBOT_PENDANT
-lgfx::Touch_FT5x06 _touch_ft5x06;
-#    else
 lgfx::Touch_CST816S _touch_cst816s;
-#    endif
 
 void init_capacitive_cyd() {
     {
-#    ifdef PIBOT_PENDANT
-        // PiBot Pendant V4: FT5x06 capacitive touch on I2C bus 1.
-        auto cfg            = _touch_ft5x06.config();
-        cfg.i2c_port        = I2C_NUM_1;
-        cfg.pin_sda         = GPIO_NUM_32;
-        cfg.pin_scl         = GPIO_NUM_25;
-        cfg.pin_int         = -1;
-        cfg.pin_rst         = -1;
-        cfg.offset_rotation = base_rotation ^ rotate_180;  // touch follows the panel already: undo the 180 here
-        cfg.freq            = 400000;
-        cfg.x_min           = 0;
-        cfg.x_max           = 239;
-        cfg.y_min           = 0;
-        cfg.y_max           = 319;
-        cfg.bus_shared      = false;
-        _touch_ft5x06.config(cfg);
-        display.getPanel()->setTouch(&_touch_ft5x06);
-        display.getPanel()->initTouch();
-#    else
         auto cfg            = _touch_cst816s.config();
         cfg.i2c_port        = I2C_NUM_0;
         cfg.pin_sda         = GPIO_NUM_33;
@@ -243,27 +201,12 @@ void init_capacitive_cyd() {
         _touch_cst816s.config(cfg);
         display.getPanel()->setTouch(&_touch_cst816s);
         display.getPanel()->initTouch();
-#    endif
     }
     setBacklightPin(GPIO_NUM_27);
 
-#ifdef CYD_BATTERY_ADC
     analogSetPinAttenuation(CYD_BATTERY_ADC_PIN, ADC_11db);
-#endif
     pinMode(lockout_pin, INPUT);
 
-#    ifdef PIBOT_PENDANT
-    // PiBot Pendant V4 wiring: encoder B on GPIO 27, and the centre/yellow
-    // RGB-LED pins are swapped vs the stock CYD button layout.
-    enc_a            = GPIO_NUM_22;
-    enc_b            = GPIO_NUM_27;
-    red_button_pin    = GPIO_NUM_4;   // red, left: RGB LED Red
-    centre_button_pin = GPIO_NUM_16;  // blue, centre: RGB LED Green (PiBot)
-    yellow_button_pin = GPIO_NUM_17;  // yellow, right: RGB LED Blue (PiBot)
-    pinMode(red_button_pin, INPUT_PULLUP);
-    pinMode(centre_button_pin, INPUT_PULLUP);
-    pinMode(yellow_button_pin, INPUT_PULLUP);
-#    elif defined(CYD_BUTTONS)
     enc_a = GPIO_NUM_22;
     enc_b = GPIO_NUM_21;
     rotary_button_pin = GPIO_NUM_35;
@@ -275,14 +218,8 @@ void init_capacitive_cyd() {
     pinMode(red_button_pin, INPUT_PULLUP);
     pinMode(centre_button_pin, INPUT_PULLUP);
     pinMode(yellow_button_pin, INPUT_PULLUP);
-#    else
-    enc_a          = GPIO_NUM_22;
-    enc_b          = GPIO_NUM_17;  // RGB LED Blue
-#    endif
 }
-#endif  // CAPACITIVE_CYD
 
-#ifdef RESISTIVE_CYD
 lgfx::Touch_XPT2046 _touch_xpt2046;
 
 void init_resistive_cyd() {
@@ -311,18 +248,13 @@ void init_resistive_cyd() {
 
     enc_a = GPIO_NUM_22;
     enc_b = GPIO_NUM_27;
-#    ifdef CYD_BUTTONS
     red_button_pin    = GPIO_NUM_4;   // red, left: RGB LED Red
     centre_button_pin = GPIO_NUM_17;  // blue, centre: RGB LED Blue
     yellow_button_pin = GPIO_NUM_16;  // yellow, right: RGB LED Green
     pinMode(red_button_pin, INPUT_PULLUP);
     pinMode(centre_button_pin, INPUT_PULLUP);
     pinMode(yellow_button_pin, INPUT_PULLUP);
-#    else
-    red_button_pin = centre_button_pin = yellow_button_pin = -1;
-#    endif
 }
-#endif  // RESISTIVE_CYD
 
 bool round_display = false;
 
@@ -386,7 +318,6 @@ nvs_handle_t hw_nvs;
 
 int32_t display_num = 0;
 
-#if defined(RESISTIVE_CYD) && defined(CAPACITIVE_CYD)
 bool try_touch(const char* message) {
     dbg_printf("Trying %s\n", message);
     display.fillRect(0, 0, display.width(), display.height(), WHITE);
@@ -456,16 +387,6 @@ void choose_board() {
             break;
     }
 }
-#else
-void choose_board() {
-#    ifdef RESISTIVE_CYD
-    init_resistive_cyd();
-#    endif
-#    ifdef CAPACITIVE_CYD
-    init_capacitive_cyd();
-#    endif
-}
-#endif
 
 void initButton(int n) {
     (void)n;
@@ -484,9 +405,6 @@ static void initButtons() {
 }
 
 void init_hardware() {
-#ifdef DEBUG_TO_USB
-    Serial.begin(115200);
-#endif
     hw_nvs = nvs_init("hardware");
 
     init_light();
@@ -510,13 +428,9 @@ void init_hardware() {
     touch.begin(&display);
 
     init_encoder(enc_a, enc_b);
-#ifdef USE_WIFI
     if (wifi_use_uart_mode()) {
         init_fnc_uart(FNC_UART_NUM, PND_TX_FNC_RX_PIN, PND_RX_FNC_TX_PIN);
     }
-#else
-    init_fnc_uart(FNC_UART_NUM, PND_TX_FNC_RX_PIN, PND_RX_FNC_TX_PIN);
-#endif
 
     touch.setFlickThresh(10);
 
@@ -720,38 +634,22 @@ int adc_millivolts(int pin) {
 }
 
 static bool battery_adc_available() {
-#ifndef CYD_BATTERY_ADC
-    return false;
-#elif defined(RESISTIVE_CYD) && !defined(CAPACITIVE_CYD)
-    return false;
-#elif defined(RESISTIVE_CYD) && defined(CAPACITIVE_CYD)
     return display_num != 1;
-#else
-    return true;
-#endif
 }
 
 int battery_adc_millivolts() {
-#ifndef CYD_BATTERY_ADC
-    return -1;
-#else
     if (!battery_adc_available()) {
         return -1;
     }
     return adc_millivolts(CYD_BATTERY_ADC_PIN);
-#endif
 }
 
 int battery_millivolts() {
-#ifndef CYD_BATTERY_ADC
-    return -1;
-#else
     int mv = battery_adc_millivolts();
     if (mv < 0) {
         return -1;
     }
     return (mv * CYD_BATTERY_ADC_MULTIPLIER_NUM) / CYD_BATTERY_ADC_MULTIPLIER_DEN;
-#endif
 }
 
 int battery_level() {

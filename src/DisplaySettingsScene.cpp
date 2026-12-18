@@ -3,7 +3,6 @@
 //
 // Turn the encoder to step through all available layouts (rotation × button position).
 
-#ifdef USE_WIFI
 
 #include "DisplaySettingsScene.h"
 #include "Drawing.h"
@@ -67,4 +66,3 @@ void DisplaySettingsScene::reDisplay() {
 
 DisplaySettingsScene displaySettingsScene;
 
-#endif  // USE_WIFI

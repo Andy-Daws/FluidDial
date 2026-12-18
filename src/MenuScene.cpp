@@ -1,12 +1,7 @@
 #include "Menu.h"
 #include "PieMenu.h"
-#ifdef USE_WMB_FSS
-#    include "FileMenu.h"
-#endif
 #include "System.h"
-#ifdef USE_WIFI
-#    include "WiFiSetupScene.h"
-#endif
+#include "WiFiSetupScene.h"
 
 void noop(void* arg) {}
 
@@ -58,15 +53,10 @@ extern Scene blank2Scene;
 extern Scene statusScene;
 extern Scene blank3Scene;
 
-#ifdef USE_WMB_FSS
-extern Scene wmbFileSelectScene;
-#else
 extern Scene fileSelectScene;
-#endif
 
 Scene& jogScene = multiJogScene;
 
-extern Scene controlScene;
 extern Scene aboutScene;
 
 IB statusButton("Status", &statusScene, "statustp.png");
@@ -75,20 +65,12 @@ IB jogButton("Jog", &jogScene, "jogtp.png");
 IB blank1Button("Blank_1", &blank1Scene, "blank1tp.png");
 IB blank2Button("Blank_2", &blank2Scene, "blank2tp.png");
 
-#ifdef USE_WMB_FSS
-IB filesButton("Files", &wmbFileSelectScene, "filestp.png");
-#else
 IB filesButton("Files", &fileSelectScene, "filestp.png");
-#endif
 
 IB blank3Button("Blank_3", &blank3Scene, "blank3tp.png");
-#ifdef USE_WIFI
 // WiFi scene replaces About button; will reintroduce display orientation later
 extern WiFiSetupScene wifiSetupScene;
 IB setupButton("Settings", &wifiSetupScene, "abouttp.png");
-#else
-IB setupButton("About", &aboutScene, "abouttp.png");
-#endif
 
 class MenuScene : public PieMenu {
 public:

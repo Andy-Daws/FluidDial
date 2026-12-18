@@ -9,43 +9,28 @@
 // minimum refresh rate in milliseconds - moved here for access in all builds
 constexpr static const int UPDATE_RATE_MS = 30;
 
-#ifdef ARDUINO
-#    include <Arduino.h>
-#    include <LittleFS.h>
+#include <Arduino.h>
+#include <LittleFS.h>
 extern Stream&             debugPort;
 void init_fnc_uart(int uart_num, int tx_pin, int rx_pin);
-#endif  // ARDUINO
 
-#ifdef USE_LOVYANGFX
-#    include "LovyanGFX.h"
-#    include "Touch_Class.hpp"
-#    ifndef ARDUINO
-// Provide Arduino-compatible millis() free function for native (SDL) builds
-static inline uint32_t millis() { return lgfx::millis(); }
-#    endif
+#include "LovyanGFX.h"
+#include "Touch_Class.hpp"
 
-#    define WHITE TFT_WHITE
-#    define BLACK TFT_BLACK
-#    define RED TFT_RED
-#    define YELLOW TFT_YELLOW
-#    define BLUE TFT_BLUE
-#    define LIGHTGREY TFT_LIGHTGREY
-#    define DARKGREY TFT_DARKGREY
-#    define GREEN TFT_GREEN
-#    define NAVY TFT_NAVY
-#    define CYAN TFT_CYAN
-#    define ORANGE TFT_ORANGE
-#    define BROWN TFT_BROWN
-#    define MAROON TFT_MAROON
-#endif  // USE_LOVYANGFX
+#define WHITE TFT_WHITE
+#define BLACK TFT_BLACK
+#define RED TFT_RED
+#define YELLOW TFT_YELLOW
+#define BLUE TFT_BLUE
+#define LIGHTGREY TFT_LIGHTGREY
+#define DARKGREY TFT_DARKGREY
+#define GREEN TFT_GREEN
+#define NAVY TFT_NAVY
+#define CYAN TFT_CYAN
+#define ORANGE TFT_ORANGE
+#define BROWN TFT_BROWN
+#define MAROON TFT_MAROON
 
-#ifdef USE_M5
-#    include "M5Unified.h"
-#    ifndef ARDUINO
-// Provide Arduino-compatible millis() free function for native (SDL) builds
-static inline uint32_t millis() { return m5gfx::millis(); }
-#    endif
-#endif  // USE_M5
 
 // Colour of the left ("red") button: its on-screen circle and image
 // (data/purple_button.png) and its legend text. Bright purple, RGB565 of
@@ -62,11 +47,9 @@ static inline uint32_t millis() { return m5gfx::millis(); }
 
 int  battery_level();    // Returns 0-100, or -1 if no battery
 bool battery_charging(); // Returns true while charging via USB
-#ifdef USE_LOVYANGFX
 int adc_millivolts(int pin);
 int battery_adc_millivolts();
 int battery_millivolts();
-#endif
 
 extern LGFX_Device&     display;
 extern LGFX_Sprite      canvas;
@@ -117,8 +100,8 @@ extern int32_t layout_num;
 extern int num_layouts;
 void redrawButtons();
 // Draw the machine-state box in the on-screen button strip, for screens that
-// hide the buttons (the home screen). Returns false where there is no such
-// strip (M5Dial, simulators); the caller then draws it in the sprite instead.
+// hide the buttons (the home screen). Returns false when the current scene
+// shows its buttons; the caller then draws the status in the sprite instead.
 bool drawStatusInButtonStrip();
 
 bool ui_locked(bool redrawButtonsFlag = true);

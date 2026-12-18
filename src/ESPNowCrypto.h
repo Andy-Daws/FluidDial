@@ -2,9 +2,6 @@
 
 #pragma once
 
-#ifdef ARDUINO
-#ifdef USE_WIFI
-#ifdef USE_ESPNOW
 
 #include <stddef.h>
 #include <stdint.h>
@@ -56,6 +53,3 @@ bool acceptReplay(std::atomic<uint32_t>& rx_nonce,
 
 }
 
-#endif
-#endif
-#endif

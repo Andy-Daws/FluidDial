@@ -1,6 +1,5 @@
 #pragma once
 
-#ifdef USE_WIFI
 
 #include "Scene.h"
 
@@ -30,4 +29,3 @@ private:
 
 extern ESPNowMachineScene espnowMachineScene;
 
-#endif  // USE_WIFI

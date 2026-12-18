@@ -3,7 +3,6 @@
 // WiFi/WebSocket connection layer for FluidDial
 // Replaces UART (fnc_putchar/fnc_getchar) with WebSocket transport
 
-#ifdef USE_WIFI
 
 #include <stdint.h>
 
@@ -97,4 +96,3 @@ void        wifi_ota_force_ap_setup();
 void        wifi_request_ota_reboot();
 bool        wifi_ota_boot_requested();
 
-#endif  // USE_WIFI
