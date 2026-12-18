@@ -28,7 +28,9 @@ In WiFi mode the pendant communicates with FluidNC over WebSockets on your local
 
 ### 1. Flash the Firmware
 
-The easiest way to flash FluidDial is with the **[FluidDial Installer](https://installer.fluidnc.com)** — no build tools required. Connect your pendant via USB and follow the on-screen instructions.
+The easiest way to flash this fork is with its **[web installer](https://andy-daws.github.io/FluidDial/)**: no build tools required. Open it in Chrome or Edge on a computer, connect the CYD via USB and follow the on-screen instructions. It is a full install: firmware, screen icons and a reset of the pendant's saved settings.
+
+The installer is rebuilt and published by GitHub Actions (`.github/workflows/installer.yml`) on every push to `Version_3`; the page itself is `installer/index.html`. The official upstream FluidDial (without this fork's changes) has its own installer at [installer.fluidnc.com](https://installer.fluidnc.com).
 
 ### 2. First Boot — Choose Connection Mode
 

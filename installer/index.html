@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FluidDial CYD pendant installer</title>
+<script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #f4f4f5; color: #18181b; }
+  main { max-width: 680px; margin: 0 auto; padding: 40px 20px 56px; }
+  .eyebrow { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #52525b; }
+  h1 { margin: 6px 0 10px; font-size: 32px; line-height: 1.15; }
+  h2 { margin: 32px 0 8px; font-size: 19px; }
+  p, li { color: #3f3f46; }
+  .card { margin-top: 24px; padding: 22px; background: #fff; border: 1px solid #e4e4e7; border-radius: 12px; }
+  .version { margin: 0 0 14px; font-size: 14px; color: #52525b; }
+  .warn { margin-top: 16px; padding: 12px 14px; border-left: 4px solid #d97706; background: #fffbeb; color: #78350f; border-radius: 6px; font-size: 15px; }
+  esp-web-install-button button[slot="activate"] { font: 600 16px/1 system-ui, sans-serif; padding: 14px 22px; min-height: 44px; border: 0; border-radius: 8px; background: #1d4ed8; color: #fff; cursor: pointer; }
+  esp-web-install-button button[slot="activate"]:hover { background: #1e40af; }
+  esp-web-install-button button[slot="activate"]:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
+  .unsupported { color: #b91c1c; font-weight: 600; }
+  ol { padding-left: 22px; }
+  code { font: 14px ui-monospace, Consolas, monospace; background: #f4f4f5; padding: 1px 5px; border-radius: 4px; }
+  a { color: #1d4ed8; }
+  footer { margin-top: 40px; font-size: 14px; color: #71717a; }
+  @media (prefers-color-scheme: dark) {
+    body { background: #18181b; color: #f4f4f5; }
+    p, li { color: #d4d4d8; }
+    .eyebrow, .version, footer { color: #a1a1aa; }
+    .card { background: #27272a; border-color: #3f3f46; }
+    .warn { background: #422006; color: #fde68a; border-left-color: #f59e0b; }
+    code { background: #3f3f46; }
+    a { color: #93c5fd; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <p class="eyebrow">FluidDial · plasma table fork</p>
+  <h1>CYD pendant firmware installer</h1>
+  <p>Flash the FluidDial pendant firmware onto an ESP32-2432S028 "Cheap Yellow Display" straight from your browser. No build tools are needed. One image works for both resistive and capacitive touch CYDs: the touch type is detected the first time it starts.</p>
+
+  <div class="card">
+    <p class="version">Firmware: <strong id="version">loading…</strong></p>
+    <esp-web-install-button manifest="manifest.json">
+      <button slot="activate">Install on a connected pendant</button>
+      <span slot="unsupported" class="unsupported">This browser can't flash devices. Use Chrome or Edge on a desktop or laptop computer.</span>
+      <span slot="not-allowed" class="unsupported">Flashing needs a secure (https) page. Open this installer from its GitHub Pages address.</span>
+    </esp-web-install-button>
+    <div class="warn"><strong>This is a full install.</strong> It replaces the firmware, the screen icons and the pendant's saved settings (touch type, units, jog rates, Z Home, Wi-Fi). The pendant starts as new afterwards.</div>
+  </div>
+
+  <h2>How to install</h2>
+  <ol>
+    <li>Connect the CYD to this computer with a USB data cable (not a charge-only cable).</li>
+    <li>Click <strong>Install on a connected pendant</strong>, choose the pendant's serial port (often <code>USB-SERIAL CH340</code> or <code>CP210x</code>) and click <strong>Connect</strong>.</li>
+    <li>Click <strong>Install</strong> and wait about a minute until it says the installation is complete. Keep the cable connected the whole time.</li>
+    <li>Unplug and reconnect, or press the CYD's <strong>RST</strong> button. On its first start the pendant detects which touch screen it has and remembers it.</li>
+  </ol>
+
+  <h2>If it doesn't connect</h2>
+  <ul>
+    <li>No port listed: install the USB driver for the board's chip (CH340 or CP210x), then reload this page.</li>
+    <li>Close anything else using the port, such as a serial monitor, PlatformIO or the Arduino IDE.</li>
+    <li>Still failing: hold the <strong>BOOT</strong> button, press and release <strong>RST</strong>, release <strong>BOOT</strong>, then try again.</li>
+  </ul>
+
+  <footer>
+    This installer is for the <a href="https://github.com/Andy-Daws/FluidDial">Andy-Daws/FluidDial</a> fork (plasma table pendant). It is not the official FluidDial release; the official installer is at <a href="https://installer.fluidnc.com">installer.fluidnc.com</a>. Flashing uses <a href="https://esphome.github.io/esp-web-tools/">ESP Web Tools</a>.
+  </footer>
+</main>
+<script>
+  fetch("manifest.json")
+    .then((r) => r.json())
+    .then((m) => { document.getElementById("version").textContent = m.version; })
+    .catch(() => { document.getElementById("version").textContent = "unknown"; });
+</script>
+</body>
+</html>

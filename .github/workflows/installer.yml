@@ -1,0 +1,93 @@
+name: Web installer (GitHub Pages)
+
+# Builds the cyddial firmware, merges bootloader + partitions + firmware +
+# LittleFS into one image (build_merged.py), and publishes it with the
+# browser installer page (installer/index.html, ESP Web Tools) to GitHub Pages.
+#
+# One-time setup on github.com:
+#   Settings -> Pages -> Build and deployment -> Source: GitHub Actions
+#   Settings -> Environments -> github-pages -> Deployment branches: allow Version_3
+
+on:
+  push:
+    branches: [Version_3]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # tags and history, for the version string
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/pip
+            ~/.platformio/.cache
+          key: ${{ runner.os }}-pio-${{ hashFiles('platformio.ini') }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install PlatformIO
+        run: pip install --upgrade platformio
+
+      - name: Build firmware and merged image
+        run: |
+          pio run -e cyddial
+          pio run -e cyddial -t build_merged
+
+      - name: Assemble installer site
+        run: |
+          mkdir -p _site
+          cp installer/index.html _site/
+          cp .pio/build/cyddial/merged-flash.bin _site/fluiddial-cyddial.bin
+          VERSION="${GITHUB_REF_NAME}-$(git rev-parse --short HEAD) ($(date -u +%Y-%m-%d))"
+          cat > _site/manifest.json <<EOF
+          {
+            "name": "FluidDial CYD pendant",
+            "version": "${VERSION}",
+            "new_install_prompt_erase": false,
+            "builds": [
+              {
+                "chipFamily": "ESP32",
+                "parts": [
+                  { "path": "fluiddial-cyddial.bin", "offset": 0 }
+                ]
+              }
+            ]
+          }
+          EOF
+          cat _site/manifest.json
+          ls -l _site
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
