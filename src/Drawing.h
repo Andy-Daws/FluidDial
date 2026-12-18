@@ -83,7 +83,9 @@ void drawRect(Point xy, Point wh, int radius, int bgcolor);
 void drawOutlinedRect(int x, int y, int width, int height, int bgcolor, int outlinecolor);
 void drawOutlinedRect(Point xy, int width, int height, int bgcolor, int outlinecolor);
 
-void drawButtonLegends(const char* purple, const char* green, const char* orange);
+// centreColor: colour of the centre legend (ORANGE, or BUTTON_BLUE where the
+// centre button is drawn blue)
+void drawButtonLegends(const char* purple, const char* green, const char* orange, int centreColor = ORANGE);
 void drawMenuTitle(const char* name);
 
 void drawPngFile(const char* filename, Point xy);

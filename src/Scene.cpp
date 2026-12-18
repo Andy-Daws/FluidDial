@@ -5,6 +5,7 @@
 #include "ConfigItem.h"
 #include "System.h"
 #include "WiFiConnection.h"
+#include "PauseHome.h"
 
 #include <vector>
 
@@ -31,6 +32,8 @@ void activate_scene(Scene* scene, void* arg) {
     // scene that uses the blank strip (home screen status) isn't wiped.
     if (current_scene->showButtons() != prev_show) {
         redrawButtons();
+    } else {
+        update_button_states();  // e.g. a button the old or new scene blanks
     }
     current_scene->reDisplay();
 }
@@ -229,15 +232,24 @@ void dispatch_events() {
                 fnc_realtime(CycleStart);
             }
             fnc_realtime(StatusReport);
+        } else if (button == 1 && pressed) {
+            // Physical blue (centre) button = go to Pause Home, on every
+            // screen: rapid back to the X, Y, Z saved with the Pause Home
+            // button on the Homing scene. Idle only, not while the UI is
+            // locked, and nothing until Pause Home or the green Home button
+            // has been pressed (see goto_pause_home()).
+            if (state == Idle && !ui_locked()) {
+                goto_pause_home();
+            }
+            fnc_realtime(StatusReport);
         }
 #if PHYSICAL_BUTTONS_DRIVE_SCENES
         else if (!ui_locked()) {
             dispatch_button(pressed, button);
         }
 #endif
-        // Version_2: the blue hard-wired button is read but not mapped to
-        // the scene button handlers. The on-screen buttons still
-        // are (screen_button_touched()).
+        // The hard-wired buttons are not mapped to the scene button
+        // handlers. The on-screen buttons still are (screen_button_touched()).
     }
 
     if (!ui_locked()) {

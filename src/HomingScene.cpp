@@ -4,6 +4,8 @@
 #include "Scene.h"
 #include "ConfigItem.h"
 #include "MultiJogScene.h"
+#include "Settings.h"  // z_home_enable
+#include "PauseHome.h"
 
 extern Scene statusScene;
 
@@ -41,6 +43,8 @@ BoolConfigItem homing_allows[HOMING_N_AXIS] = {
     { "$/axes/c/homing/allow_single_axis" },
 };
 
+bool table_homed = false;
+
 int  homed_axes = 0;
 bool is_homed(int axis) {
     return homed_axes & (1 << axis);
@@ -71,6 +75,12 @@ bool has_home_all_axes() {
     return false;
 }
 
+// X and Y can be homed on their own ("$HXY"): both have
+// homing/allow_single_axis: true in the FluidNC config
+bool can_home_xy() {
+    return homing_allows[0].known() && homing_allows[0].get() && homing_allows[1].known() && homing_allows[1].get();
+}
+
 bool have_homing_info() {
     for (int i = 0; i < homing_axis_count(); ++i) {
         if (!homing_cycles[i].known() || !homing_allows[i].known()) {
@@ -89,10 +99,64 @@ class HomingScene : public MultiJogScene {
 private:
     int _auto = false;
 
+    // "Saved" shown for SAVED_MS after Pause Home, in place of the Z Home
+    // label (half way between the axis letters and the buttons)
+    static const uint32_t SAVED_MS      = 1000;
+    bool                  _saved_shown  = false;
+    uint32_t              _saved_until  = 0;
+
 public:
     HomingScene() : MultiJogScene("Homing") {}
 
     bool has_jog_rate_button() override { return false; }
+
+    // "Z Home Enabled" / "Z Home Disabled" label, half way between the bottom
+    // of the axis letters (about AXIS_ROW_Y + 31) and the button legend line
+    // (y = 228). Tapping it toggles the global z_home_enable setting
+    // (Settings.h) and saves it.
+    static constexpr int Z_LABEL_Y      = (AXIS_ROW_Y + 31 + 228) / 2;  // 182
+    static constexpr int Z_LABEL_HALF_H = 15;  // touch band half-height
+
+    void drawZHomeLabel() {
+        text(z_home_enable ? "Z Home Enabled" : "Z Home Disabled", display_short_side() / 2, Z_LABEL_Y,
+             z_home_enable ? GREEN : RED, SMALL, middle_center);
+    }
+    // Z Home Disabled: show only X and Y, centred with the usual letter
+    // spacing. Z Home Enabled: show every axis (X, Y and Z).
+    int shown_axes() override {
+        int n = num_axes();
+        return (z_home_enable || n < 2) ? n : 2;
+    }
+    // A hidden axis must not stay selected (the hand wheel would jog it).
+    // If nothing shown is left selected, select X.
+    void drop_hidden_axes() {
+        _selected_mask &= (1 << shown_axes()) - 1;
+        if (_selected_mask == 0) {
+            _selected_mask = 1 << 0;
+        }
+    }
+
+    bool zHomeLabelTouched() { return std::abs(touchY - Z_LABEL_Y) <= Z_LABEL_HALF_H; }
+
+    // Jog servicing (MultiJogScene) plus the end of the "Saved" message
+    void onPoll() override {
+        MultiJogScene::onPoll();
+        if (_saved_shown && (int32_t)(millis() - _saved_until) >= 0) {
+            _saved_shown = false;
+            reDisplay();
+        }
+    }
+
+    void onTouchClick() override {
+        if (!_saved_shown && state != Jog && !_cancelling && !_cancel_held && zHomeLabelTouched()) {
+            set_z_home_enable(!z_home_enable);  // toggle and save
+            drop_hidden_axes();
+            ackBeep();
+            reDisplay();
+            return;
+        }
+        MultiJogScene::onTouchClick();  // axis selection
+    }
 
     void onEntry(void* arg) override {
         const char* s = static_cast<const char*>(arg);
@@ -103,6 +167,7 @@ public:
         // Jog with the settings saved on the Jog scene
         multiJogScene.load_settings();
         copy_jog_settings_from(multiJogScene);
+        drop_hidden_axes();
         if (!have_homing_info()) {
             schedule_action(detect_homing_info);
         }
@@ -119,17 +184,68 @@ public:
     }
     // Button layout:
     //   purple (left) = Back, in every state (any jog is cancelled on exit)
-    //   orange (centre) = no action, no label
-    //   green (right) = Home All in Idle or Alarm
+    //   centre (drawn blue here, orange elsewhere) = "Pause Home": saves the
+    //     current X, Y and Z work position in pause_home_x/y/z (PauseHome.h)
+    //   green (right) = Home, in Idle or a homing alarm (Unhomed after a
+    //     restart, or homing failed; see home_state_ok()). What it homes follows the
+    //     global z_home_enable setting (the Z Home label):
+    //       Z Home Enabled  -> "$H": the full homing cycle as configured in
+    //                          FluidNC (X, Y and Z, in the configured cycle
+    //                          order, so Z can lift first)
+    //       Z Home Disabled -> "$HXY": X and Y only. Needs
+    //                          homing/allow_single_axis: true on X and Y; if
+    //                          either is false the label is blank and the
+    //                          button does nothing.
     // Hold / Resume are on the physical yellow button (Scene.cpp).
     // No on-screen E-Stop (the physical red button is the stop) and no
     // Unlock/Reset here: clear an alarm with Enable on the Status scene.
+    // States in which Home works: Idle, or an Alarm that homing itself clears
+    // (alarm_is_homing(): 14 Unhomed, raised after FluidNC restarts when the
+    // machine must be homed, and 6-9 homing failed, so homing can be retried).
+    // Any other alarm (limit hit, reset during motion, ...) must be cleared
+    // with Enable on the Status scene first.
+    bool home_state_ok() { return state == Idle || (state == Alarm && alarm_is_homing()); }
+
+    // Same conditions as the "Home" label in reDisplay(): the button does
+    // something exactly when the label is shown.
     void onGreenButtonPress() override {
-        if ((state == Idle || state == Alarm) && has_home_all_axes()) {
-            send_line("$H");
+        if (!home_state_ok() || !have_homing_info() || _cancelling || _cancel_held) {
+            return;
+        }
+        if (z_home_enable) {
+            if (has_home_all_axes()) {
+                send_line("$H");
+                home_pressed = true;  // allows the physical blue button
+            }
+        } else if (can_home_xy()) {
+            send_line("$HXY");
+            home_pressed = true;  // allows the physical blue button
         }
     }
-    void onDialButtonPress() override {}  // no Zero All here
+    // Button looks on this scene only:
+    //   orange (centre) is drawn blue (data/blue_button.png)
+    //   green is blanked out (dark grey, no label) in an Alarm that homing does
+    //   not clear (see home_state_ok())
+    ButtonLook buttonLook(int i) override {
+        if (i == 1) {
+            return ButtonLook::Blue;
+        }
+        if (i == 2 && state == Alarm && !alarm_is_homing()) {
+            return ButtonLook::Blanked;
+        }
+        return ButtonLook::Normal;
+    }
+    // Pause Home: save the current X, Y and Z (no Zero All here). Needs a
+    // connection, so the saved values are real positions.
+    void onDialButtonPress() override {
+        if (state != Disconnected) {
+            save_pause_home();
+            ackBeep();
+            _saved_shown = true;
+            _saved_until = millis() + SAVED_MS;
+            reDisplay();
+        }
+    }
     void onRightFlick() override {}       // no flick to the Files scene
 
     // The hand wheel jogs the selected axes, only when FluidNC can jog
@@ -160,11 +276,22 @@ public:
             drawAxisLetters();
             if (state == Jog) {
                 centered_text("Touch to cancel jog", 185, YELLOW, TINY);
-            } else if ((state == Idle || state == Alarm) && have_homing_info() && has_home_all_axes()) {
-                grnLabel = "Home All";
+            } else {
+                if (_saved_shown) {
+                    text("Saved", display_short_side() / 2, Z_LABEL_Y, BUTTON_BLUE, SMALL, middle_center);
+                } else {
+                    drawZHomeLabel();
+                }
+                // Z Home Enabled: "$H" needs at least one axis in a homing cycle.
+                // Z Home Disabled: "$HXY" needs allow_single_axis on X and Y.
+                if (home_state_ok() && have_homing_info() && (z_home_enable ? has_home_all_axes() : can_home_xy())) {
+                    // "Home Table" until the first homing after a FluidNC restart
+                    grnLabel = (!table_homed || (state == Alarm && lastAlarm == 14)) ? "Home\nTable" : "Home";
+                }
             }
         }
-        drawButtonLegends("Back", grnLabel, "");
+        drawButtonLegends("Back", grnLabel, "Set Pause\nHome", BUTTON_BLUE);
+        update_button_states();  // blank / restore green on entering / leaving Alarm
 
         refreshDisplay();
     }

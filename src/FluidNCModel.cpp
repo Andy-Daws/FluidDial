@@ -356,12 +356,22 @@ static void connect_init() {
     detect_homing_info();                // Probe axis homing state
 }
 
+// FluidNC start-up banner ("Grbl 3.x [FluidNC ...]"): FluidNC has restarted,
+// so the table is no longer homed.
+extern "C" void handle_signon(char* version, char* extra) {
+    table_homed = false;
+    request_redisplay();
+}
+
 extern "C" void show_state(const char* state_string) {
     previous_state = state;
     state_t new_state;
     if (decode_state_string(state_string, new_state) && state != new_state) {
         if (state == Disconnected) {
             schedule_action(connect_init);
+        }
+        if (state == Homing && new_state == Idle) {
+            table_homed = true;  // a homing cycle finished (HomingScene.h)
         }
         state = new_state;
         if (state == Alarm && lastAlarm == 0) {  // Unknown
@@ -397,6 +407,9 @@ extern "C" void handle_other(char* line) {
     int alarmlen = strlen("Active alarm: ");
     if (strncmp(line, "Active alarm: ", alarmlen) == 0) {
         lastAlarm = atoi(line + alarmlen);
+        if (lastAlarm == 14) {
+            table_homed = false;  // Unhomed: FluidNC has restarted
+        }
         if (awaiting_alarm) {
             dbg_printf("Got alarm %d\n", lastAlarm);
             awaiting_alarm = false;
@@ -443,6 +456,9 @@ extern "C" void end_status_report() {
 
 extern "C" void show_alarm(int alarm) {
     lastAlarm = alarm;
+    if (alarm == 14) {
+        table_homed = false;  // Unhomed: FluidNC has restarted
+    }
     request_redisplay();
 }
 

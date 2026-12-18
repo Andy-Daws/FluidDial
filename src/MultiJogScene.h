@@ -151,9 +151,28 @@ public:
     // button (y 149-209).
     static constexpr int   AXIS_ROW_Y      = 106;
     static constexpr int   AXIS_ROW_HALF_H = 35;    // touch band half-height (letters are ~62px tall)
-    static constexpr float AXIS_TEXT_SCALE = 2.5f;  // 150% larger than the old MEDIUM letters (2x, then +25%)
+    static constexpr float AXIS_TEXT_SCALE = 2.5f;
+    // Letters while jogging is not possible: darker than DARKGREY (the
+    // unselected-axis colour), RGB565 of about (64, 64, 64)
+    static constexpr int AXIS_DISABLED_GREY = 0x4208;  // 150% larger than the old MEDIUM letters (2x, then +25%)
 
     int axis_column_w() { return display_short_side() / num_axes(); }
+
+    // Axes shown in the letter row: the first shown_axes() axes. A derived
+    // scene may show fewer (the Homing scene hides Z). The column width stays
+    // the same (spacing for all axes) and the shown letters are centred.
+    virtual int shown_axes() { return num_axes(); }
+    int         axis_row_left() { return (display_short_side() - shown_axes() * axis_column_w()) / 2; }
+    int         axis_center_x(int axis) { return axis_row_left() + axis_column_w() * axis + axis_column_w() / 2; }
+    // Shown axis under a touch at x, or -1
+    int axis_at(int x) {
+        int dx = x - axis_row_left();
+        if (dx < 0) {
+            return -1;
+        }
+        int axis = dx / axis_column_w();
+        return axis < shown_axes() ? axis : -1;
+    }
 
     // Pink on-screen button (data/pink_button.png, 60x60) above the orange
     // (centre) button: centred horizontally, half way between the Y letter's
@@ -243,13 +262,16 @@ public:
 
     void drawAxisLetters() {
         extern const GFXfont* font[];  // Text.cpp
-        int col_w = axis_column_w();
         canvas.setFont(font[MEDIUM]);
         canvas.setTextSize(AXIS_TEXT_SCALE);
         canvas.setTextDatum(middle_center);
-        for (int axis = 0; axis < num_axes(); axis++) {
-            canvas.setTextColor(selected(axis) ? GREEN : DARKGREY);
-            canvas.drawString(axisNumToCStr(axis), col_w * axis + col_w / 2, AXIS_ROW_Y);
+        // When jogging is not possible (Run, Hold, Homing, ... : see
+        // can_jog()) every letter is drawn dim grey and taps on them are
+        // ignored. Alarm shows a message instead (reDisplay()).
+        bool enabled = can_jog();
+        for (int axis = 0; axis < shown_axes(); axis++) {
+            canvas.setTextColor(!enabled ? AXIS_DISABLED_GREY : selected(axis) ? GREEN : DARKGREY);
+            canvas.drawString(axisNumToCStr(axis), axis_center_x(axis), AXIS_ROW_Y);
         }
         canvas.setTextSize(1);  // other drawing assumes unscaled text
     }
@@ -269,7 +291,11 @@ public:
         if (_cancelling || _cancel_held) {
             centered_text("Jog Canceled", 120, RED, MEDIUM);
         } else {
-            drawAxisLetters();
+            if (state == Alarm) {
+                drawAlarmJogMessage();  // the hand wheel cannot jog in Alarm
+            } else {
+                drawAxisLetters();
+            }
             if (state == Jog) {
                 centered_text("Touch to cancel jog", 185, YELLOW, TINY);
             } else {
@@ -365,9 +391,9 @@ public:
             onPinkButtonPress();
             return;
         }
-        if (std::abs(touchY - AXIS_ROW_Y) <= AXIS_ROW_HALF_H && touchX >= 0) {
-            int axis = touchX / axis_column_w();
-            if (axis >= num_axes()) {
+        if (can_jog() && std::abs(touchY - AXIS_ROW_Y) <= AXIS_ROW_HALF_H && touchX >= 0) {
+            int axis = axis_at(touchX);
+            if (axis < 0) {
                 return;
             }
             _selected_mask = 1 << axis;
@@ -376,9 +402,10 @@ public:
     }
     void onTouchHold() {
         // Select multiple axes: touch and hold an axis letter in the row
-        if (std::abs(touchY - AXIS_ROW_Y) <= AXIS_ROW_HALF_H && touchX >= 0) {
-            int axis = touchX / axis_column_w();
-            if (axis >= num_axes()) {
+        // (not while the letters are greyed out: see can_jog())
+        if (can_jog() && std::abs(touchY - AXIS_ROW_Y) <= AXIS_ROW_HALF_H && touchX >= 0) {
+            int axis = axis_at(touchX);
+            if (axis < 0) {
                 return;
             }
             if (selected(axis) && !only(axis)) {
@@ -568,10 +595,28 @@ public:
         return false;
     }
 
+    // FluidNC accepts jogs only in Idle (or while already jogging); in Alarm
+    // (e.g. Unhomed after a restart with must_home), Run, Hold etc. it rejects
+    // every $J with an error. So the hand wheel jogs only then; at other
+    // times it is ignored (Jog Rate editing still works).
+    bool can_jog() { return state == Idle || state == Jog; }
+
+    // Shown in place of the axis letters while in Alarm
+    void drawAlarmJogMessage() {
+        centered_text("Home or", AXIS_ROW_Y - 12, YELLOW, SMALL);
+        centered_text("Enable first", AXIS_ROW_Y + 14, YELLOW, SMALL);
+    }
+
+    // Redraw on a state change, e.g. Alarm -> Idle brings the letters back
+    void onStateChange(state_t old_state) override { request_redisplay(); }
+
     void onEncoder(int delta) {
         if (_rate_edit) {
             rate_edit_step(delta);
             reDisplay();
+            return;
+        }
+        if (!can_jog()) {
             return;
         }
         _mpg_accum += delta;

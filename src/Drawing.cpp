@@ -5,6 +5,9 @@
 #include "Drawing.h"
 #include "alarm.h"
 #include <map>
+#include <string>
+#include <cstring>
+#include <cctype>
 #include "WiFiConnection.h"
 #include "PeerLink.h"
 
@@ -161,8 +164,32 @@ void drawStatus() {
     }
     int fgColor = stateFGColors[state];
     if (state == Alarm) {
-        centered_text(my_state_string, y + height / 2 - 4, fgColor, SMALL);
-        centered_text(alarm_name_short[lastAlarm], y + height / 2 + 12, fgColor);
+        // "Alarm" over the alarm name (e.g. "Unhomed"), the pair centred
+        // vertically in the box on their capitals, placed by baseline:
+        // SMALL (FreeSansBold12pt) capitals are 18 px tall (17 above the
+        // baseline), TINY (9pt) 13 px (12 above). Neither text has
+        // descenders. 18 + 3 gap + 13 = 34 px, 1 px clear top and bottom.
+        // Both lines in capitals ("ALARM" / "UNHOMED"). A long alarm name that
+        // would not fit the box in capitals keeps its normal case.
+        static constexpr int caps1 = 18, caps2 = 13, gap = 3;
+        int                  top   = y + (height - (caps1 + gap + caps2)) / 2;
+        int                  cx    = canvas.width() / 2;
+        std::string          line1 = my_state_string;
+        std::string          line2 = alarm_name_short[lastAlarm];
+        for (auto& c : line1) {
+            c = toupper((unsigned char)c);
+        }
+        std::string upper2 = line2;
+        for (auto& c : upper2) {
+            c = toupper((unsigned char)c);
+        }
+        extern const GFXfont* font[];  // Text.cpp
+        canvas.setFont(font[TINY]);
+        if (canvas.textWidth(upper2.c_str()) <= width - 8) {
+            line2 = upper2;
+        }
+        text(line1.c_str(), cx, top + caps1 - 1, fgColor, SMALL, baseline_center);
+        text(line2.c_str(), cx, top + caps1 + gap + caps2 - 1, fgColor, TINY, baseline_center);
     } else {
         centered_text(my_state_string, y + height / 2 + 3, fgColor, MEDIUM);
     }
@@ -268,10 +295,54 @@ static int side_button_line() {
 }
 
 // This shows on the display what the button currently do.
-void drawButtonLegends(const char* purple, const char* green, const char* orange) {
+// A legend with a '\n' is drawn as two lines centred on each other, the pair
+// centred on the legend line as far as the 240-px canvas allows: the second
+// line must end above the button strip, so the pair may sit a few pixels
+// higher. y1 / y2 are the two lines' middles.
+static void two_line_ys(int& y1, int& y2) {
+    static constexpr int pitch  = 14;  // line spacing; TINY capitals are 13 px tall
+    static constexpr int half_h = 7;   // half a line of capitals
+    y1                          = DIAL_BUTTON_LINE - pitch / 2;
+    y2                          = y1 + pitch;
+    int over                    = y2 + half_h - (canvas.height() - 1);
+    if (over > 0) {
+        y1 -= over;
+        y2 -= over;
+    }
+}
+
+void drawButtonLegends(const char* purple, const char* green, const char* orange, int centreColor) {
     text(purple, round_display ? 50 : 10, side_button_line(), PURPLE, TINY, middle_left);
-    text(green, display_short_side() - (round_display ? 50 : 10), side_button_line(), GREEN, TINY, middle_right);
-    centered_text(orange, DIAL_BUTTON_LINE, ORANGE);
+
+    // Green (right): one line right-aligned, or two lines (with '\n')
+    // centred on each other, the wider line right-aligned
+    int         right  = display_short_side() - (round_display ? 50 : 10);
+    const char* grn_nl = strchr(green, '\n');
+    if (grn_nl) {
+        extern const GFXfont* font[];  // Text.cpp
+        std::string           l1(green, grn_nl - green);
+        canvas.setFont(font[TINY]);
+        int w1 = canvas.textWidth(l1.c_str());
+        int w2 = canvas.textWidth(grn_nl + 1);
+        int cx = right - (w1 > w2 ? w1 : w2) / 2;
+        int y1, y2;
+        two_line_ys(y1, y2);
+        text(l1.c_str(), cx, y1, GREEN, TINY, middle_center);
+        text(grn_nl + 1, cx, y2, GREEN, TINY, middle_center);
+    } else {
+        text(green, right, side_button_line(), GREEN, TINY, middle_right);
+    }
+
+    // Centre: one line, or two centred lines (with '\n')
+    const char* nl = strchr(orange, '\n');
+    if (nl) {
+        int y1, y2;
+        two_line_ys(y1, y2);
+        centered_text(std::string(orange, nl - orange).c_str(), y1, centreColor);
+        centered_text(nl + 1, y2, centreColor);
+    } else {
+        centered_text(orange, DIAL_BUTTON_LINE, centreColor);
+    }
 }
 
 void putDigit(int& n, int x, int y, int color, fontnum_t font = MEDIUM) {

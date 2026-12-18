@@ -13,6 +13,7 @@
 #include "PeerLink.h"
 #include "ESPNowPairingScene.h"
 #include "OTAScene.h"
+#include "Settings.h"
 extern Scene firstBootScene;
 static bool _wifi_initialized  = false;
 static bool _first_boot_active = false;
@@ -49,6 +50,7 @@ void first_boot_complete() {
 
 void setup() {
     init_system();
+    load_global_settings();  // Settings.h: z_home_enable, ...
 
     display.setBrightness(brightnessScene.getBrightness());
 

@@ -14,7 +14,7 @@ In WiFi mode the pendant communicates with FluidNC over WebSockets on your local
 
 ### Features
 - **DRO** — real-time X/Y/Z work coordinate display with configurable decimal places
-- **Homing** — single-axis or full-machine homing with per-axis status feedback
+- **Homing** — Home (X and Y, or X, Y and Z), a saved Pause Home position, and hand-wheel jogging of the selected axes (same axis letters as Jog)
 - **Jogging** — multi-axis jog with encoder control, configurable step size, and one-tap axis zeroing
 - **Probing** — Z-probe routine with configurable travel, feed rate, retract, and tool offset
 - **SD File** — browse and run G-code files directly from the FluidNC SD card
@@ -104,7 +104,13 @@ Tap an axis letter to select it, turn the hand wheel to jog. Purple: Back, orang
 
 ### Homing
 
-<img src="docs/images/homingScene.jpg" width="240" alt="Homing scene with X, Y, Z positions and Home All">
+Tap the **Z Home Disabled / Enabled** label to choose whether Z is homed; the choice is saved. With Z disabled (the default) only X and Y are shown and green **Home** sends `$HXY` (needs `homing/allow_single_axis: true` on X and Y); with Z enabled it shows X, Y and Z and sends `$H`. Home works in Idle only; in Alarm the green button is greyed out.
+
+The blue **Set Pause Home** button saves the current X, Y and Z work position ("Saved" shows for a second). The physical blue button then returns to it from any screen (Idle only): Z lifts first if the saved Z is higher, otherwise it lowers last. After Home with no position saved it goes to X 0, Y 0 only.
+
+Purple: Back. The axis letters work as on Jog: tap a letter to select it (touch and hold to add or remove axes), turn the hand wheel to jog the selected axes in Idle, using the jog mode and rate set on the Jog screen.
+
+<img src="docs/images/homingScene.jpg" width="240" alt="Homing scene with X and Y letters, Z Home Disabled, and Back, Set Pause Home, Home buttons">
 
 ### Files
 

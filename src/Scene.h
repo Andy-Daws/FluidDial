@@ -63,6 +63,13 @@ public:
     virtual void onExit() {}
 
     virtual bool showButtons() { return true; }
+    // How on-screen button i (0 purple, 1 orange, 2 green) is drawn:
+    //   Normal  - its usual colour and image
+    //   Blanked - plain dark grey, no image (like the lockout look)
+    //   Blue    - blue, data/blue_button.png
+    // After a change, call update_button_states() (System.h) to redraw.
+    enum class ButtonLook { Normal, Blanked, Blue };
+    virtual ButtonLook buttonLook(int i) { return ButtonLook::Normal; }
 
     virtual void onFileLines(int firstline, const std::vector<std::string>& lines) {}
     virtual void onFilesList() {}

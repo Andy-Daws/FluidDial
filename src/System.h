@@ -35,6 +35,10 @@ void init_fnc_uart(int uart_num, int tx_pin, int rx_pin);
 // Colour of the left (purple) button: its on-screen circle and image
 // (data/purple_button.png) and its legend text. Bright purple, RGB565 of
 // (170, 60, 255); was RED. RED is still used for alarms and warnings.
+// Blue on-screen button (the centre button on the Homing scene): circle fill
+// and legend colour, RGB565 of (0, 120, 255). Image: data/blue_button.png.
+#define BUTTON_BLUE 0x03DF
+
 #ifndef PURPLE
 #    define PURPLE 0xA9FF
 #endif
@@ -99,6 +103,9 @@ void next_layout(int delta);
 extern int32_t layout_num;
 extern int num_layouts;
 void redrawButtons();
+// Redraw the on-screen buttons only if a button's look (lockout, or
+// Scene::buttonLook()) differs from what is on screen.
+void update_button_states();
 // Draw the machine-state box in the on-screen button strip, for screens that
 // hide the buttons (the home screen). Returns false when the current scene
 // shows its buttons; the caller then draws the status in the sprite instead.

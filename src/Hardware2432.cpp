@@ -447,21 +447,48 @@ void reinit_fnc_uart() {
 
 int last_locked = -1;
 
+// How button i is drawn: blanked by the lockout switch, else as the scene asks
+static Scene::ButtonLook button_look(int i) {
+    if (last_locked == 1) {
+        return Scene::ButtonLook::Blanked;
+    }
+    return current_scene ? current_scene->buttonLook(i) : Scene::ButtonLook::Normal;
+}
+static int drawn_looks[n_buttons] = { -1, -1, -1 };  // as last drawn; -1 = not drawn yet
+
 void redrawButtons() {
     bool show = !current_scene || current_scene->showButtons();
     display.startWrite();
     for (int i = 0; i < n_buttons; i++) {
-        Point position = layout->buttonsXY + layout->buttonOffset(i);
+        Point             position = layout->buttonsXY + layout->buttonOffset(i);
+        Scene::ButtonLook look     = button_look(i);
+        drawn_looks[i]             = (int)look;
         display.fillRect(position.x, position.y, button_w, button_h, BLACK);
         if (show) {
-            display.fillCircle(position.x + button_half_wh, position.y + button_half_wh, 28, last_locked == 1 ? DARKGREY : button_colors[i]);
-            if (last_locked != 1) {
-                const char* filename = (i == 0) ? "/purple_button.png" : (i == 1) ? "/orange_button.png" : "/green_button.png";
+            int fill = look == Scene::ButtonLook::Blanked ? DARKGREY : look == Scene::ButtonLook::Blue ? BUTTON_BLUE : button_colors[i];
+            display.fillCircle(position.x + button_half_wh, position.y + button_half_wh, 28, fill);
+            if (look != Scene::ButtonLook::Blanked) {
+                const char* filename = look == Scene::ButtonLook::Blue ? "/blue_button.png"
+                                       : (i == 0)                      ? "/purple_button.png"
+                                       : (i == 1)                      ? "/orange_button.png"
+                                                                       : "/green_button.png";
                 display.drawPngFile(LittleFS, filename, position.x + 10, position.y + 10, 60, 60, 0, 0, 0.0f, 0.0f, datum_t::top_left);
             }
         }
     }
     display.endWrite();
+}
+
+void update_button_states() {
+    if (!current_scene || !current_scene->showButtons()) {
+        return;
+    }
+    for (int i = 0; i < n_buttons; i++) {
+        if ((int)button_look(i) != drawn_looks[i]) {
+            redrawButtons();
+            return;
+        }
+    }
 }
 
 // Home screen status: the state box sits in the blank button strip, centred
