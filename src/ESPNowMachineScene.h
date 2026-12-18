@@ -9,7 +9,7 @@ public:
 
     void onEntry(void* arg = nullptr) override;
     void onEncoder(int delta) override;
-    void onRedButtonPress() override;
+    void onPurpleButtonPress() override;
     void onGreenButtonPress() override;
     void onDialButtonPress() override;
     void onTouchClick() override;

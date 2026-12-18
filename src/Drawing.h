@@ -83,7 +83,7 @@ void drawRect(Point xy, Point wh, int radius, int bgcolor);
 void drawOutlinedRect(int x, int y, int width, int height, int bgcolor, int outlinecolor);
 void drawOutlinedRect(Point xy, int width, int height, int bgcolor, int outlinecolor);
 
-void drawButtonLegends(const char* red, const char* green, const char* orange);
+void drawButtonLegends(const char* purple, const char* green, const char* orange);
 void drawMenuTitle(const char* name);
 
 void drawPngFile(const char* filename, Point xy);

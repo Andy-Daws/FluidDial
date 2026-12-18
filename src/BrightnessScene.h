@@ -11,7 +11,7 @@ public:
     void onEntry(void* arg = nullptr) override;
     void onEncoder(int delta) override;
     void onDialButtonPress() override;
-    void onRedButtonPress() override;
+    void onPurpleButtonPress() override;
     void reDisplay() override;
     int  getBrightness();
 };

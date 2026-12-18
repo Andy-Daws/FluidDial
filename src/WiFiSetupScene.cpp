@@ -67,7 +67,7 @@ void WiFiSetupScene::onModeSwitchButtonPress() {
     }
 }
 
-void WiFiSetupScene::onRedButtonPress() {
+void WiFiSetupScene::onPurpleButtonPress() {
     if (wifi_in_ap_mode()) {
         wifi_stop_ap();
         reDisplay();

@@ -8,7 +8,7 @@ public:
     OTAScene() : Scene("OTA Update") {}
 
     void onEntry(void* arg = nullptr) override;
-    void onRedButtonPress() override;
+    void onPurpleButtonPress() override;
     void onGreenButtonPress() override;
     void reDisplay() override;
 };

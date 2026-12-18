@@ -3,7 +3,6 @@
 
 #include "Scene.h"
 #include "ConfigItem.h"
-#include "ConfirmScene.h"
 
 extern Scene statusScene;
 
@@ -91,12 +90,6 @@ public:
     }
     void onEntry(void* arg) override {
         const char* s = static_cast<const char*>(arg);
-        if (s && strcmp(s, "Confirmed") == 0) {
-            dbg_printf("HomingScene: sending Ctrl-X soft reset\r\n");
-            fnc_realtime(Reset);
-            schedule_action([]() { send_line("$X"); });
-            return;
-        }
         if (state == Idle && _auto) {
             pop_scene();
         }
@@ -113,25 +106,13 @@ public:
         }
 #endif
     }
-    // "Back" lives on the purple (left, "red" in code) button whenever that
-    // button has no job of its own: Idle, or Alarm while the door input is
-    // active (no Reset/Unlock offered). Where purple shows E-Stop, Reset or
-    // Unlock, Back stays on the dial (orange) button as before.
-    bool purpleIsBack() const {
-        if (state == Idle) {
-            return true;
-        }
-        if (state == Alarm) {
-            return strchr(myCtrlPins, 'D') != NULL;
-        }
-        return false;
-    }
-
-    void onDialButtonPress() override {
-        if (!purpleIsBack()) {
-            pop_scene();
-        }
-    }
+    // Button layout:
+    //   purple (left) = Back, in every state
+    //   orange (dial, centre) = no action, no label
+    //   green (right) = Home All / Home<axis> in Idle or Alarm
+    // Hold / Resume are on the physical yellow button (Scene.cpp).
+    // No on-screen E-Stop (the physical red button is the stop) and no
+    // Unlock/Reset here: clear an alarm with Enable on the Status scene.
     void onGreenButtonPress() override {
         if (state == Idle || state == Alarm) {
             if (_axis_to_home != -1) {
@@ -141,27 +122,9 @@ public:
             } else if (has_home_all_axes()) {
                 send_line("$H");
             }
-        } else if (state == Cycle) {
-            fnc_realtime(FeedHold);
-        } else if (state == Hold || state == DoorClosed) {
-            fnc_realtime(CycleStart);
         }
     }
-    void onRedButtonPress() override {
-        if (purpleIsBack()) {
-            pop_scene();
-            return;
-        }
-        if (state == Homing) {
-            fnc_realtime(Reset);
-        } else if (state == Alarm) {
-            if (alarm_is_critical()) {
-                push_scene(&confirmScene, (void*)"Soft Reset?\nOffsets will be lost");
-            } else {
-                send_line("$X");
-            }
-        }
-    }
+    void onPurpleButtonPress() override { pop_scene(); }  // Back
 
     void increment_axis_to_home() {
         do {
@@ -205,9 +168,7 @@ public:
         drawMenuTitle(current_scene->name());
         drawStatus();
 
-        const char* redLabel    = "";
         std::string grnLabel    = "";
-        const char* orangeLabel = "";
         std::string green       = "Home ";
 
         int active_axes = homing_axis_count();
@@ -234,14 +195,9 @@ public:
             }
 
 
-            if (state == Homing) {
-                redLabel = "E-Stop";
-            } else {
-                if (state == Alarm && (strchr(myCtrlPins, 'D') == NULL)) {  // You can reset alarms if door is not active
-                    redLabel = alarm_is_critical() ? "Reset" : "Unlock";
-                }
+            if (state != Homing) {
                 if (!have_homing_info()) {
-                    orangeLabel = "Loading";
+                    // homing info still being read: no green action yet
                 } else if (_axis_to_home == -1) {
                     if (has_home_all_axes()) {
                         grnLabel = "Home All";
@@ -254,20 +210,8 @@ public:
         } else {
             centered_text("Invalid State", 105, WHITE, MEDIUM);
             centered_text("For Homing", 145, WHITE, MEDIUM);
-            redLabel = "E-Stop";
-            if (state == Cycle) {
-                grnLabel = "Hold";
-            } else if (state == Hold || state == DoorClosed) {
-                grnLabel = "Resume";
-            }
         }
-        if (purpleIsBack()) {
-            // Back moved from the dial button to purple; the dial position
-            // only shows "Loading" while homing info is being read.
-            drawButtonLegends("Back", grnLabel.c_str(), orangeLabel);
-        } else {
-            drawButtonLegends(redLabel, grnLabel.c_str(), orangeLabel[0] ? orangeLabel : "Back");
-        }
+        drawButtonLegends("Back", grnLabel.c_str(), "");
 
         refreshDisplay();
     }

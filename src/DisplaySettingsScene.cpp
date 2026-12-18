@@ -34,7 +34,7 @@ void DisplaySettingsScene::onDialButtonPress() {
     activate_scene(&systemScene);
 }
 
-void DisplaySettingsScene::onRedButtonPress() {
+void DisplaySettingsScene::onPurpleButtonPress() {
     activate_scene(&systemScene);
 }
 

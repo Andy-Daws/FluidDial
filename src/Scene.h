@@ -33,8 +33,8 @@ public:
 
     const char* name() { return _name; }
 
-    virtual void onRedButtonPress() {}
-    virtual void onRedButtonRelease() {}
+    virtual void onPurpleButtonPress() {}
+    virtual void onPurpleButtonRelease() {}
     virtual void onGreenButtonPress() {}
     virtual void onGreenButtonRelease() {}
     virtual void onDialButtonPress() {}

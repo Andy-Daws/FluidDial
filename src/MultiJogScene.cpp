@@ -402,7 +402,7 @@ public:
         send_jog_line(cmd.c_str());
         _mpg_jogging = true;
     }
-    // Button layout (Version_2): purple (left, "red" in code) = Back,
+    // Button layout (Version_2): purple (left) = Back,
     // green = Toggle jog mode (Dynamic/Precise), dial button = Zero All
     // (X, Y and Z).
     // The hold-to-jog Jog-/Jog+ buttons were removed; jog with the hand wheel.
@@ -412,7 +412,7 @@ public:
     }
     void onDialButtonPress() override { zero_all_axes(); }
     // Any jog in progress is cancelled by onExit().
-    void onRedButtonPress() { pop_scene(); }
+    void onPurpleButtonPress() { pop_scene(); }
 
     void service_mpg(bool force = false) {
         if (state == Disconnected) {

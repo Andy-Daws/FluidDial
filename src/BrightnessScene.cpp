@@ -30,7 +30,7 @@ void BrightnessScene::onEncoder(int delta) {
 }
 
 void BrightnessScene::onDialButtonPress() { activate_scene(&systemScene); }
-void BrightnessScene::onRedButtonPress()  { activate_scene(&systemScene); }
+void BrightnessScene::onPurpleButtonPress()  { activate_scene(&systemScene); }
 
 void BrightnessScene::reDisplay() {
     background();

@@ -30,7 +30,7 @@ void ESPNowPairingScene::onExit() {
     }
 }
 
-void ESPNowPairingScene::onRedButtonPress() {
+void ESPNowPairingScene::onPurpleButtonPress() {
     espnow_cancel_pairing();
     if (parent_scene()) {
         pop_scene();

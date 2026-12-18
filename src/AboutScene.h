@@ -11,7 +11,7 @@ public:
 
     void onDialButtonPress();
     void onGreenButtonPress();
-    void onRedButtonPress();
+    void onPurpleButtonPress();
 
     void onTouchClick() override;
 

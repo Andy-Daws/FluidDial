@@ -15,7 +15,7 @@ void OTAScene::onEntry(void* arg) {
     reDisplay();
 }
 
-void OTAScene::onRedButtonPress() {
+void OTAScene::onPurpleButtonPress() {
     wifi_stop_ota_server();
  
     esp_restart();

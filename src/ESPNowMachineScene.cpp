@@ -127,7 +127,7 @@ void ESPNowMachineScene::activateSelected() {
     push_scene(&espnowPairingScene);
 }
 
-void ESPNowMachineScene::onRedButtonPress() {
+void ESPNowMachineScene::onPurpleButtonPress() {
     if (parent_scene()) {
         pop_scene();
     } else {

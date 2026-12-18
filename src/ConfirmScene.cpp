@@ -25,7 +25,7 @@ public:
 
         refreshDisplay();
     }
-    void onRedButtonPress() { pop_scene(nullptr); }
+    void onPurpleButtonPress() { pop_scene(nullptr); }
     void onGreenButtonPress() {
         dbg_printf("ConfirmScene: Yes pressed\r\n");
         pop_scene((void*)"Confirmed");

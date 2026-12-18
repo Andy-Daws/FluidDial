@@ -60,7 +60,7 @@ void TransportScene::confirmSelection() {
 
 void TransportScene::onDialButtonPress()  { confirmSelection(); }
 void TransportScene::onGreenButtonPress() { confirmSelection(); }
-void TransportScene::onRedButtonPress()   { pop_scene(); }
+void TransportScene::onPurpleButtonPress()   { pop_scene(); }
 
 void TransportScene::onTouchClick() {
     int start_y = round_display ? START_Y_ROUND : START_Y_CYD;

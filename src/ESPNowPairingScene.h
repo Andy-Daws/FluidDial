@@ -9,7 +9,7 @@ public:
 
     void onEntry(void* arg = nullptr) override;
     void onExit() override;
-    void onRedButtonPress() override;
+    void onPurpleButtonPress() override;
     void onPoll() override;
     void reDisplay() override;
 };

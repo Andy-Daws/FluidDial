@@ -62,9 +62,10 @@ bool touchIsCenter() {
     return (ctr.x * ctr.x + ctr.y * ctr.y) < (center_radius * center_radius);
 }
 
-// Whether the hard-wired push buttons (red/blue/yellow on the CYD) call the
-// scenes' onRed/onDial/onGreenButtonPress handlers. Off on the CYD in
-// Version_2; set to 1 to restore the old mapping.
+// Whether the hard-wired blue/yellow push buttons (and the red one on
+// release) call the scenes' onPurple/onDial/onGreenButton handlers. Off in
+// Version_2; set to 1 to restore the old mapping. The red press is always
+// the stop (Reset) and never reaches a scene.
 #ifndef PHYSICAL_BUTTONS_DRIVE_SCENES
 #    define PHYSICAL_BUTTONS_DRIVE_SCENES 0
 #endif
@@ -73,9 +74,9 @@ void dispatch_button(bool pressed, int button) {
     switch (button) {
         case 0:
             if (pressed) {
-                current_scene->onRedButtonPress();
+                current_scene->onPurpleButtonPress();
             } else {
-                current_scene->onRedButtonRelease();
+                current_scene->onPurpleButtonRelease();
             }
             break;
         case 1:
@@ -207,21 +208,39 @@ void dispatch_events() {
         }
     }
 
-    if (!ui_locked()) {
-        bool pressed;
-        int  button;
-        if (switch_button_touched(pressed, button)) {
-#if PHYSICAL_BUTTONS_DRIVE_SCENES
-            dispatch_button(pressed, button);
-#else
-            // Version_2: the hard-wired red/blue/yellow buttons are read but
-            // no longer mapped to the scene button handlers. The on-screen
-            // buttons still are (screen_button_touched() above).
-            (void)pressed;
-            (void)button;
-#endif
+    // Hard-wired push buttons. Read on every pass, even while the UI is
+    // locked, so the red stop button always works.
+    bool pressed;
+    int  button;
+    if (switch_button_touched(pressed, button)) {
+        if (button == 0 && pressed) {
+            // Physical red (left) button = stop, on every screen: send
+            // FluidNC a Reset (Ctrl-X). Motion stops at once and the machine
+            // goes into Alarm until it is unlocked. This is a software stop
+            // over the pendant link, not a safety-rated hardware E-stop.
+            fnc_realtime(Reset);
+        } else if (button == 2 && pressed) {
+            // Physical yellow (right) button = Hold / Resume, on every screen:
+            // Feed Hold while a job runs; Cycle Start to resume a held job.
+            // Hold always works; Resume is ignored while the UI is locked.
+            if (state == Cycle) {
+                fnc_realtime(FeedHold);
+            } else if (state == Hold && !ui_locked()) {
+                fnc_realtime(CycleStart);
+            }
+            fnc_realtime(StatusReport);
         }
+#if PHYSICAL_BUTTONS_DRIVE_SCENES
+        else if (!ui_locked()) {
+            dispatch_button(pressed, button);
+        }
+#endif
+        // Version_2: the blue hard-wired button is read but not mapped to
+        // the scene button handlers. The on-screen buttons still
+        // are (screen_button_touched()).
+    }
 
+    if (!ui_locked()) {
         dispatch_touch();
     }
 

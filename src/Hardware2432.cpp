@@ -171,9 +171,8 @@ static void init_panel_ili9341() {
 
 // Hard-wired push buttons, named by their physical cap colour:
 // red = left, blue = centre, yellow = right. (The on-screen buttons are
-// still drawn purple / orange / green, and the scene handlers keep their
-// old names: onRedButtonPress = left, onDialButtonPress = centre,
-// onGreenButtonPress = right.)
+// purple / orange / green: onPurpleButtonPress = left, onDialButtonPress =
+// centre, onGreenButtonPress = right.)
 int red_button_pin    = -1;  // red, left
 int centre_button_pin = -1;  // blue, centre
 int yellow_button_pin = -1;  // yellow, right

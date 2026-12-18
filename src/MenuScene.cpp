@@ -75,7 +75,7 @@ IB setupButton("Settings", &wifiSetupScene, "abouttp.png");
 class MenuScene : public PieMenu {
 public:
     MenuScene() : PieMenu("Main", buttonRadius, menu_help_text) {}
-    // No on-screen red/orange/green buttons on the home screen: the button
+    // No on-screen purple/orange/green buttons on the home screen: the button
     // strip is left blank and taps there are ignored (see redrawButtons() and
     // screen_button_touched() in Hardware2432.cpp). The physical buttons
     // are not mapped to scenes either (PHYSICAL_BUTTONS_DRIVE_SCENES in

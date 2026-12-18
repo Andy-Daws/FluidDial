@@ -56,7 +56,7 @@ public:
         }
     }
 
-    // Button layout (Version_2): purple (left, "red" in code) = Back,
+    // Button layout (Version_2): purple (left) = Back,
     // dial/orange (centre) = Refresh or Up.., green = Load / Down.. (unchanged).
     // Previously purple was Refresh/Up.. and the dial button was Back.
     void onDialButtonPress() { refreshOrUp(); }
@@ -84,7 +84,7 @@ public:
         ackBeep();
     }
 
-    void onRedButtonPress() { pop_scene(); }
+    void onPurpleButtonPress() { pop_scene(); }
 
     // At the top level: re-read the file list. Inside a folder: go up one level.
     void refreshOrUp() {

@@ -27,7 +27,7 @@ void AboutScene::onDialButtonPress() {
 void AboutScene::onGreenButtonPress() {
     esp_restart();
 }
-void AboutScene::onRedButtonPress() {
+void AboutScene::onPurpleButtonPress() {
     next_layout(1);
     reDisplay();
 }

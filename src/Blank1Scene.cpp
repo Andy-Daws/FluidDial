@@ -10,8 +10,8 @@ class Blank1Scene : public Scene {
 public:
     Blank1Scene() : Scene("Blank_1", 4) {}
 
-    // Purple (left) button, called "red" in the code: back to the menu
-    void onRedButtonPress() override { pop_scene(); }
+    // Purple (left) button: back to the menu
+    void onPurpleButtonPress() override { pop_scene(); }
 
     // Green button (bottom right)
     void onGreenButtonPress() override {}

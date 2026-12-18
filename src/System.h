@@ -32,7 +32,7 @@ void init_fnc_uart(int uart_num, int tx_pin, int rx_pin);
 #define MAROON TFT_MAROON
 
 
-// Colour of the left ("red") button: its on-screen circle and image
+// Colour of the left (purple) button: its on-screen circle and image
 // (data/purple_button.png) and its legend text. Bright purple, RGB565 of
 // (170, 60, 255); was RED. RED is still used for alarms and warnings.
 #ifndef PURPLE

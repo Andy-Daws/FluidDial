@@ -64,7 +64,7 @@ public:
 
     void onEncoder(int delta) override { scroll(delta); }
 
-    void onRedButtonPress() {
+    void onPurpleButtonPress() {
         if (state == Idle) {
             pop_scene();
             ackBeep();
@@ -91,7 +91,7 @@ public:
         drawMenuTitle(name());
 
         const char* grnLabel = "";
-        const char* redLabel = "";
+        const char* purpleLabel = "";
 
         if (state == Idle) {
             if (_needlines == false) {
@@ -111,13 +111,13 @@ public:
                 text("Reading File", 120, 120, WHITE, TINY, middle_center);
             }
             grnLabel = "Run";
-            redLabel = "Back";
+            purpleLabel = "Back";
         } else {
             centered_text("Invalid State", 105, WHITE, SMALL);
             centered_text("File Preview", 145, WHITE, SMALL);
         }
 
-        drawButtonLegends(redLabel, grnLabel, "Back");
+        drawButtonLegends(purpleLabel, grnLabel, "Back");
         drawStatusSmall(21);
         refreshDisplay();
     }

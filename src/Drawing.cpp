@@ -268,8 +268,8 @@ static int side_button_line() {
 }
 
 // This shows on the display what the button currently do.
-void drawButtonLegends(const char* red, const char* green, const char* orange) {
-    text(red, round_display ? 50 : 10, side_button_line(), PURPLE, TINY, middle_left);
+void drawButtonLegends(const char* purple, const char* green, const char* orange) {
+    text(purple, round_display ? 50 : 10, side_button_line(), PURPLE, TINY, middle_left);
     text(green, display_short_side() - (round_display ? 50 : 10), side_button_line(), GREEN, TINY, middle_right);
     centered_text(orange, DIAL_BUTTON_LINE, ORANGE);
 }

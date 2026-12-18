@@ -19,52 +19,58 @@ private:
 
     ovrd_display_t overd_display = FRO;
 
+    // Set when Enable has sent the unlock; cleared when the alarm clears
+    // (then back to the main menu), on an error reply, or on a fresh entry.
+    bool _enable_pending = false;
+
 public:
     StatusScene() : Scene("Status") {}
 
     void onExit() override {}
 
     void onEntry(void* arg) override {
-        // Returned from ConfirmScene — execute the deferred soft reset.
+        // Returned from ConfirmScene after Enable on a critical alarm:
+        // soft reset, then unlock.
         if (arg && strcmp((const char*)arg, "Confirmed") == 0) {
             dbg_printf("StatusScene: sending Ctrl-X soft reset\r\n");
             fnc_realtime(Reset);
             schedule_action([]() { send_line("$X"); });
+            _enable_pending = true;
         } else {
+            _enable_pending = false;
             dbg_printf("StatusScene: onEntry arg=%s\r\n", arg ? (const char*)arg : "null");
         }
     }
 
-    // "Back" lives on the purple (left, "red" in code) button whenever that
-    // button has no job of its own in the current state. In states where
-    // purple is busy (Reset/Unlock/E-Stop/Quit/Jog Cancel), Back stays on the
-    // dial (orange) button as before, so the screen is never a dead end.
-    bool purpleIsBack() const {
-        switch (state) {
-            case Alarm:
-            case Homing:
-            case Cycle:
-            case Hold:
-            case DoorClosed:
-            case Jog:
-                return false;
-            default:
-                return true;
-        }
-    }
-
+    // Button layout:
+    //   purple (left) = Back, in every state
+    //   orange (dial, centre) = Rst Ovr (reset feed/spindle override) while
+    //     running or on hold
+    //   green (right) = Enable. The label is always shown; it acts only in
+    //     Alarm (unlock; a critical alarm asks to confirm a soft reset first).
+    //     Once a status report shows the alarm cleared, it returns to the
+    //     main menu.
+    // Hold / Resume are on the physical yellow button (dispatch_events() in
+    // Scene.cpp).
+    // There is no on-screen E-Stop: the physical red button is the stop
+    // (Reset) on every screen, see dispatch_events() in Scene.cpp.
     void onDialButtonPress() {
         if (state == Cycle || state == Hold) {
             if (overd_display == FRO)
                 fnc_realtime(FeedOvrReset);
             else if (overd_display == SRO)
                 fnc_realtime(SpindleOvrReset);
-        } else if (!purpleIsBack()) {
-            pop_scene();
         }
     }
 
     void onStateChange(state_t old_state) {
+        // Enable worked: the status report shows the machine out of Alarm.
+        // Go back to the main menu.
+        if (_enable_pending && old_state == Alarm && state != Alarm) {
+            _enable_pending = false;
+            activate_at_top_level(&menuScene);
+            return;
+        }
         if (old_state == Cycle && state == Idle && parent_scene() != &menuScene) {
             pop_scene();
         }
@@ -87,42 +93,21 @@ public:
         fnc_realtime(StatusReport);  // sometimes you want an extra status
     }
 
-    void onRedButtonPress() {
-        if (purpleIsBack()) {
-            pop_scene();
-            return;
-        }
+    void onPurpleButtonPress() { pop_scene(); }  // Back
+
+    // The unlock was refused: stay here and stop waiting for the alarm to clear.
+    void onError(const char* errstr) override { _enable_pending = false; }
+
+    void onGreenButtonPress() {
         switch (state) {
             case Alarm:
+                // Enable: clear the alarm
                 if (alarm_is_critical()) {
                     // Soft reset loses work offsets — ask the user to confirm first.
                     push_scene(&confirmScene, (void*)"Soft Reset?\nOffsets will be lost");
                 } else {
-                    // Non-critical alarm that can be soft-cleared
-                    send_line("$X");
-                }
-                break;
-            case Cycle:
-            case Homing:
-            case Hold:
-            case DoorClosed:
-                fnc_realtime(Reset);
-                break;
-        }
-    }
-
-    void onGreenButtonPress() {
-        switch (state) {
-            case Cycle:
-                fnc_realtime(FeedHold);
-                break;
-            case Hold:
-            case DoorClosed:
-                fnc_realtime(CycleStart);
-                break;
-            case Alarm:
-                if (alarm_is_homing()) {
-                    send_line("$H");
+                    send_line("$X");  // unlock
+                    _enable_pending = true;
                 }
                 break;
         }
@@ -208,46 +193,18 @@ public:
 
         const char* encoder_button_text = "Menu";
 
-        const char* grnLabel    = "";
-        const char* redLabel    = "";
-        const char* yellowLabel = "Back";
+        const char* grnLabel    = "Enable";
+        const char* yellowLabel = "";
 
         switch (state) {
-            case Alarm:
-                if (alarm_is_critical()) {
-                    redLabel = "Reset";
-                } else {
-                    redLabel = "Unlock";
-                }
-                if (alarm_is_homing()) {
-                    grnLabel = "Home All";
-                }
-                break;
-            case Homing:
-                redLabel = "Reset";
-                break;
             case Cycle:
-                redLabel    = "E-Stop";
-                grnLabel    = "Hold";
-                yellowLabel = "Rst Ovr";
-                break;
             case Hold:
-            case DoorClosed:
-                redLabel    = "Quit";
-                grnLabel    = "Resume";
                 yellowLabel = "Rst Ovr";
                 break;
-            case Jog:
-                redLabel = "Jog Cancel";
-                break;
-            case Idle:
+            default:
                 break;
         }
-        if (purpleIsBack()) {
-            redLabel    = "Back";  // Back moved from the dial button to purple
-            yellowLabel = "";
-        }
-        drawButtonLegends(redLabel, grnLabel, yellowLabel);
+        drawButtonLegends("Back", grnLabel, yellowLabel);
 
         if (round_display) {
             drawWiFiSignalBars(70, 20);

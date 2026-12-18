@@ -64,7 +64,7 @@ void SystemScene::activateSelected() {
 
 void SystemScene::onDialButtonPress()  { activateSelected(); }
 void SystemScene::onGreenButtonPress() { activateSelected(); }
-void SystemScene::onRedButtonPress()   { activate_scene(&wifiSetupScene); }
+void SystemScene::onPurpleButtonPress()   { activate_scene(&wifiSetupScene); }
 
 void SystemScene::onTouchClick() {
     int item_h    = round_display ? ITEM_H_ROUND    : ITEM_H_CYD;
