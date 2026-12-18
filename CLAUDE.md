@@ -24,7 +24,8 @@ pio run -e cyddial -t build_merged       # merged image -> .pio/build/cyddial/me
 pio device monitor                       # serial monitor, 115200 baud (with esp32_exception_decoder)
 ```
 
-- `build_merged` is defined in `build_merged.py`. Build the firmware first with `pio run`. The target then builds the filesystem itself and merges bootloader, partitions, firmware (0x10000) and LittleFS (`custom_filesystem_start` 0x290000).
+- `build_merged` is defined in `build_merged.py`. Build the firmware first with `pio run`. The target then builds the filesystem itself and merges bootloader, partitions, firmware (0x10000) and LittleFS (`custom_filesystem_start` 0x350000).
+- Flash layout is `partitions_cyd.csv`: two 1.625 MB OTA app slots (0x10000, 0x1B0000), 640 KB LittleFS at 0x350000, NVS at 0x9000.
 - Upload speed is set to 748800. Per-developer overrides (upload port, Wi-Fi credentials, extra flags) go in `platformio.local.ini`, which is gitignored and loaded through `extra_configs`.
 - Do **not** enable `upload_flags = --no-stub`: ROM-loader uploads can erase the NVS next to the app.
 - `git-version.py` injects version info at build time and generates `src/version.*` (gitignored).

@@ -34,13 +34,13 @@ The easiest way to flash FluidDial is with the **[FluidDial Installer](https://i
 
 On first boot, the pendant displays a **Connection Mode** setup screen. Tap **Wired** or **WiFi** to choose your transport. This choice is saved and can be changed later from the Connection Settings screen.
 
-<img src="docs/images/connectionModeScene.png" width="240" alt="Connection Mode selection screen">
+<img src="docs/images/connectionModeScene.jpg" width="240" alt="Connection Mode selection screen">
 
 ### 3. WiFi Setup — Captive Portal
 
 If you selected WiFi, the pendant starts an open access point named **"FluidDial"**.
 
-<img src="docs/images/apModeScene.png" width="240" alt="AP Mode screen showing SSID and browser address"> <img src="docs/images/captive-portal.jpg" width="240" alt="Captive portal — WiFi and FluidNC configuration form">
+<img src="docs/images/apModeScene.jpg" width="240" alt="AP Mode screen showing SSID and browser address"> <img src="docs/images/captive-portal.jpg" width="240" alt="Captive portal — WiFi and FluidNC configuration form">
 
 1. Connect your phone or computer to the **FluidDial** Wi-Fi network
 2. Open a browser and navigate to **192.168.4.1**
@@ -64,7 +64,7 @@ The Connection Settings screen shows the current WiFi status and lets you switch
 
 **Connected:**
 
-<img src="docs/images/connectedScene.png" width="240" alt="Connection settings — connected to FluidNC">
+<img src="docs/images/connectedScene.jpg" width="240" alt="Connection settings — connected to FluidNC">
 
 Shows the connected network name, FluidNC address, and WebSocket status. Press **Setup** (green) to re-enter AP mode if you need to change credentials.
 
@@ -76,26 +76,49 @@ Shows the connected network name, FluidNC address, and WebSocket status. Press *
 
 ## Screens
 
+Screens are 240×320 (images shown at half their 480×640 size).
+
+### Splash
+
+Shown at startup with the firmware version.
+
+<img src="docs/images/splashScene.jpg" width="240" alt="Splash screen with the FluidDial logo and version">
+
 ### Main Menu
 
-The main menu uses a circular pie layout. Each wedge navigates to a function.
+Icons arranged in a circle; tap an icon to open it. The machine state is shown in the strip below the menu.
 
-<img src="docs/images/mainScene.png" width="240" alt="Main menu pie layout">
+<img src="docs/images/mainScene.jpg" width="240" alt="Main menu with eight icons around the selected item name">
 
-### Jog Scene
+### Status
 
-Displays X/Y/Z work coordinates. The active jog axis is highlighted in green. Rotate the encoder to jog. The red digit shows the currently editable decimal place.
+Machine state, X/Y/Z positions and active G-code modes. Purple: Back.
 
-<img src="docs/images/jogScene.png" width="240" alt="Jog scene with X axis selected">
+<img src="docs/images/statusScene.jpg" width="240" alt="Status scene showing Idle and X, Y, Z positions">
 
-### Probe Scene
+### Jog
 
-Configurable Z-probe routine. All parameters are editable on-screen before running.
+Tap an axis letter to select it, turn the hand wheel to jog. Purple: Back, orange: Zero All (X, Y and Z), green: Toggle between Dynamic and Precise jog modes. The pink **Jog Rate** button opens a 10 second window in which the hand wheel picks the Dynamic top speed (1000–10000 mm/min) or the Precise step (0.001", 0.01", 0.1", 1").
 
-<img src="docs/images/probeScene.png" width="240" alt="Probe scene showing configurable parameters">
+<img src="docs/images/jogScene.jpg" width="240" alt="Jog scene with X selected, Jog Rate button and Back, Zero All, Toggle legends">
 
-| Parameter | Description |
-|---|---|
+### Homing
+
+<img src="docs/images/homingScene.jpg" width="240" alt="Homing scene with X, Y, Z positions and Home All">
+
+### Files
+
+Browse and load G-code files. Purple: Back, orange: Refresh (Up.. in a folder), green: Load.
+
+<img src="docs/images/filesScene.jpg" width="240" alt="Files scene listing G-code files">
+
+### Blank_1, Blank_2, Blank_3
+
+Placeholder scenes for future functions.
+
+<img src="docs/images/blank1Scene.jpg" width="240" alt="Blank_1 placeholder scene"> <img src="docs/images/blank2Scene.jpg" width="240" alt="Blank_2 placeholder scene"> <img src="docs/images/blank3Scene.jpg" width="240" alt="Blank_3 placeholder scene">
+
+---|---|
 | Offset | Tool length offset applied after probing |
 | Max Travel | Maximum distance to travel looking for the probe |
 | Feed Rate | Probing speed (mm/min) |
