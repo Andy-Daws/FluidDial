@@ -30,10 +30,11 @@ extern Scene fileSelectScene;
 static const char* jog_help_text[] = { "Jog Help",
                                        "Touch:",
                                        "Top/Bottom: choose axis",
-                                       "Left/Right: set digit"
-                                       "",
+                                       "Left/Right: set digit",
                                        "Turn: jog by digit",
-                                       "Red/Grn: hold to jog",
+                                       "Grn: zero selected axis",
+                                       "Dial: zero all (X Y Z)",
+                                       "Purple: back",
                                        "Swipe left to exit",
                                        NULL };
 
@@ -46,8 +47,8 @@ void jog_toggle_mode();
 static const char* jog_help_lines[] = {
     "Top/Bottom: pick axis",
     "Left/Right: set digit",
-    "Red/Grn: hold to jog",
-    "Dial: zero   Swipe: exit",
+    "Grn: zero  Dial: zero all",
+    "Purple: back  Swipe L: exit",
     NULL,
 };
 #endif
@@ -119,7 +120,6 @@ private:
     int          num_axes() { return (n_axes > 0 && n_axes <= 6) ? n_axes : 3; }
     bool         _cancelling    = false;
     bool         _cancel_held   = false;
-    bool         _continuous    = false;
     // Jog behavior: 1 = Dynamic (paced, handwheel-follow), 0 = Precise (exact
     // clicks x step size). Persists in NVS
     int          _dynamic_mode  = 1;
@@ -161,7 +161,6 @@ private:
     }
 
     void reset_jog_runtime() {
-        _continuous       = false;
         _mpg_jogging      = false;
         _mpg_accum        = 0;
         _last_mpg_ms      = 0;
@@ -255,6 +254,28 @@ public:
         centered_text("Help", cy + 4, BLACK, MEDIUM);
     }
 
+    // Axis letters (X Y Z ...) on one horizontal line where the Y position row
+    // used to be, each centred in an equal-width column across the screen.
+    // The position values that used to follow each letter are no longer shown.
+    static constexpr int   AXIS_ROW_Y      = 117;   // centre of the old Y row (68 + 33 + 32/2)
+    static constexpr int   AXIS_ROW_HALF_H = 30;    // touch band half-height
+    static constexpr float AXIS_TEXT_SCALE = 2.0f;  // 100% larger than the old MEDIUM letters
+
+    int axis_column_w() { return display_short_side() / num_axes(); }
+
+    void drawAxisLetters() {
+        extern const GFXfont* font[];  // Text.cpp
+        int col_w = axis_column_w();
+        canvas.setFont(font[MEDIUM]);
+        canvas.setTextSize(AXIS_TEXT_SCALE);
+        canvas.setTextDatum(middle_center);
+        for (int axis = 0; axis < num_axes(); axis++) {
+            canvas.setTextColor(selected(axis) ? GREEN : DARKGREY);
+            canvas.drawString(axisNumToCStr(axis), col_w * axis + col_w / 2, AXIS_ROW_Y);
+        }
+        canvas.setTextSize(1);  // other drawing assumes unscaled text
+    }
+
     void reDisplay() {
         background();
         drawJogBg();
@@ -271,27 +292,20 @@ public:
         if (_cancelling || _cancel_held) {
             centered_text("Jog Canceled", 120, RED, MEDIUM);
         } else {
-            int n          = num_axes();
-            int dro_height = (n <= 3) ? 32 : (n == 4 ? 25 : 18);
-            int dro_gap    = (n <= 3) ? 33 : (dro_height + 5);
-            int start_y    = (n <= 3) ? 68 : (n == 4 ? 58 : 50);
-            fontnum_t font = (n <= 4) ? MEDIUM : SMALL;
-            DRO dro(16, start_y, 210, dro_height, font, dro_gap);
-            for (size_t axis = 0; axis < n; axis++) {
-                dro.draw(axis, _dist_index[axis], selected(axis));
-            }
+            drawAxisLetters();
             if (state == Jog) {
-                if (!_continuous) {
-                    centered_text("Touch to cancel jog", 185, YELLOW, TINY);
-                }
+                centered_text("Touch to cancel jog", 185, YELLOW, TINY);
             } else {
-                std::string dialLegend("Zero");
+                // Green legend: "Zero" + selected axis letter(s), e.g. "ZeroX",
+                // on the same line as the purple "Back".
+                std::string zeroLegend("Zero");
                 for (int axis = 0; axis < num_axes(); axis++) {
                     if (selected(axis)) {
-                        dialLegend += axisNumToChar(axis);
+                        zeroLegend += axisNumToChar(axis);
                     }
                 }
-                drawButtonLegends("Jog-", "Jog+", dialLegend.c_str());
+                // Dial (centre) button legend: "Zero All" (zeros X, Y and Z)
+                drawButtonLegends("Back", zeroLegend.c_str(), "Zero All");
             }
         }
         refreshDisplay();
@@ -303,6 +317,17 @@ public:
                 cmd += axisNumToChar(axis);
                 cmd += "0";
             }
+        }
+        send_line(cmd.c_str());
+    }
+    // Zero X, Y and Z together in the current work coordinate system,
+    // whatever axes are selected. Axes beyond Z (if configured) are untouched.
+    void zero_all_axes() {
+        std::string cmd = "G10L20P0";
+        int         n   = num_axes() < 3 ? num_axes() : 3;
+        for (int axis = 0; axis < n; axis++) {
+            cmd += axisNumToChar(axis);
+            cmd += "0";
         }
         send_line(cmd.c_str());
     }
@@ -370,7 +395,7 @@ public:
         }
     }
     void cancel_jog() {
-        bool was_jogging = _continuous || _mpg_jogging || (state == Jog);
+        bool was_jogging = _mpg_jogging || (state == Jog);
         reset_jog_runtime();
         if (was_jogging) {
             send_jog_cancel();
@@ -483,18 +508,10 @@ public:
         }
     }
     void onTouchHold() {
-        // Select multiple axes
-        if (touchX < 80) {
-            int n          = num_axes();
-            int dro_height = (n <= 3) ? 32 : (n == 4 ? 25 : 18);
-            int dro_gap    = (n <= 3) ? 33 : (dro_height + 5);
-            int start_y    = (n <= 3) ? 68 : (n == 4 ? 58 : 50);
-            int row_offset = touchY - start_y;
-            if (row_offset < 0) {
-                return;
-            }
-            int axis = row_offset / dro_gap;
-            if (axis >= n || row_offset % dro_gap >= dro_height) {
+        // Select multiple axes: touch and hold an axis letter in the row
+        if (std::abs(touchY - AXIS_ROW_Y) <= AXIS_ROW_HALF_H && touchX >= 0) {
+            int axis = touchX / axis_column_w();
+            if (axis >= num_axes()) {
                 return;
             }
             if (selected(axis) && !only(axis)) {
@@ -514,10 +531,6 @@ public:
 
     void onRightFlick() override {
         activate_scene(&fileSelectScene);
-    }
-
-    void onDialButtonPress() {
-        zero_axes();
     }
 
     e4_t mpg_move_distance(int delta) {
@@ -544,58 +557,13 @@ public:
         send_jog_line(cmd.c_str());
         _mpg_jogging = true;
     }
-    void start_button_jog(bool negative) {
-        // e.g. $J=G91F1000X-10000
-        e4_t total_distance = 0;
-        int  n_axes         = 0;
-        for (int axis = 0; axis < num_axes(); ++axis) {
-            if (selected(axis)) {
-                total_distance = e4_magnitude(total_distance, distance(axis));
-                ++n_axes;
-            }
-        }
-
-        e4_t feedrate = total_distance * 300;  // go 5x the highlighted distance in 1 second
-
-        std::string cmd("$J=G91");
-        cmd += inInches ? "G20" : "G21";
-        cmd += "F";
-        cmd += e4_to_cstr(feedrate, 3);
-        for (int axis = 0; axis < num_axes(); ++axis) {
-            if (selected(axis)) {
-                e4_t axis_distance;
-                if (n_axes == 1) {
-                    axis_distance = e4_from_int(inInches ? 200 : 5000);
-                } else {
-                    axis_distance = distance(axis) * 20;
-                }
-                if (negative) {
-                    axis_distance = -axis_distance;
-                }
-                cmd += axisNumToChar(axis);
-                cmd += e4_to_cstr(axis_distance, 0);
-            }
-        }
-        send_jog_line(cmd.c_str());
-        _continuous = true;
-    }
-
-    void onGreenButtonPress() {
-        if (state == Idle) {
-            start_button_jog(false);
-        }
-    }
-    void onGreenButtonRelease() {
-        cancel_jog();
-    }
-    void onRedButtonPress() {
-        if (state == Idle) {
-            start_button_jog(true);
-        }
-    }
-    void onRedButtonRelease() {
-        cancel_jog();
-    }
+    // Button layout (Version_2): purple (left, "red" in code) = Back,
+    // green = Zero the selected axes, dial button = Zero All (X, Y and Z).
+    // The hold-to-jog Jog-/Jog+ buttons were removed; jog with the hand wheel.
+    void onGreenButtonPress() { zero_axes(); }
+    void onDialButtonPress() override { zero_all_axes(); }
+    // Any jog in progress is cancelled by onExit().
+    void onRedButtonPress() { pop_scene(); }
 
     void service_mpg(bool force = false) {
         if (state == Disconnected) {
@@ -777,9 +745,8 @@ public:
         }
     }
 
-    void onDROChange() {
-        request_redisplay();
-    }
+    // No onDROChange(): positions are no longer shown, so a position change
+    // needs no redraw.
     void onLimitsChange() {
         request_redisplay();
     }

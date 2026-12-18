@@ -463,3 +463,4 @@ bool ui_locked(bool redrawButtonsFlag) {
 }
 
 void redrawButtons() {}
+bool drawStatusInButtonStrip() { return false; }  // no button strip: status stays in the menu

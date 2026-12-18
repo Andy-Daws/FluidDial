@@ -183,9 +183,21 @@ void drawStatusTiny(int y) {
     centered_text(my_state_string, y + height / 2 + 3, stateFGColors[state], TINY);
 }
 
-void drawStatusSmall(int y) {
-    static constexpr int width  = 90;
-    static constexpr int height = 25;
+extern const GFXfont* font[];  // Text.cpp
+
+static void box_text(LGFX_Sprite& dst, const char* msg, int x, int y, int color, fontnum_t fontnum) {
+    dst.setFont(font[fontnum]);
+    dst.setTextDatum(middle_center);
+    dst.setTextColor(color);
+    dst.drawString(msg, x, y);
+}
+
+// Draws the machine-state box (or the Wi-Fi / ESP-NOW connection state when
+// disconnected) into any sprite: x,y = top-left of the box. stateFont is used
+// for the state name, linkFont for the smaller connection labels.
+void drawStatusBox(LGFX_Sprite& dst, int x, int y, int width, int height, fontnum_t stateFont, fontnum_t linkFont) {
+    int cx    = x + width / 2;
+    int ytext = y + height / 2 + (height * 3 + 12) / 25;  // +3 px at the original 25 px height
 
 #ifdef USE_WIFI
     if (state == Disconnected && !wifi_use_uart_mode()) {
@@ -212,17 +224,23 @@ void drawStatusSmall(int y) {
             static const char* wifi_frames[] = { "WiFi", "WiFi.", "WiFi..", "WiFi..." };
             label   = wifi_frames[(millis() / 400) % 4];
         }
-        canvas.fillRoundRect((display_short_side() - width) / 2, y, width, height, 5, bgColor);
-        centered_text(label, y + height / 2 + 3, BLACK, TINY);
+        dst.fillRoundRect(x, y, width, height, 5, bgColor);
+        box_text(dst, label, cx, ytext, BLACK, linkFont);
         return;
     }
 #endif
 
     int bgColor = stateBGColors[state];
     if (bgColor != 1) {
-        canvas.fillRoundRect((display_short_side() - width) / 2, y, width, height, 5, bgColor);
+        dst.fillRoundRect(x, y, width, height, 5, bgColor);
     }
-    centered_text(my_state_string, y + height / 2 + 3, stateFGColors[state], SMALL);
+    box_text(dst, my_state_string, cx, ytext, stateFGColors[state], stateFont);
+}
+
+void drawStatusSmall(int y) {
+    static constexpr int width  = 90;
+    static constexpr int height = 25;
+    drawStatusBox(canvas, (display_short_side() - width) / 2, y, width, height, SMALL, TINY);
 }
 
 Stripe::Stripe(int x, int y, int width, int height, fontnum_t font, int gap)

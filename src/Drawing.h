@@ -65,6 +65,7 @@ void drawBackground(int color);
 void drawStatus();
 void drawStatusTiny(int y);
 void drawStatusSmall(int y);
+void drawStatusBox(LGFX_Sprite& dst, int x, int y, int width, int height, fontnum_t stateFont, fontnum_t linkFont);
 
 void drawFilledCircle(int x, int y, int radius, int fillcolor);
 void drawFilledCircle(Point xy, int radius, int fillcolor);

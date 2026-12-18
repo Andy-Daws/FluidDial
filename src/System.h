@@ -110,5 +110,9 @@ void next_layout(int delta);
 extern int32_t layout_num;
 extern int num_layouts;
 void redrawButtons();
+// Draw the machine-state box in the on-screen button strip, for screens that
+// hide the buttons (the home screen). Returns false where there is no such
+// strip (M5Dial, simulators); the caller then draws it in the sprite instead.
+bool drawStatusInButtonStrip();
 
 bool ui_locked(bool redrawButtonsFlag = true);

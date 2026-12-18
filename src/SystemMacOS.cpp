@@ -343,6 +343,7 @@ bool ui_locked(bool redrawButtonsFlag) {
 }
 
 void redrawButtons() {}
+bool drawStatusInButtonStrip() { return false; }  // no button strip: status stays in the menu
 
 // -- Battery stubs for macOS preview builds (M5 Dial has no battery circuitry) --
 int  battery_level()    { return -1; }

@@ -35,13 +35,31 @@ public:
         }
     }
 
+    // "Back" lives on the purple (left, "red" in code) button whenever that
+    // button has no job of its own in the current state. In states where
+    // purple is busy (Reset/Unlock/E-Stop/Quit/Jog Cancel), Back stays on the
+    // dial (orange) button as before, so the screen is never a dead end.
+    bool purpleIsBack() const {
+        switch (state) {
+            case Alarm:
+            case Homing:
+            case Cycle:
+            case Hold:
+            case DoorClosed:
+            case Jog:
+                return false;
+            default:
+                return true;
+        }
+    }
+
     void onDialButtonPress() {
         if (state == Cycle || state == Hold) {
             if (overd_display == FRO)
                 fnc_realtime(FeedOvrReset);
             else if (overd_display == SRO)
                 fnc_realtime(SpindleOvrReset);
-        } else {
+        } else if (!purpleIsBack()) {
             pop_scene();
         }
     }
@@ -70,6 +88,10 @@ public:
     }
 
     void onRedButtonPress() {
+        if (purpleIsBack()) {
+            pop_scene();
+            return;
+        }
         switch (state) {
             case Alarm:
                 if (alarm_is_critical()) {
@@ -220,6 +242,10 @@ public:
                 break;
             case Idle:
                 break;
+        }
+        if (purpleIsBack()) {
+            redLabel    = "Back";  // Back moved from the dial button to purple
+            yellowLabel = "";
         }
         drawButtonLegends(redLabel, grnLabel, yellowLabel);
 

@@ -10,14 +10,14 @@ class Blank3Scene : public Scene {
 public:
     Blank3Scene() : Scene("Blank_3", 4) {}
 
-    // Purple (left) button, called "red" in the code
-    void onRedButtonPress() override {}
+    // Purple (left) button, called "red" in the code: back to the menu
+    void onRedButtonPress() override { pop_scene(); }
 
     // Green button (bottom right)
     void onGreenButtonPress() override {}
 
-    // Dial button (bottom centre): back to the menu
-    void onDialButtonPress() override { pop_scene(); }
+    // Dial button (bottom centre): no action (Back moved to purple)
+    void onDialButtonPress() override {}
 
     void onLeftFlick() override { pop_scene(); }
 
@@ -27,7 +27,7 @@ public:
         background();
         drawMenuTitle(current_scene->name());
         drawStatus();
-        drawButtonLegends("Purple", "Green", "Back");
+        drawButtonLegends("Back", "Green", "");
         drawError();
         refreshDisplay();
     }

@@ -56,7 +56,10 @@ public:
         }
     }
 
-    void onDialButtonPress() { pop_scene(); }
+    // Button layout (Version_2): purple (left, "red" in code) = Back,
+    // dial/orange (centre) = Refresh or Up.., green = Load / Down.. (unchanged).
+    // Previously purple was Refresh/Up.. and the dial button was Back.
+    void onDialButtonPress() { refreshOrUp(); }
 
     void onGreenButtonPress() {
         if (state != Idle) {
@@ -81,7 +84,10 @@ public:
         ackBeep();
     }
 
-    void onRedButtonPress() {
+    void onRedButtonPress() { pop_scene(); }
+
+    // At the top level: re-read the file list. Inside a folder: go up one level.
+    void refreshOrUp() {
         if (state != Idle) {
             return;
         }
@@ -119,17 +125,17 @@ public:
     }
 
     void buttonLegends() {
-        const char* grnLabel = "";
-        const char* redLabel = "";
+        const char* grnLabel  = "";
+        const char* dialLabel = "";
 
         if (state == Idle) {
-            redLabel = dirLevel ? "Up.." : "Refresh";
+            dialLabel = dirLevel ? "Up.." : "Refresh";
             if (fileVector.size()) {
                 grnLabel = fileVector[_selected_file].isDir() ? "Down.." : "Load";
             }
         }
 
-        drawButtonLegends(redLabel, grnLabel, "Back");
+        drawButtonLegends("Back", grnLabel, dialLabel);
     }
 
     // The number of filenames that can be displayed at once.

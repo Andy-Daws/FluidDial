@@ -70,8 +70,14 @@ int PieMenu::touchedItem(int x, int y) {
 }
 void PieMenu::menuBackground() {
     background();
-    text(selectedItem()->name(), { 0, round_display ? -20 : -15 }, WHITE, SMALL);
-    drawStatusSmall(round_display ? 95 : 90);
+    if (drawStatusInButtonStrip()) {
+        // CYD home screen: the state box is in the blank strip below the
+        // menu, so the selected item's name moves to the centre.
+        text(selectedItem()->name(), { 0, 0 }, WHITE, SMALL);
+    } else {
+        text(selectedItem()->name(), { 0, round_display ? -20 : -15 }, WHITE, SMALL);
+        drawStatusSmall(round_display ? 95 : 90);
+    }
 #if defined(USE_WIFI) || defined(USE_M5)
     if (round_display) {
         constexpr int wifi_w = 18, batt_w = 24, gap = 5;

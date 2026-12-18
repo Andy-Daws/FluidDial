@@ -113,7 +113,25 @@ public:
         }
 #endif
     }
-    void onDialButtonPress() override { pop_scene(); }
+    // "Back" lives on the purple (left, "red" in code) button whenever that
+    // button has no job of its own: Idle, or Alarm while the door input is
+    // active (no Reset/Unlock offered). Where purple shows E-Stop, Reset or
+    // Unlock, Back stays on the dial (orange) button as before.
+    bool purpleIsBack() const {
+        if (state == Idle) {
+            return true;
+        }
+        if (state == Alarm) {
+            return strchr(myCtrlPins, 'D') != NULL;
+        }
+        return false;
+    }
+
+    void onDialButtonPress() override {
+        if (!purpleIsBack()) {
+            pop_scene();
+        }
+    }
     void onGreenButtonPress() override {
         if (state == Idle || state == Alarm) {
             if (_axis_to_home != -1) {
@@ -130,6 +148,10 @@ public:
         }
     }
     void onRedButtonPress() override {
+        if (purpleIsBack()) {
+            pop_scene();
+            return;
+        }
         if (state == Homing) {
             fnc_realtime(Reset);
         } else if (state == Alarm) {
@@ -256,7 +278,13 @@ public:
                 grnLabel = "Resume";
             }
         }
-        drawButtonLegends(redLabel, grnLabel.c_str(), orangeLabel[0] ? orangeLabel : "Back");
+        if (purpleIsBack()) {
+            // Back moved from the dial button to purple; the dial position
+            // only shows "Loading" while homing info is being read.
+            drawButtonLegends("Back", grnLabel.c_str(), orangeLabel);
+        } else {
+            drawButtonLegends(redLabel, grnLabel.c_str(), orangeLabel[0] ? orangeLabel : "Back");
+        }
 
         refreshDisplay();
     }

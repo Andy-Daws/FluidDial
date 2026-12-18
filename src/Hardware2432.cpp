@@ -542,6 +542,29 @@ void redrawButtons() {
     display.endWrite();
 }
 
+// Home screen status: the state box sits in the blank button strip, centred
+// both ways, 1.5x the size of the in-menu box (90x25 -> 135x38, SMALL ->
+// MEDIUM font). Drawn into its own small sprite so it updates without flicker.
+bool drawStatusInButtonStrip() {
+    if (!current_scene || current_scene->showButtons()) {
+        return false;  // strip is in use by the on-screen buttons
+    }
+    static constexpr int box_w = 135;
+    static constexpr int box_h = 38;
+    static LGFX_Sprite   box(&display);
+    if (box.width() != box_w) {
+        box.setColorDepth(canvas.getColorDepth());
+        box.createSprite(box_w, box_h);
+    }
+    box.fillSprite(BLACK);
+    drawStatusBox(box, 0, 0, box_w, box_h, MEDIUM, SMALL);
+    Point xy = layout->buttonsXY + Point((layout->buttonsWH.x - box_w) / 2, (layout->buttonsWH.y - box_h) / 2);
+    display.startWrite();
+    box.pushSprite(xy.x, xy.y);
+    display.endWrite();
+    return true;
+}
+
 extern const char* git_info;
 
 void show_logo() {

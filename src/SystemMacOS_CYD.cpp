@@ -244,6 +244,9 @@ void redrawButtons() {
     display.endWrite();
 }
 
+// Simulator: keeps the status box in the menu (not mirrored to the strip).
+bool drawStatusInButtonStrip() { return false; }
+
 void show_logo() {
     display.clear();
 }

@@ -152,6 +152,7 @@ bool ui_locked(bool redrawButtonsFlag) {
 int num_layouts = 1;
 int32_t layout_num = 0;
 void redrawButtons() {}
+bool drawStatusInButtonStrip() { return false; }  // no button strip: status stays in the menu
 
 int battery_level() {
     return -1;  // M5 Dial does not expose battery measuring circuitry

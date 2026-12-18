@@ -33,10 +33,12 @@ void activate_scene(Scene* scene, void* arg) {
     }
     current_scene = scene;
     current_scene->onEntry(arg);
-    current_scene->reDisplay();
+    // Redraw (or clear) the button strip before the scene draws itself, so a
+    // scene that uses the blank strip (home screen status) isn't wiped.
     if (current_scene->showButtons() != prev_show) {
         redrawButtons();
     }
+    current_scene->reDisplay();
 }
 void push_scene(Scene* scene, void* arg) {
     scene_stack.push_back(current_scene);
