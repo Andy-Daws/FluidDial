@@ -90,6 +90,17 @@ LGFX_Sprite canvas(&display);
 
 uint8_t base_rotation = 2;
 
+// Turn the whole screen (display and touch together) 180 degrees, to suit
+// how the CYD is mounted in the pendant. Applied on top of the per-panel
+// base rotation below, so it works whatever layout is saved in NVS.
+// LovyanGFX already turns touch with the panel, so the touch configs XOR
+// rotate_180 back out of base_rotation (flipping both rotates taps twice).
+// TO REVERSE: set this to 0, or add -DDISPLAY_ROTATE_180=0 to build_flags.
+#ifndef DISPLAY_ROTATE_180
+#    define DISPLAY_ROTATE_180 1
+#endif
+static constexpr uint8_t rotate_180 = DISPLAY_ROTATE_180 ? 2 : 0;
+
 lgfx::Bus_SPI bus;
 static void   init_bus() {
       auto cfg       = bus.config();
@@ -133,7 +144,7 @@ lgfx::Panel_ST7789  _panel_st7789;
 lgfx::Panel_ILI9341 _panel_ili9341;
 
 static void init_panel_st7789() {
-    base_rotation = 0;
+    base_rotation = 0 ^ rotate_180;
 
     auto& p = _panel_st7789;
     p.bus(&bus);
@@ -153,7 +164,7 @@ static void init_panel_st7789() {
 }
 
 static void init_panel_ili9341() {
-    base_rotation = 2;
+    base_rotation = 2 ^ rotate_180;
 
     auto& p = _panel_ili9341;
     p.bus(&bus);
@@ -199,7 +210,7 @@ void init_capacitive_cyd() {
         cfg.pin_scl         = GPIO_NUM_25;
         cfg.pin_int         = -1;
         cfg.pin_rst         = -1;
-        cfg.offset_rotation = base_rotation;
+        cfg.offset_rotation = base_rotation ^ rotate_180;  // touch follows the panel already: undo the 180 here
         cfg.freq            = 400000;
         cfg.x_min           = 0;
         cfg.x_max           = 239;
@@ -216,7 +227,7 @@ void init_capacitive_cyd() {
         cfg.pin_scl         = GPIO_NUM_32;
         cfg.pin_rst         = GPIO_NUM_25;
         cfg.pin_int         = -1;
-        cfg.offset_rotation = base_rotation;
+        cfg.offset_rotation = base_rotation ^ rotate_180;  // touch follows the panel already: undo the 180 here
         cfg.freq            = 400000;
         cfg.x_max           = 240;
         cfg.y_max           = 320;
@@ -279,7 +290,7 @@ void init_resistive_cyd() {
         cfg.pin_mosi        = GPIO_NUM_32;
         cfg.pin_miso        = GPIO_NUM_39;
         cfg.pin_cs          = GPIO_NUM_33;
-        cfg.offset_rotation = base_rotation ^ 2;
+        cfg.offset_rotation = base_rotation ^ 2 ^ rotate_180;  // touch follows the panel already: undo the 180 here
         _touch_xpt2046.config(cfg);
         display.getPanel()->setTouch(&_touch_xpt2046);
         display.getPanel()->initTouch();
@@ -313,7 +324,7 @@ const int button_half_wh = button_w / 2;
 const int sprite_wh      = 240;
 Point     button_wh(button_w, button_h);
 
-int button_colors[] = { RED, YELLOW, GREEN };
+int button_colors[] = { PURPLE, YELLOW, GREEN };
 class Layout {
 private:
     int _rotation;
@@ -523,7 +534,7 @@ void redrawButtons() {
         if (show) {
             display.fillCircle(position.x + button_half_wh, position.y + button_half_wh, 28, last_locked == 1 ? DARKGREY : button_colors[i]);
             if (last_locked != 1) {
-                const char* filename = (i == 0) ? "/red_button.png" : (i == 1) ? "/orange_button.png" : "/green_button.png";
+                const char* filename = (i == 0) ? "/purple_button.png" : (i == 1) ? "/orange_button.png" : "/green_button.png";
                 display.drawPngFile(LittleFS, filename, position.x + 10, position.y + 10, 60, 60, 0, 0, 0.0f, 0.0f, datum_t::top_left);
             }
         }
@@ -634,6 +645,9 @@ bool in_button_stripe(Point xy) {
     return in_rect(xy, layout->buttonsXY, layout->buttonsWH);
 }
 bool screen_button_touched(bool pressed, int x, int y, int& button) {
+    if (current_scene && !current_scene->showButtons()) {
+        return false;  // buttons hidden: the strip is part of the scene's area
+    }
     Point xy(x, y);
     if (!in_button_stripe(xy)) {
         return false;

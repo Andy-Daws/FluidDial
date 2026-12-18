@@ -67,7 +67,7 @@ static constexpr int button_h  = 80;
 static constexpr int sprite_wh = 240;
 static constexpr int btn_y0    = sprite_wh;  // 240
 
-static const int button_colors[n_buttons] = { RED, YELLOW, GREEN };
+static const int button_colors[n_buttons] = { PURPLE, YELLOW, GREEN };
 
 int     num_layouts = 1;
 int32_t layout_num  = 0;
@@ -226,7 +226,7 @@ bool ui_locked(bool /*redrawButtonsFlag*/) {
 }
 
 static const char* button_pngs[n_buttons] = {
-    "data/red_button.png", "data/orange_button.png", "data/green_button.png"
+    "data/purple_button.png", "data/orange_button.png", "data/green_button.png"
 };
 
 void redrawButtons() {

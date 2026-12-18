@@ -10,7 +10,7 @@ class Blank2Scene : public Scene {
 public:
     Blank2Scene() : Scene("Blank_2", 4) {}
 
-    // Red button (bottom left)
+    // Purple (left) button, called "red" in the code
     void onRedButtonPress() override {}
 
     // Green button (bottom right)
@@ -27,7 +27,7 @@ public:
         background();
         drawMenuTitle(current_scene->name());
         drawStatus();
-        drawButtonLegends("Red", "Green", "Back");
+        drawButtonLegends("Purple", "Green", "Back");
         drawError();
         refreshDisplay();
     }

@@ -116,7 +116,11 @@ void dispatch_touch() {
             }
             return;
         }
-        if (touchX < 0) {
+        // Ignore touches outside the scene's sprite, e.g. the blank button
+        // strip on screens that hide the on-screen buttons (home screen).
+        // Otherwise the pie menu treats a tap there as a pick of the
+        // bottom icon.
+        if (touchX < 0 || touchY < 0 || touchX >= display_short_side() || touchY >= display_short_side()) {
             return;
         }
         if (t.state == m5::touch_state_t::touch) {

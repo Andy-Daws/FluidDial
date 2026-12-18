@@ -93,6 +93,11 @@ IB setupButton("About", &aboutScene, "abouttp.png");
 class MenuScene : public PieMenu {
 public:
     MenuScene() : PieMenu("Main", buttonRadius, menu_help_text) {}
+    // No on-screen red/orange/green buttons on the home screen: the button
+    // strip is left blank and taps there are ignored (see redrawButtons() and
+    // screen_button_touched() in Hardware2432.cpp). The physical buttons
+    // still work as before.
+    bool showButtons() override { return false; }
     void disableIcons() {
         statusButton.disable();
         homingButton.disable();
@@ -158,11 +163,15 @@ public:
 } menuScene;
 
 Scene* initMenus() {
+    // Items are placed clockwise from the top, in the order added. This order
+    // matches the home screen layout: Status at top, Blank_1 top-right,
+    // Blank_2 right, Jog bottom-right, Homing bottom, Files bottom-left,
+    // Blank_3 left, Settings top-left.
     menuScene.addItem(&statusButton);
-    menuScene.addItem(&homingButton);
-    menuScene.addItem(&jogButton);
     menuScene.addItem(&blank1Button);
     menuScene.addItem(&blank2Button);
+    menuScene.addItem(&jogButton);
+    menuScene.addItem(&homingButton);
     menuScene.addItem(&filesButton);
     menuScene.addItem(&blank3Button);
     menuScene.addItem(&setupButton);

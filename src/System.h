@@ -47,6 +47,13 @@ static inline uint32_t millis() { return m5gfx::millis(); }
 #    endif
 #endif  // USE_M5
 
+// Colour of the left ("red") button: its on-screen circle and image
+// (data/purple_button.png) and its legend text. Bright purple, RGB565 of
+// (170, 60, 255); was RED. RED is still used for alarms and warnings.
+#ifndef PURPLE
+#    define PURPLE 0xA9FF
+#endif
+
 int  battery_level();    // Returns 0-100, or -1 if no battery
 bool battery_charging(); // Returns true while charging via USB
 #ifdef USE_LOVYANGFX
