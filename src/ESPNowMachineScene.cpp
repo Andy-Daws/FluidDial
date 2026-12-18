@@ -185,7 +185,7 @@ void ESPNowMachineScene::reDisplay() {
         centered_text("Machines", 18);
         drawRect(70, 28, 100, 1, 0, DARKGREY);
     } else {
-        centered_text("ESP-NOW Machines", 12);
+        drawMenuTitle("ESP-NOW Machines");  // capitals where they fit
         drawRect(55, 22, 130, 1, 0, DARKGREY);
     }
 

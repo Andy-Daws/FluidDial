@@ -412,8 +412,18 @@ void LED::draw(bool highlighted) {
     _y += _gap;
 }
 
+// Scene title at the top of the screen, in capitals. A title that would be
+// too wide in capitals for the gap between the WiFi bars (left) and the
+// battery icon (right), about 178 px centred, keeps its normal case.
 void drawMenuTitle(const char* name) {
-    centered_text(name, 12);
+    static constexpr int max_w = 178;
+    std::string          upper = name;
+    for (auto& c : upper) {
+        c = toupper((unsigned char)c);
+    }
+    extern const GFXfont* font[];  // Text.cpp
+    canvas.setFont(font[TINY]);
+    centered_text(canvas.textWidth(upper.c_str()) <= max_w ? upper.c_str() : name, 12);
 }
 
 void drawWiFiSignalBars(int x0, int y_bot) {

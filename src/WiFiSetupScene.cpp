@@ -337,7 +337,7 @@ void WiFiSetupScene::reDisplay() {
         centered_text(title, 18);
         drawRect(70, 28, 100, 1, 0, DARKGREY);
     } else {
-        centered_text(title, 12);
+        drawMenuTitle(title);  // capitals where they fit
         drawRect(55, 22, 130, 1, 0, DARKGREY);
     }
 

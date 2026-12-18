@@ -68,6 +68,12 @@ protected:
     static const uint32_t RATE_EDIT_MS = 10000;
     bool                  _rate_edit       = false;
     uint32_t              _rate_edit_end   = 0;
+
+    // "Zeroed" shown for ZEROED_MS in place of the "Zero All" legend after
+    // the Zero All (orange) button is pressed
+    static const uint32_t ZEROED_MS     = 1000;
+    bool                  _zeroed_shown = false;
+    uint32_t              _zeroed_until = 0;
     int                   _rate_edit_value = 0;  // choice being shown while editing
 
     // A jog rate in mm/min as a feed in the machine's current units
@@ -302,7 +308,7 @@ public:
                 drawPinkButton();  // hidden while jogging ("Touch to cancel jog")
                 // Purple "Back", green "Toggle" (Dynamic/Precise jog mode),
                 // orange (centre) "Zero All" (zeros X, Y and Z)
-                drawButtonLegends("Back", "Toggle", "Zero All");
+                drawButtonLegends("Back", "Toggle", _zeroed_shown ? "Zeroed" : "Zero All");
             }
         }
         refreshDisplay();
@@ -455,7 +461,18 @@ public:
         toggleMode();
         reDisplay();
     }
-    void onDialButtonPress() override { zero_all_axes(); }
+    // Zero All, then "Zeroed" in place of its legend for a second. FluidNC
+    // only accepts the G10 in Idle (it rejects G-code in Alarm, and the
+    // zero would be wrong mid-move), so the press does nothing otherwise.
+    void onDialButtonPress() override {
+        if (state != Idle) {
+            return;
+        }
+        zero_all_axes();
+        _zeroed_shown = true;
+        _zeroed_until = millis() + ZEROED_MS;
+        reDisplay();
+    }
     // Any jog in progress is cancelled by onExit().
     void onPurpleButtonPress() { pop_scene(); }
 
@@ -629,6 +646,10 @@ public:
     }
 
     void onPoll() override {
+        if (_zeroed_shown && (int32_t)(millis() - _zeroed_until) >= 0) {
+            _zeroed_shown = false;  // back to "Zero All"
+            reDisplay();
+        }
         if (_rate_edit && (int32_t)(millis() - _rate_edit_end) >= 0) {
             rate_edit_finish();  // 10 s are up: store the shown choice
             reDisplay();
