@@ -24,86 +24,10 @@
 #    define JOG_DBG(...) ((void)0)
 #endif
 
-extern Scene helpScene;
 extern Scene fileSelectScene;
 
-static const char* jog_help_text[] = { "Jog Help",
-                                       "Touch:",
-                                       "Top/Bottom: choose axis",
-                                       "Left/Right: set digit",
-                                       "Turn: jog by digit",
-                                       "Grn: zero selected axis",
-                                       "Dial: zero all (X Y Z)",
-                                       "Purple: back",
-                                       "Swipe left to exit",
-                                       NULL };
-
-bool jog_dynamic_mode();
-void jog_toggle_mode();
-
-// Jog settings / help screen (dial center)
-// the green button toggles between the two jogging behaviors
-#ifndef USE_M5
-static const char* jog_help_lines[] = {
-    "Top/Bottom: pick axis",
-    "Left/Right: set digit",
-    "Grn: zero  Dial: zero all",
-    "Purple: back  Swipe L: exit",
-    NULL,
-};
-#endif
-
-class JogHelpScene : public Scene {
-    void drawScreen() {
-        drawBackground(BROWN);
-
-        bool dyn = jog_dynamic_mode();
-#ifdef USE_M5
-        centered_text("Jog Mode", 48, WHITE, SMALL);
-        centered_text(dyn ? "Dynamic" : "Precise", 84, dyn ? GREEN : YELLOW, MEDIUM);
-        if (dyn) {
-            centered_text("Follows the handwheel,", 120, WHITE, TINY);
-            centered_text("stops when you stop.", 140, WHITE, TINY);
-        } else {
-            centered_text("Moves the exact number", 120, WHITE, TINY);
-            centered_text("of clicks x step size.", 140, WHITE, TINY);
-        }
-        centered_text("Top/Bot: axis   L/R: digit", 170, WHITE, TINY);
-#else
-        centered_text("Jog Mode", 18, WHITE, SMALL);
-        centered_text(dyn ? "Dynamic" : "Precise", 50, dyn ? GREEN : YELLOW, MEDIUM);
-        if (dyn) {
-            centered_text("Follows the handwheel,", 82, WHITE, TINY);
-            centered_text("stops when you stop.", 102, WHITE, TINY);
-        } else {
-            centered_text("Moves the exact number", 82, WHITE, TINY);
-            centered_text("of clicks x step size.", 102, WHITE, TINY);
-        }
-        int pos = 134;
-        for (const char** p = jog_help_lines; *p; ++p) {
-            centered_text(*p, pos, WHITE, TINY);
-            pos += 20;
-        }
-#endif
-        drawButtonLegends("", "Toggle", "Back");
-        refreshDisplay();
-    }
-
-public:
-    JogHelpScene() : Scene("Jog Mode") {}
-    void onEntry(void* arg) override { drawScreen(); }
-    void reDisplay() override { drawScreen(); }
-    void onGreenButtonPress() override {
-        jog_toggle_mode();
-        drawScreen();
-    }
-    void onDialButtonPress() override { pop_scene(); }
-    void onTouchClick() override {
-        if (touchIsCenter()) {
-            pop_scene();
-        }
-    }
-} jogHelpScene;
+// Version_2: the Jog Help text and the Jog Mode help/settings screen were
+// removed. The green button toggles Dynamic/Precise jog mode directly.
 
 class MultiJogScene : public Scene {
 private:
@@ -123,6 +47,37 @@ private:
     // Jog behavior: 1 = Dynamic (paced, handwheel-follow), 0 = Precise (exact
     // clicks x step size). Persists in NVS
     int          _dynamic_mode  = 1;
+    // Jog rates, set with the pink "Jog Rate" button and saved in NVS
+    // ("JogRateDyn", "JogRatePrec") so they survive a restart.
+    // Dynamic: the fastest feed a handwheel jog may use, in mm/min (converted
+    // to in/min when the machine is in inches). The actual feed follows the
+    // handwheel speed, down to JOG_RATE_MIN. Choices: 1000, 2000 ... 10000.
+    // Precise: the distance moved per handwheel click, in thousandths of an
+    // inch (converted to mm when the machine is in mm). Choices: 1, 10, 100,
+    // 1000 = 0.001", 0.01", 0.1", 1".
+    int          _jog_rate_dynamic = 10000;
+    int          _jog_rate_precise = 10;
+    static const int JOG_RATE_MIN     = 1000;   // slowest Dynamic feed, mm/min
+    static const int JOG_RATE_DYN_MAX = 10000;  // Dynamic choices: 1000..10000
+    static const int JOG_RATE_DYN_STEP = 1000;
+    static const int JOG_FEED_PRECISE = 10000;  // feed for Precise moves, mm/min
+
+    // Jog Rate editing: the pink button starts a 10 s window in which the
+    // handwheel cycles through the choices for the current mode instead of
+    // jogging. When the window ends, the shown choice is stored.
+    static const uint32_t RATE_EDIT_MS = 10000;
+    bool                  _rate_edit       = false;
+    uint32_t              _rate_edit_end   = 0;
+    int                   _rate_edit_value = 0;  // choice being shown while editing
+
+    // A jog rate in mm/min as a feed in the machine's current units
+    e4_t jog_feed(int rate_mm_per_min) {
+        return e4_from_int(inInches ? (int)(rate_mm_per_min / 25.4f + 0.5f) : rate_mm_per_min);
+    }
+    // Precise step per handwheel click in the machine's units, as e4
+    // (fixed point x10000): 0.001" = 10, or 0.0254 mm = 254.
+    e4_t precise_step() { return (e4_t)_jog_rate_precise * (inInches ? 10 : 254); }
+
     // MPG jog rate-limiting: accumulate encoder ticks and send at most one
     // jog command per MPG_INTERVAL_MS to avoid flooding FluidNC's planner queue.
     static const uint32_t MPG_INTERVAL_MS = 30;   // min spacing between jog commands
@@ -173,10 +128,14 @@ private:
     }
 
 public:
-    MultiJogScene() : Scene("Jog", 4, jog_help_text) {}
+    MultiJogScene() : Scene("Jog", 4) {}
 
-    e4_t distance(int axis) { return e4_power10(_dist_index[axis] - num_digits()); }
-    void unselect_all() { _selected_mask = 0; }
+    e4_t distance(int axis) {
+        if (!_dynamic_mode) {
+            return precise_step();  // set with the Jog Rate button
+        }
+        return e4_power10(_dist_index[axis] - num_digits());
+    }
     bool selected(int axis) { return _selected_mask & (1 << axis); }
     bool only(int axis) { return _selected_mask == (1 << axis); }
 
@@ -184,84 +143,101 @@ public:
     void select(int axis) { _selected_mask |= 1 << axis; }
     void unselect(int axis) { _selected_mask &= ~(1 << axis); }
 
-    int the_selected_axis() {
-        if ((_selected_mask & (_selected_mask - 1)) != 0) {
-            return -2;  // Multiple axes are selected
-        }
-        for (size_t axis = 0; axis < num_axes(); axis++) {
-            if (selected(axis)) {
-                return axis;
-            }
-        }
-        return -1;  // No axis is selected
-    }
-
-    void drawJogBg() {
-        // Recreate jogbg.png with drawing primitives — faster than rendering png which was causing heap issues with WiFi and overall sluggishness :(
-        const int cx = 120, cy = 120;
-        const int R  = 119;   // outer circle radius
-        const int ri = 50;    // inner (center circle) radius
-        const int hw = 3;     // half-width of separator bands (parallel edges)
-        const uint16_t zone_color    = 0x1a4d;  // nicer blue
-        const uint16_t sep_color     = 0x0000;  // black
-        const uint16_t outline_color = 0x8410;
-
-        // Fill entire outer disc with blue, then overlay separators + center
-        canvas.fillCircle(cx, cy, R, zone_color);
-
-        // Outer circle outline
-        canvas.drawCircle(cx, cy, R, outline_color);
-
-        // Wedges' inner radii outlines:
-        canvas.drawCircle(cx, cy, ri + 1, outline_color);
-
-
-        for (int sx = -1; sx <= 1; sx += 2) {
-            for (int sy = -1; sy <= 1; sy += 2) {
-                // along the diagonal
-                int ax = (int)(sx * 0.72f * R);
-                int ay = (int)(sy * 0.72f * R);
-                // perpendicular offset for band width
-                int px = (int)(-sy * 0.72f * hw);
-                int py = (int)( sx * 0.72f * hw);
-                // Rectangle corners: center±perp to edge±perp
-                canvas.fillTriangle(cx + px, cy + py, cx - px, cy - py,
-                                    cx + ax + px, cy + ay + py, sep_color);
-                canvas.fillTriangle(cx - px, cy - py, cx + ax - px, cy + ay - py,
-                                    cx + ax + px, cy + ay + py, sep_color);
-                // Outline the separator edges
-                int oax = (int)(sx * 0.71f * R);
-                int oay = (int)(sy * 0.71f * R);
-                int opx = (int)(-sy * 0.71f * hw);
-                int opy = (int)( sx * 0.71f * hw);
-                canvas.drawLine(cx + opx, cy + opy, cx + oax + opx, cy + oay + opy, outline_color);
-                canvas.drawLine(cx - opx, cy - opy, cx + oax - opx, cy + oay - opy, outline_color);
-            }
-        }
-
-
-        // Center circle void
-        canvas.fillCircle(cx, cy, ri, sep_color);
-
-
-        // Concentric circle
-        canvas.fillCircle(cx, cy, ri - hw * 1.5, zone_color);
-
-        // Inner circle outline
-        canvas.drawCircle(cx, cy, ri - hw * 1.5, outline_color);
-
-        // "Help" hint in center
-        centered_text("Help", cy + 4, BLACK, MEDIUM);
-    }
-
     // Axis letters (X Y Z ...) on one horizontal line where the Y position row
     // used to be, each centred in an equal-width column across the screen.
     // The position values that used to follow each letter are no longer shown.
-    static constexpr int   AXIS_ROW_Y      = 117;   // centre of the old Y row (68 + 33 + 32/2)
-    static constexpr int   AXIS_ROW_HALF_H = 30;    // touch band half-height
-    static constexpr float AXIS_TEXT_SCALE = 2.0f;  // 100% larger than the old MEDIUM letters
+    // Row centre. At 2.5x scale the letters span about y 65-127, below the
+    // status / "ESP-NOW Not Paired" box (y 24-60) and above the pink Jog Rate
+    // button (y 149-209).
+    static constexpr int   AXIS_ROW_Y      = 106;
+    static constexpr int   AXIS_ROW_HALF_H = 35;    // touch band half-height (letters are ~62px tall)
+    static constexpr float AXIS_TEXT_SCALE = 2.5f;  // 150% larger than the old MEDIUM letters (2x, then +25%)
 
     int axis_column_w() { return display_short_side() / num_axes(); }
+
+    // Pink on-screen button (data/pink_button.png, 60x60) above the centre
+    // (dial) button: centred horizontally, half way between the Y letter's
+    // original row (y=117) and the button legend line (y=228). No action yet.
+    // Fixed position: it did not move when the axis letters were raised.
+    static constexpr int PINK_BTN_X      = 120;
+    static constexpr int PINK_BTN_Y      = (117 + 228) / 2 + 7;  // 179: moved down 7px
+    static constexpr int PINK_BTN_RADIUS = 30;
+    LGFX_Sprite*         _pink_btn_img   = nullptr;  // decoded once, like the menu icons
+
+    void drawPinkButton() {
+        if (_pink_btn_img == nullptr) {
+            _pink_btn_img = new LGFX_Sprite(&canvas);
+            _pink_btn_img->setColorDepth(canvas.getColorDepth());
+            _pink_btn_img->createSprite(2 * PINK_BTN_RADIUS, 2 * PINK_BTN_RADIUS);
+            drawPngFile(_pink_btn_img, "pink_button.png", 0, 0);
+        }
+        // Colour 0 (black) is transparent, so the corners show the background
+        _pink_btn_img->pushSprite(PINK_BTN_X - PINK_BTN_RADIUS, PINK_BTN_Y - PINK_BTN_RADIUS, 0);
+        // "Jog Rate" legend, styled like the button legends (TINY, in the
+        // button's colour), centred in the space left of the button.
+        int label_x = (PINK_BTN_X - PINK_BTN_RADIUS) / 2;
+        text("Jog Rate", label_x, PINK_BTN_Y, PINK, TINY, middle_center);
+        // Jog rate value for the current mode, centred in the space right of
+        // the button and level with "Jog Rate". Dynamic: top speed in the
+        // machine's units per minute. Precise: step per click in inches.
+        // Shown in yellow while it is being changed with the handwheel.
+        int  rate    = _rate_edit ? _rate_edit_value : (_dynamic_mode ? _jog_rate_dynamic : _jog_rate_precise);
+        int  right_l = PINK_BTN_X + PINK_BTN_RADIUS;
+        char rate_str[12];
+        if (_dynamic_mode) {
+            snprintf(rate_str, sizeof(rate_str), "%d", inInches ? (int)(rate / 25.4f + 0.5f) : rate);
+        } else {
+            snprintf(rate_str, sizeof(rate_str), "%d.%03d\"", rate / 1000, rate % 1000);
+        }
+        text(rate_str, right_l + (display_short_side() - right_l) / 2, PINK_BTN_Y, _rate_edit ? YELLOW : PINK, TINY, middle_center);
+    }
+    bool pinkButtonTouched() {
+        int dx = touchX - PINK_BTN_X;
+        int dy = touchY - PINK_BTN_Y;
+        return dx * dx + dy * dy <= PINK_BTN_RADIUS * PINK_BTN_RADIUS;
+    }
+    // Pink "Jog Rate" button: start (or restart) the 10 s edit window
+    void onPinkButtonPress() {
+        cancel_jog();  // the handwheel stops jogging while the rate is edited
+        _mpg_accum       = 0;
+        _rate_edit_value = _dynamic_mode ? _jog_rate_dynamic : _jog_rate_precise;
+        _rate_edit       = true;
+        _rate_edit_end   = millis() + RATE_EDIT_MS;
+        reDisplay();
+    }
+    // One handwheel click while editing: next/previous choice, wrapping round
+    void rate_edit_step(int delta) {
+        if (_dynamic_mode) {
+            const int n = JOG_RATE_DYN_MAX / JOG_RATE_DYN_STEP;  // 10 choices
+            int       i = _rate_edit_value / JOG_RATE_DYN_STEP - 1;
+            i           = ((i + delta) % n + n) % n;
+            _rate_edit_value = (i + 1) * JOG_RATE_DYN_STEP;
+        } else {
+            static const int choices[] = { 1, 10, 100, 1000 };  // thousandths
+            const int        n         = 4;
+            int              i         = 0;
+            while (i < n && choices[i] != _rate_edit_value) {
+                i++;
+            }
+            if (i == n) {
+                i = 0;
+            }
+            i                = ((i + delta) % n + n) % n;
+            _rate_edit_value = choices[i];
+        }
+    }
+    // Store the shown choice and end editing
+    void rate_edit_finish() {
+        // Saved in NVS so the rates survive a restart
+        if (_dynamic_mode) {
+            _jog_rate_dynamic = _rate_edit_value;
+            setPref("JogRateDyn", _jog_rate_dynamic);
+        } else {
+            _jog_rate_precise = _rate_edit_value;
+            setPref("JogRatePrec", _jog_rate_precise);
+        }
+        _rate_edit = false;
+    }
 
     void drawAxisLetters() {
         extern const GFXfont* font[];  // Text.cpp
@@ -278,7 +254,6 @@ public:
 
     void reDisplay() {
         background();
-        drawJogBg();
         drawMenuTitle("Jog");
         if (state == Idle) {
             centered_text(_dynamic_mode ? "Dynamic" : "Precise", 36, 65535, TINY);
@@ -296,29 +271,13 @@ public:
             if (state == Jog) {
                 centered_text("Touch to cancel jog", 185, YELLOW, TINY);
             } else {
-                // Green legend: "Zero" + selected axis letter(s), e.g. "ZeroX",
-                // on the same line as the purple "Back".
-                std::string zeroLegend("Zero");
-                for (int axis = 0; axis < num_axes(); axis++) {
-                    if (selected(axis)) {
-                        zeroLegend += axisNumToChar(axis);
-                    }
-                }
-                // Dial (centre) button legend: "Zero All" (zeros X, Y and Z)
-                drawButtonLegends("Back", zeroLegend.c_str(), "Zero All");
+                drawPinkButton();  // hidden while jogging ("Touch to cancel jog")
+                // Purple "Back", green "Toggle" (Dynamic/Precise jog mode),
+                // dial (centre) "Zero All" (zeros X, Y and Z)
+                drawButtonLegends("Back", "Toggle", "Zero All");
             }
         }
         refreshDisplay();
-    }
-    void zero_axes() {
-        std::string cmd = "G10L20P0";
-        for (int axis = 0; axis < num_axes(); axis++) {
-            if (selected(axis)) {
-                cmd += axisNumToChar(axis);
-                cmd += "0";
-            }
-        }
-        send_line(cmd.c_str());
     }
     // Zero X, Y and Z together in the current work coordinate system,
     // whatever axes are selected. Axes beyond Z (if configured) are untouched.
@@ -332,68 +291,25 @@ public:
         send_line(cmd.c_str());
     }
     void onEntry(void* arg) {
-        if (arg && strcmp((const char*)arg, "Confirmed") == 0) {
-            zero_axes();
-        }
         if (initPrefs()) {
             for (size_t axis = 0; axis < num_axes(); axis++) {
                 getPref("DistanceDigit", axis, &_dist_index[axis]);
             }
             getPref("JogMode", &_dynamic_mode);
-        }
-    }
-
-    void confirm_zero_axes() {
-        std::string confirmMsg("Zero ");
-
-        for (int axis = 0; axis < num_axes(); axis++) {
-            if (selected(axis)) {
-                confirmMsg += axisNumToChar(axis);
+            // Jog rates saved by the Jog Rate button; ignore bad values
+            int v = _jog_rate_dynamic;
+            getPref("JogRateDyn", &v);
+            if (v >= JOG_RATE_DYN_STEP && v <= JOG_RATE_DYN_MAX && v % JOG_RATE_DYN_STEP == 0) {
+                _jog_rate_dynamic = v;
             }
-        }
-        confirmMsg += " ?";
-        dbg_println(confirmMsg.c_str());
-        push_scene(&confirmScene, (void*)confirmMsg.c_str());
-    }
-    void set_dist_index(int axis, int value) {
-        _dist_index[axis] = value;
-        setPref("DistanceDigit", axis, value);
-    }
-
-    void increment_distance(int axis) {
-        if (_dist_index[axis] < max_index()) {
-            set_dist_index(axis, _dist_index[axis] + 1);
-        }
-    }
-    void increment_distance() {
-        for (int axis = 0; axis < num_axes(); axis++) {
-            if (selected(axis)) {
-                increment_distance(axis);
+            v = _jog_rate_precise;
+            getPref("JogRatePrec", &v);
+            if (v == 1 || v == 10 || v == 100 || v == 1000) {
+                _jog_rate_precise = v;
             }
         }
     }
-    void decrement_distance(int axis) {
-        if (_dist_index[axis] > min_index()) {
-            set_dist_index(axis, _dist_index[axis] - 1);
-        }
-    }
 
-    void decrement_distance() {
-        for (int axis = 0; axis < num_axes(); axis++) {
-            if (selected(axis)) {
-                decrement_distance(axis);
-            }
-        }
-    }
-    void rotate_distance() {
-        for (int axis = 0; axis < num_axes(); axis++) {
-            if (selected(axis)) {
-                if (++_dist_index[axis] > max_index()) {
-                    _dist_index[axis] = min_index();
-                }
-            }
-        }
-    }
     void cancel_jog() {
         bool was_jogging = _mpg_jogging || (state == Jog);
         reset_jog_runtime();
@@ -405,63 +321,12 @@ public:
             _last_cancel_ms = _cancel_req_ms;
         }
     }
-    bool dynamicMode() { return _dynamic_mode; }
     void toggleMode() {
+        _rate_edit = false;  // an unfinished Jog Rate edit is dropped
         cancel_jog();  // never leave motion running across a behavior change
         _dynamic_mode = !_dynamic_mode;
         setPref("JogMode", _dynamic_mode);
     }
-    void next_axis() {
-        int the_axis = the_selected_axis();
-        if (the_axis == -2) {
-            unselect_all();
-            select(num_axes() - 1);
-            return;
-        }
-        if (the_axis == -1) {
-            select(num_axes() - 1);
-            return;
-        }
-        unselect(the_axis);
-        if (++the_axis == num_axes()) {
-            the_axis = 0;
-        }
-        select(the_axis);
-    }
-    void prev_axis() {
-        int the_axis = the_selected_axis();
-        if (the_axis == -2) {
-            unselect_all();
-            select(0);
-            return;
-        }
-        if (the_axis == -1) {
-            select(0);
-            return;
-        }
-        unselect(the_axis);
-        if (--the_axis < 0) {
-            the_axis = num_axes() - 1;
-        }
-        select(the_axis);
-    }
-    void touch_top() {
-        prev_axis();
-        reDisplay();
-    }
-    void touch_bottom() {
-        next_axis();
-        reDisplay();
-    }
-    void touch_left() {
-        increment_distance();
-        reDisplay();
-    }
-    void touch_right() {
-        decrement_distance();
-        reDisplay();
-    }
-
     void onTouchPress() {
         if (state == Jog) {
             _cancel_held = true;
@@ -475,36 +340,24 @@ public:
         reDisplay();
     }
 
+    // Version_2: tap-to-pick-axis (top/bottom) and tap-to-set-digit
+    // (left/right) were removed. Tap an axis letter to select only that axis;
+    // touch and hold a letter to add/remove it from a multi-axis selection.
     void onTouchClick() {
         if (state == Jog || _cancelling || _cancel_held) {
             return;
         }
-        if (touchIsCenter()) {
-            push_scene(&jogHelpScene);
+        if (pinkButtonTouched()) {
+            onPinkButtonPress();
             return;
         }
-
-        // Convert from screen coordinates to 0,0 in the center
-        Point ctr = Point { touchX, touchY }.from_display();
-
-        int x = ctr.x;
-        int y = ctr.y;
-
-        int center_radius = display_short_side() / 6;
-
-        // Sense touches at top, bottom, left, and right
-        if (std::abs(y) > std::abs(x)) {
-            if (y > 0) {
-                touch_top();
-            } else {
-                touch_bottom();
+        if (std::abs(touchY - AXIS_ROW_Y) <= AXIS_ROW_HALF_H && touchX >= 0) {
+            int axis = touchX / axis_column_w();
+            if (axis >= num_axes()) {
+                return;
             }
-        } else {
-            if (x > 0) {
-                touch_right();
-            } else {
-                touch_left();
-            }
+            _selected_mask = 1 << axis;
+            reDisplay();
         }
     }
     void onTouchHold() {
@@ -522,11 +375,6 @@ public:
             reDisplay();
             return;
         }
-#if 0
-        if (touchX < 160 && touchY > 160) {
-            confirm_zero_axes();
-        }
-#endif
     }
 
     void onRightFlick() override {
@@ -551,16 +399,21 @@ public:
         for (int axis = 0; axis < num_axes(); ++axis) {
             if (selected(axis)) {
                 cmd += axisNumToChar(axis);
-                cmd += e4_to_cstr(delta * distance(axis), inInches ? 3 : 2);
+                // Precise steps need 4 decimals (0.001" = 0.0254 mm)
+                cmd += e4_to_cstr(delta * distance(axis), _dynamic_mode ? (inInches ? 3 : 2) : 4);
             }
         }
         send_jog_line(cmd.c_str());
         _mpg_jogging = true;
     }
     // Button layout (Version_2): purple (left, "red" in code) = Back,
-    // green = Zero the selected axes, dial button = Zero All (X, Y and Z).
+    // green = Toggle jog mode (Dynamic/Precise), dial button = Zero All
+    // (X, Y and Z).
     // The hold-to-jog Jog-/Jog+ buttons were removed; jog with the hand wheel.
-    void onGreenButtonPress() { zero_axes(); }
+    void onGreenButtonPress() {
+        toggleMode();
+        reDisplay();
+    }
     void onDialButtonPress() override { zero_all_axes(); }
     // Any jog in progress is cancelled by onExit().
     void onRedButtonPress() { pop_scene(); }
@@ -609,8 +462,8 @@ public:
         // Velocity-matched feed: feed[units/min] = move / dt * 60000ms
         uint32_t dt     = (_last_mpg_ms == 0) ? MPG_INTERVAL_MS : (now - _last_mpg_ms);
         int64_t  feed64 = (int64_t)move * 60000 / (int64_t)dt;
-        e4_t     f_max  = e4_from_int(inInches ? 400 : 10000);
-        e4_t     f_min  = e4_from_int(inInches ? 40 : 1000);
+        e4_t     f_max  = jog_feed(_jog_rate_dynamic);
+        e4_t     f_min  = jog_feed(JOG_RATE_MIN);
         e4_t     feed   = (feed64 > f_max) ? f_max : (feed64 < f_min ? f_min : (e4_t)feed64);
 
         uint32_t outstanding =
@@ -658,7 +511,7 @@ public:
         if ((now - _last_mpg_ms) >= MPG_INTERVAL_MS) {
             JogFlowControl flow = jog_flow_control();
             e4_t     move = mpg_move_distance(_mpg_accum);
-            e4_t     feed = e4_from_int(inInches ? 400 : 10000);
+            e4_t     feed = jog_feed(JOG_FEED_PRECISE);
             uint32_t outstanding =
                 flow == JogFlowControl::Timed ? jog_outstanding_ms(now) : 0;
             if (jog_send_blocked(now)) {
@@ -702,6 +555,11 @@ public:
     }
 
     void onEncoder(int delta) {
+        if (_rate_edit) {
+            rate_edit_step(delta);
+            reDisplay();
+            return;
+        }
         _mpg_accum += delta;
         _last_mpg_tick_ms = millis();
         if (dynamic_jog_active()) {
@@ -712,6 +570,10 @@ public:
     }
 
     void onPoll() override {
+        if (_rate_edit && (int32_t)(millis() - _rate_edit_end) >= 0) {
+            rate_edit_finish();  // 10 s are up: store the shown choice
+            reDisplay();
+        }
         if (state == Disconnected) {
             reset_jog_runtime();
             return;
@@ -754,9 +616,8 @@ public:
         request_redisplay();
     }
     void onExit() {
+        _rate_edit = false;  // an unfinished Jog Rate edit is dropped
         cancel_jog();
     }
 } multiJogScene;
 
-bool jog_dynamic_mode() { return multiJogScene.dynamicMode(); }
-void jog_toggle_mode() { multiJogScene.toggleMode(); }

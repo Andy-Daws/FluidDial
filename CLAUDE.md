@@ -4,7 +4,7 @@ FluidDial pendant firmware for a FluidNC-controlled plasma table. Built with Pla
 
 ## Target board
 
-The main target is the **ESP32-2432S028 "Cheap Yellow Display" (CYD)**: a classic ESP32 (`board = esp32dev`) with a 320x240 SPI TFT, and either resistive (XPT2046) or capacitive (CST816S) touch. A hand-wheel pulse encoder and three physical buttons (red / dial / green) are wired to the CYD's spare GPIOs.
+The main target is the **ESP32-2432S028 "Cheap Yellow Display" (CYD)**: a classic ESP32 (`board = esp32dev`) with a 320x240 SPI TFT, and either resistive (XPT2046) or capacitive (CST816S) touch. A hand-wheel pulse encoder and three physical buttons (red / blue / yellow: left / centre / right) are wired to the CYD's spare GPIOs.
 
 - The display controller is detected at runtime: the firmware reads register `0xDA` over SPI. A result of 0 means ILI9341, otherwise ST7789.
 - In `cyddial` builds the touch type is detected on first boot and saved to NVS (`hardware/display`). To force detection again, hold **BOOT (GPIO0)** during the first second after reset.
@@ -63,9 +63,9 @@ Useful dev flags (commented out in `platformio.ini`): `-DDEV_SKIP_TO_SCENE=<scen
 | Touch | XPT2046 soft-SPI: SCLK 25, MOSI 32, MISO 39, CS 33 | CST816S I2C0: SDA 33, SCL 32, RST 25 | same as left | FT5x06 I2C1: SDA 32, SCL 25 |
 | Backlight (PWM ch 7) | 21 | 27 | 27 | 27 |
 | Encoder A / B | 22 / 27 | 22 / 21 | 22 / 17 | 22 / 27 |
-| Red button | 4 (if `CYD_BUTTONS`) | 4 | — | 4 |
-| Dial button | 17 (if `CYD_BUTTONS`) | 17 | — | 16 |
-| Green button | 16 (if `CYD_BUTTONS`) | 16 | — | 17 |
+| Red (left) button, `red_button_pin` | 4 (if `CYD_BUTTONS`) | 4 | — | 4 |
+| Blue (centre) button, `centre_button_pin` | 17 (if `CYD_BUTTONS`) | 17 | — | 16 |
+| Yellow (right) button, `yellow_button_pin` | 16 (if `CYD_BUTTONS`) | 16 | — | 17 |
 
 Buttons are active-low with `INPUT_PULLUP`. GPIOs 4/16/17 are the on-board RGB LED pins (R/G/B), so the LED can't be used when buttons are wired.
 

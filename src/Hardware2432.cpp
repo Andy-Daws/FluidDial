@@ -187,9 +187,18 @@ static void init_panel_ili9341() {
 Stream& debugPort = Serial;
 #endif
 
-int red_button_pin   = -1;
-int dial_button_pin  = -1;
-int green_button_pin = -1;
+// Hard-wired push buttons, named by their physical cap colour:
+// red = left, blue = centre, yellow = right. (The on-screen buttons are
+// still drawn purple / orange / green, and the scene handlers keep their
+// old names: onRedButtonPress = left, onDialButtonPress = centre,
+// onGreenButtonPress = right.)
+int red_button_pin    = -1;  // red, left
+int centre_button_pin = -1;  // blue, centre
+int yellow_button_pin = -1;  // yellow, right
+// Rotary (hand wheel) push button. Set up on capacitive CYDs with
+// CYD_BUTTONS only; not read anywhere yet. GPIO35 has no internal pull-up:
+// wire the switch to GND with an external ~10k pull-up to 3.3V.
+int rotary_button_pin = -1;
 
 int enc_a, enc_b;
 
@@ -244,28 +253,28 @@ void init_capacitive_cyd() {
     pinMode(lockout_pin, INPUT);
 
 #    ifdef PIBOT_PENDANT
-    // PiBot Pendant V4 wiring: encoder B on GPIO 27, and the dial/green
+    // PiBot Pendant V4 wiring: encoder B on GPIO 27, and the centre/yellow
     // RGB-LED pins are swapped vs the stock CYD button layout.
     enc_a            = GPIO_NUM_22;
     enc_b            = GPIO_NUM_27;
-    red_button_pin   = GPIO_NUM_4;   // RGB LED Red
-    dial_button_pin  = GPIO_NUM_16;  // RGB LED Green (PiBot dial)
-    green_button_pin = GPIO_NUM_17;  // RGB LED Blue  (PiBot green)
+    red_button_pin    = GPIO_NUM_4;   // red, left: RGB LED Red
+    centre_button_pin = GPIO_NUM_16;  // blue, centre: RGB LED Green (PiBot)
+    yellow_button_pin = GPIO_NUM_17;  // yellow, right: RGB LED Blue (PiBot)
     pinMode(red_button_pin, INPUT_PULLUP);
-    pinMode(dial_button_pin, INPUT_PULLUP);
-    pinMode(green_button_pin, INPUT_PULLUP);
+    pinMode(centre_button_pin, INPUT_PULLUP);
+    pinMode(yellow_button_pin, INPUT_PULLUP);
 #    elif defined(CYD_BUTTONS)
     enc_a = GPIO_NUM_22;
     enc_b = GPIO_NUM_21;
-    // rotary_button_pin = GPIO_NUM_35;
-    // pinMode(rotary_button_pin, INPUT);  // Pullup does not work on GPIO35
+    rotary_button_pin = GPIO_NUM_35;
+    pinMode(rotary_button_pin, INPUT);  // Pullup does not work on GPIO35
 
-    red_button_pin   = GPIO_NUM_4;   // RGB LED Red
-    dial_button_pin  = GPIO_NUM_17;  // RGB LED Blue
-    green_button_pin = GPIO_NUM_16;  // RGB LED Green
+    red_button_pin    = GPIO_NUM_4;   // red, left: RGB LED Red
+    centre_button_pin = GPIO_NUM_17;  // blue, centre: RGB LED Blue
+    yellow_button_pin = GPIO_NUM_16;  // yellow, right: RGB LED Green
     pinMode(red_button_pin, INPUT_PULLUP);
-    pinMode(dial_button_pin, INPUT_PULLUP);
-    pinMode(green_button_pin, INPUT_PULLUP);
+    pinMode(centre_button_pin, INPUT_PULLUP);
+    pinMode(yellow_button_pin, INPUT_PULLUP);
 #    else
     enc_a          = GPIO_NUM_22;
     enc_b          = GPIO_NUM_17;  // RGB LED Blue
@@ -303,14 +312,14 @@ void init_resistive_cyd() {
     enc_a = GPIO_NUM_22;
     enc_b = GPIO_NUM_27;
 #    ifdef CYD_BUTTONS
-    red_button_pin   = GPIO_NUM_4;   // RGB LED Red
-    dial_button_pin  = GPIO_NUM_17;  // RGB LED Blue
-    green_button_pin = GPIO_NUM_16;  // RGB LED Green
+    red_button_pin    = GPIO_NUM_4;   // red, left: RGB LED Red
+    centre_button_pin = GPIO_NUM_17;  // blue, centre: RGB LED Blue
+    yellow_button_pin = GPIO_NUM_16;  // yellow, right: RGB LED Green
     pinMode(red_button_pin, INPUT_PULLUP);
-    pinMode(dial_button_pin, INPUT_PULLUP);
-    pinMode(green_button_pin, INPUT_PULLUP);
+    pinMode(centre_button_pin, INPUT_PULLUP);
+    pinMode(yellow_button_pin, INPUT_PULLUP);
 #    else
-    red_button_pin = dial_button_pin = green_button_pin = -1;
+    red_button_pin = centre_button_pin = yellow_button_pin = -1;
 #    endif
 }
 #endif  // RESISTIVE_CYD
@@ -601,10 +610,12 @@ void system_background() {
 }
 
 
+// Reports a change on a hard-wired button: button 0 = red (left),
+// 1 = blue (centre), 2 = yellow (right).
 bool switch_button_touched(bool& pressed, int& button) {
     static int last_red    = -1;
-    static int last_green  = -1;
-    static int last_dial   = -1;
+    static int last_yellow = -1;
+    static int last_centre = -1;
     bool       state;
 
     if (red_button_pin != -1) {
@@ -616,19 +627,19 @@ bool switch_button_touched(bool& pressed, int& button) {
             return true;
         }
     }
-    if (dial_button_pin != -1) {
-        state = digitalRead(dial_button_pin);
-        if ((int)state != last_dial) {
-            last_dial = state;
+    if (centre_button_pin != -1) {
+        state = digitalRead(centre_button_pin);
+        if ((int)state != last_centre) {
+            last_centre = state;
             button    = 1;
             pressed   = !state;
             return true;
         }
     }
-    if (green_button_pin != -1) {
-        state = digitalRead(green_button_pin);
-        if ((int)state != last_green) {
-            last_green = state;
+    if (yellow_button_pin != -1) {
+        state = digitalRead(yellow_button_pin);
+        if ((int)state != last_yellow) {
+            last_yellow = state;
             button     = 2;
             pressed    = !state;
             return true;

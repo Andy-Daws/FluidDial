@@ -96,7 +96,8 @@ public:
     // No on-screen red/orange/green buttons on the home screen: the button
     // strip is left blank and taps there are ignored (see redrawButtons() and
     // screen_button_touched() in Hardware2432.cpp). The physical buttons
-    // still work as before.
+    // are not mapped to scenes either (PHYSICAL_BUTTONS_DRIVE_SCENES in
+    // Scene.cpp), so nothing opens a menu item except a tap.
     bool showButtons() override { return false; }
     void disableIcons() {
         statusButton.disable();

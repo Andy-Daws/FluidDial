@@ -68,6 +68,18 @@ bool touchIsCenter() {
     return (ctr.x * ctr.x + ctr.y * ctr.y) < (center_radius * center_radius);
 }
 
+// Whether the hard-wired push buttons (red/blue/yellow on the CYD) call the
+// scenes' onRed/onDial/onGreenButtonPress handlers. Off on the CYD in
+// Version_2; set to 1 to restore the old mapping. On the M5Dial the dial
+// button is the main control, so it stays on there.
+#ifndef PHYSICAL_BUTTONS_DRIVE_SCENES
+#    ifdef USE_M5
+#        define PHYSICAL_BUTTONS_DRIVE_SCENES 1
+#    else
+#        define PHYSICAL_BUTTONS_DRIVE_SCENES 0
+#    endif
+#endif
+
 void dispatch_button(bool pressed, int button) {
     switch (button) {
         case 0:
@@ -210,7 +222,15 @@ void dispatch_events() {
         bool pressed;
         int  button;
         if (switch_button_touched(pressed, button)) {
+#if PHYSICAL_BUTTONS_DRIVE_SCENES
             dispatch_button(pressed, button);
+#else
+            // Version_2: the hard-wired red/blue/yellow buttons are read but
+            // no longer mapped to the scene button handlers. The on-screen
+            // buttons still are (screen_button_touched() above).
+            (void)pressed;
+            (void)button;
+#endif
         }
 
         dispatch_touch();

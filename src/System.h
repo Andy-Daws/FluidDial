@@ -54,6 +54,12 @@ static inline uint32_t millis() { return m5gfx::millis(); }
 #    define PURPLE 0xA9FF
 #endif
 
+// Colour of the Jog scene's pink on-screen button (data/pink_button.png)
+// and its legend text. Hot pink, RGB565 of (255, 102, 178).
+#ifndef PINK
+#    define PINK 0xFB36
+#endif
+
 int  battery_level();    // Returns 0-100, or -1 if no battery
 bool battery_charging(); // Returns true while charging via USB
 #ifdef USE_LOVYANGFX
