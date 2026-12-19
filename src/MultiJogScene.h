@@ -17,8 +17,7 @@
 //   J s  send   t=<ms> a=<accum> dt=<ms since last send> f=<feed mm/min>
 //               e=<estimated exec ms> o=<...> w=<...> b=<send block ms>
 //   J rev        direction reversal -> JogCancel issued
-//   J DROP       dynamic jog skipped: flow control says hold (o>=cap or w>=window)
-//   J STOP       dial-still timeout -> jog cancelled
+//   J DROP       dynamic click skipped: DYN_QUEUE_CAP_MS of motion queued, or window full
 //   J P  send   precise-mode send (b=<send block ms>)
 //   J WAIT queue precise: holding because flow control says hold (see o / w)
 #ifdef JOG_TRACE
@@ -36,7 +35,6 @@ extern Scene fileSelectScene;
 // axis letters, axis selection and hand-wheel jogging.
 class MultiJogScene : public Scene {
 protected:
-    // Default to the tenths position: CYD encoder handwheels give many pulses per turn
     int          _selected_mask = 1 << 0;
     int          num_axes() { return (n_axes > 0 && n_axes <= 6) ? n_axes : 3; }
     bool         _cancelling    = false;
@@ -44,29 +42,31 @@ protected:
     // clicks x step size). Persists in NVS
     int          _dynamic_mode  = 1;
     // Jog rates, set with the pink "Jog Rate" button and saved in NVS
-    // ("JogRateDyn", "JogRatePrec") so they survive a restart.
-    // Dynamic: the fastest feed a handwheel jog may use, in mm/min (converted
-    // to in/min when FluidNC is in inches). The actual feed follows the
-    // handwheel speed, down to JOG_RATE_MIN (or the chosen rate, if that is
-    // lower). Choices: 254, 2540, 5080 ... 25400 mm/min, exactly
-    // 10, 100, 200 ... 1000 in/min, so the inch display shows round numbers.
-    // Shown in mm or inches to match FluidNC.
-    // Precise: the distance moved per handwheel click, in thousandths of an
-    // inch (converted to mm when the machine is in mm). Choices: 1, 10, 100,
-    // 1000 = 0.001", 0.01", 0.1", 1".
-    int          _jog_rate_dynamic = 10160;  // mm/min (400 in/min)
-    int          _jog_rate_precise = 10;
-    static const int JOG_RATE_MIN     = 1000;   // slowest Dynamic feed, mm/min
-    static constexpr int JOG_RATE_DYN_CHOICES[] = { 254, 2540, 5080, 7620, 10160, 12700, 15240, 17780, 20320, 22860, 25400 };  // mm/min = 10, 100 ... 1000 in/min
-    static const int JOG_RATE_DYN_N   = sizeof(JOG_RATE_DYN_CHOICES) / sizeof(JOG_RATE_DYN_CHOICES[0]);
-    static bool valid_dyn_rate(int v) {
-        for (int i = 0; i < JOG_RATE_DYN_N; i++) {
-            if (JOG_RATE_DYN_CHOICES[i] == v) {
-                return true;
-            }
-        }
-        return false;
+    // ("JogStepDyn", "JogRatePrec") so they survive a restart. Both are the
+    // distance moved per handwheel click, in thousandths of an inch
+    // (converted to mm when the pendant is in mm), shown as inches.
+    // Dynamic: 1000 ... 5000 = 1" ... 5" in 1" steps. Each click moves its
+    //   full step; the feed follows how fast the wheel turns (service_mpg()).
+    // Precise: 1, 10, 100, 1000 = 0.001", 0.01", 0.1", 1", at a fixed feed.
+    // Z always moves by the Precise step, at most 0.1" (ZSafe.h).
+    int          _jog_rate_dynamic = 1000;  // 1"
+    int          _jog_rate_precise = 10;    // 0.01"
+    static const int JOG_STEP_DYN_MIN = 1000;  // 1"
+    static const int JOG_STEP_DYN_MAX = 5000;  // 5"
+    static const int JOG_STEP_DYN_INC = 1000;  // 1"
+    static bool valid_dyn_step(int v) {
+        return v >= JOG_STEP_DYN_MIN && v <= JOG_STEP_DYN_MAX && v % JOG_STEP_DYN_INC == 0;
     }
+    // Dynamic feed limits. The feed matches the wheel speed, but is never
+    // so slow that one step takes longer than DYN_STEP_MAX_MS, nor below
+    // JOG_RATE_MIN; and never above JOG_FEED_DYN_MAX (FluidNC also limits
+    // each axis to its own max rate).
+    static const int      JOG_RATE_MIN     = 1000;   // mm/min
+    static const int      JOG_FEED_DYN_MAX = 25400;  // mm/min (1000 in/min)
+    static const uint32_t DYN_STEP_MAX_MS  = 500;
+    // Dynamic: clicks that arrive while this much motion is already queued
+    // are skipped, so the machine stops soon after the wheel stops
+    static const uint32_t DYN_QUEUE_CAP_MS = 1000;
     static const int JOG_FEED_PRECISE = 10000;  // feed for Precise moves, mm/min
 
     // Jog Rate editing: the pink button starts a 10 s window in which the
@@ -107,17 +107,13 @@ protected:
     // (fixed point x10000): 0.001" = 10, or 0.0254 mm = 254.
     e4_t precise_step() { return (e4_t)_jog_rate_precise * (inInches ? 10 : 254); }
 
-    // Dynamic distance per handwheel click, as e4: 1 mm, or 0.04" in inches.
-    // The feed follows how fast the wheel turns (service_mpg()), from
-    // JOG_RATE_MIN up to the Jog Rate. (Version_2 removed the tap-to-set
-    // step digit; while it remained, a default 0.1 mm step silently made
-    // Dynamic jog in fixed small steps, finer than Precise.)
-    e4_t dynamic_step() { return inInches ? 400 : 10000; }
+    // Dynamic step per handwheel click in the machine's units, as e4:
+    // 1" = 10000, or 25.4 mm = 254000
+    e4_t dynamic_step() { return (e4_t)_jog_rate_dynamic * (inInches ? 10 : 254); }
 
     // MPG jog rate-limiting: accumulate encoder ticks and send at most one
     // jog command per MPG_INTERVAL_MS to avoid flooding FluidNC's planner queue.
     static const uint32_t MPG_INTERVAL_MS = 30;   // min spacing between jog commands
-    static const uint32_t MPG_STOP_MS     = 280;  // dial-still time that ends a jog
     static const uint32_t QUEUE_CAP_MS    = 180;  // max motion kept buffered ahead (Timed)
 
     static const int      JOG_WINDOW = 8;
@@ -213,9 +209,9 @@ public:
         return axis < shown_axes() ? axis : -1;
     }
 
-    // Pink on-screen button (data/pink_button.png, 60x60) above the orange
-    // (centre) button: centred horizontally, half way between the Y letter's
-    // original row (y=117) and the button legend line (y=228). No action yet.
+    // Pink on-screen "Jog Rate" button (data/pink_button.png, 60x60) above
+    // the orange (centre) button: centred horizontally, half way between the
+    // Y letter's original row (y=117) and the button legend line (y=228).
     // Fixed position: it did not move when the axis letters were raised.
     static constexpr int PINK_BTN_X      = 120;
     static constexpr int PINK_BTN_Y      = (117 + 228) / 2 + 7;  // 179: moved down 7px
@@ -236,28 +232,15 @@ public:
         int label_x = (PINK_BTN_X - PINK_BTN_RADIUS) / 2;
         text("Jog Rate", label_x, PINK_BTN_Y, PINK, TINY, middle_center);
         // Jog rate value for the current mode, centred in the space right of
-        // the button. Dynamic: top speed per minute in FluidNC's current
-        // units. Precise: step per click in inches.
+        // the button: the step per click in inches, for Dynamic and Precise.
         // Shown in yellow while it is being changed with the handwheel.
         int  rate    = _rate_edit ? _rate_edit_value : (_dynamic_mode ? _jog_rate_dynamic : _jog_rate_precise);
         int  right_l = PINK_BTN_X + PINK_BTN_RADIUS;
         char rate_str[12];
-        // Two lines, number over units, the pair centred vertically on the
-        // "Jog Rate" label (PINK_BTN_Y). Dynamic: "mm/min" or "in/min" to
-        // match FluidNC's units. Precise: the step per click, in "in".
-        const char* units;
-        if (_dynamic_mode) {
-            if (inInches) {
-                snprintf(rate_str, sizeof(rate_str), "%d", (int)(rate / 25.4f + 0.5f));
-                units = "in/min";
-            } else {
-                snprintf(rate_str, sizeof(rate_str), "%d", rate);
-                units = "mm/min";
-            }
-        } else {
-            snprintf(rate_str, sizeof(rate_str), "%d.%03d", rate / 1000, rate % 1000);
-            units = "in";
-        }
+        // Two lines, number over "in", the pair centred vertically on the
+        // "Jog Rate" label (PINK_BTN_Y)
+        snprintf(rate_str, sizeof(rate_str), "%d.%03d", rate / 1000, rate % 1000);
+        const char* units = "in";
         static constexpr int half_pitch = 9;  // line centres 18 px apart
         int                  rate_x     = right_l + (display_short_side() - right_l) / 2;
         int                  rate_color = _rate_edit ? YELLOW : PINK;
@@ -289,16 +272,10 @@ public:
     // One handwheel click while editing: next/previous choice, wrapping round
     void rate_edit_step(int delta) {
         if (_dynamic_mode) {
-            const int n = JOG_RATE_DYN_N;
-            int       i = 0;
-            while (i < n && JOG_RATE_DYN_CHOICES[i] != _rate_edit_value) {
-                i++;
-            }
-            if (i == n) {
-                i = 0;
-            }
+            const int n = (JOG_STEP_DYN_MAX - JOG_STEP_DYN_MIN) / JOG_STEP_DYN_INC + 1;  // 1" ... 5"
+            int       i = valid_dyn_step(_rate_edit_value) ? (_rate_edit_value - JOG_STEP_DYN_MIN) / JOG_STEP_DYN_INC : 0;
             i                = ((i + delta) % n + n) % n;
-            _rate_edit_value = JOG_RATE_DYN_CHOICES[i];
+            _rate_edit_value = JOG_STEP_DYN_MIN + i * JOG_STEP_DYN_INC;
         } else {
             static const int choices[] = { 1, 10, 100, 1000 };  // thousandths
             const int        n         = 4;
@@ -318,7 +295,7 @@ public:
         // Saved in NVS so the rates survive a restart
         if (_dynamic_mode) {
             _jog_rate_dynamic = _rate_edit_value;
-            setPref("JogRateDyn", _jog_rate_dynamic);
+            setPref("JogStepDyn", _jog_rate_dynamic);
         } else {
             _jog_rate_precise = _rate_edit_value;
             setPref("JogRatePrec", _jog_rate_precise);
@@ -392,8 +369,8 @@ public:
         // Jog rates saved by the Jog Rate button; ignore bad values (an
         // older choice that is no longer offered falls back to the default)
         int v = _jog_rate_dynamic;
-        getPref("JogRateDyn", &v);
-        if (valid_dyn_rate(v)) {
+        getPref("JogStepDyn", &v);
+        if (valid_dyn_step(v)) {
             _jog_rate_dynamic = v;
         }
         v = _jog_rate_precise;
@@ -466,7 +443,12 @@ public:
     }
     void onTouchHold() {
         // Select multiple axes: touch and hold an axis letter in the row
-        // (not while the letters are greyed out: see can_jog())
+        // (not while the letters are greyed out: see can_jog()). Ignored
+        // while a jog runs or is being cancelled, like a tap: adding Z would
+        // switch a moving Dynamic jog to Precise without stopping it.
+        if (state == Jog || _cancelling) {
+            return;
+        }
         if (can_jog() && std::abs(touchY - AXIS_ROW_Y) <= AXIS_ROW_HALF_H && touchX >= 0) {
             int axis = axis_at(touchX);
             if (axis < 0) {
@@ -582,19 +564,28 @@ public:
             return;
         }
 
-        // Velocity-matched feed: feed[units/min] = move / dt * 60000ms
-        uint32_t dt     = (_last_mpg_ms == 0) ? MPG_INTERVAL_MS : (now - _last_mpg_ms);
-        int64_t  feed64 = (int64_t)move * 60000 / (int64_t)dt;
-        e4_t     f_max  = jog_feed(_jog_rate_dynamic);
-        e4_t     f_min  = jog_feed(JOG_RATE_MIN);
-        if (f_min > f_max) {
-            f_min = f_max;  // a chosen rate below JOG_RATE_MIN is the whole range
+        // Velocity-matched feed: feed[units/min] = move / dt * 60000ms,
+        // at least fast enough to finish one step in DYN_STEP_MAX_MS (and
+        // JOG_RATE_MIN), at most JOG_FEED_DYN_MAX
+        uint32_t dt       = (_last_mpg_ms == 0) ? MPG_INTERVAL_MS : (now - _last_mpg_ms);
+        int64_t  feed64   = (int64_t)move * 60000 / (int64_t)dt;
+        int      clicks   = _mpg_accum > 0 ? _mpg_accum : -_mpg_accum;
+        e4_t     per_step = move / clicks;
+        e4_t     f_max    = jog_feed(JOG_FEED_DYN_MAX);
+        int64_t  f_step   = (int64_t)per_step * 60000 / DYN_STEP_MAX_MS;
+        e4_t     f_min    = jog_feed(JOG_RATE_MIN);
+        if (f_step > f_min) {
+            f_min = (f_step > f_max) ? f_max : (e4_t)f_step;
         }
         e4_t     feed   = (feed64 > f_max) ? f_max : (feed64 < f_min ? f_min : (e4_t)feed64);
 
-        uint32_t outstanding =
-            flow == JogFlowControl::Timed ? jog_outstanding_ms(now) : 0;
-        if (jog_send_blocked(now)) {
+        // Queued motion is estimated for every flow-control type here (not
+        // only Timed), so clicks are skipped once DYN_QUEUE_CAP_MS of motion
+        // is waiting: the machine then stops soon after the wheel stops
+        uint32_t outstanding = jog_outstanding_ms(now);
+        bool     blocked     = outstanding >= DYN_QUEUE_CAP_MS ||
+                           (flow == JogFlowControl::Window && jog_window_outstanding() >= JOG_WINDOW);
+        if (blocked) {
             JOG_DBG("J DROP t=%u a=%d w=%d o=%u\n", (unsigned)now, _mpg_accum,
                     jog_window_outstanding(), (unsigned)outstanding);
             _mpg_accum   = 0;
@@ -610,9 +601,7 @@ public:
 
         // Track the estimated buffer drain time
         uint32_t exec_ms = (uint32_t)((int64_t)move * 60000 / feed);
-        if (flow == JogFlowControl::Timed) {
-            _jog_drain_ms = now + outstanding + exec_ms;
-        }
+        _jog_drain_ms    = now + outstanding + exec_ms;
 
         JOG_DBG("J s t=%u a=%d dt=%u f=%ld e=%u o=%u w=%d b=%u flow=%d\n",
                 (unsigned)now, acc, (unsigned)dt, (long)(feed / 10000),
@@ -735,18 +724,9 @@ public:
             return;
         }
         if (dynamic_jog_active()) {
+            // No stop-cancel when the wheel stops: each click finishes its
+            // full step. Run-on is limited by DYN_QUEUE_CAP_MS (service_mpg()).
             service_mpg();
-            // Stop jogging once the dial has been still long enough
-            if (_mpg_jogging && _last_mpg_tick_ms != 0) {
-                uint32_t now = millis();
-                if ((now - _last_mpg_tick_ms) >= MPG_STOP_MS) {
-                    service_mpg(true);
-                    if (_mpg_accum == 0) {
-                        JOG_DBG("J STOP t=%u\n", (unsigned)now);
-                        cancel_jog();
-                    }
-                }
-            }
         } else {
             precise_flush();
         }

@@ -4,6 +4,3 @@
 #include "MultiJogScene.h"
 
 MultiJogScene multiJogScene;
-
-// Out-of-class definition of the static constexpr array (needed in C++11)
-constexpr int MultiJogScene::JOG_RATE_DYN_CHOICES[];
