@@ -31,15 +31,28 @@ void ImageButton::show(const Point& where) {
     }
     //drawFilledCircle(where, _radius - 1, BLACK);
 
-    if(_img_cache == NULL)
-    {
-        _img_cache = new LGFX_Sprite(&canvas);
-        _img_cache->setColorDepth(canvas.getColorDepth());
-        _img_cache->createSprite(64,64);
-        drawPngFile(_img_cache, _filename, 0,0);
+    // A copy is kept while the menu is open (reading the file on every wheel
+    // click is too slow) and given back by release() when the menu is left
+    // (MenuScene::onExit()). It is filled from the .raw file
+    // (tools/png2raw.py), which needs no PNG decoder, as a 16-colour sprite
+    // (1.8 KB). Black is transparent.
+    if (_img_cache == nullptr) {
+        _img_cache = loadImageSprite(_filename, ICON_WH, ICON_WH);
+        if (_img_cache == nullptr) {
+            // Not enough memory for a copy: draw from the file this time
+            drawPngFile(_filename, where);
+            return;
+        }
     }
     Point tp = where.to_display();
-    _img_cache->pushSprite(tp.x-32, tp.y-32, 0);
+    _img_cache->pushSprite(tp.x - _img_cache->width() / 2, tp.y - _img_cache->height() / 2, (uint32_t)0);
+}
+
+void ImageButton::release() {
+    if (_img_cache != nullptr) {
+        delete _img_cache;  // frees the sprite buffer too
+        _img_cache = nullptr;
+    }
 }
 
 // v2, with alpha blending, at the cost of 3 sprite buffers, one for each state

@@ -28,6 +28,7 @@ pio device monitor                       # serial monitor, 115200 baud (with esp
 - Flash layout is `partitions_cyd.csv`: two 1.625 MB OTA app slots (0x10000, 0x1B0000), 640 KB LittleFS at 0x350000, NVS at 0x9000.
 - Upload speed is set to 748800. Per-developer overrides (upload port, Wi-Fi credentials, extra flags) go in `platformio.local.ini`, which is gitignored and loaded through `extra_configs`.
 - Do **not** enable `upload_flags = --no-stub`: ROM-loader uploads can erase the NVS next to the app.
+- Images: the firmware draws the icons and buttons from `data/*.raw`, not the PNGs. Decoding a PNG needs one ~43 KB block of heap, which starves Wi-Fi. After adding or changing a PNG in `data/`, run `python tools/png2raw.py` (standard library only; the PlatformIO penv Python works), then `uploadfs`. A missing `.raw` falls back to decoding the PNG. `fluid_dial.png` (start-up logo) stays a PNG.
 - `git-version.py` injects version info at build time and generates `src/version.*` (gitignored).
 
 ### Environment

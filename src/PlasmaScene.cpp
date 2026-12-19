@@ -125,6 +125,16 @@ public:
             cur = 0;  // nothing read yet: the first line is next
         }
         int n = runcode_count();
+        if (n == 0) {
+            // Nothing kept: say why (the free memory when Run was pressed)
+            if (runcode_truncated()) {
+                centered_text("Code not loaded: low memory", mid - 10, DARKGREY, TINY);
+                centered_text((std::to_string(runcode_start_free() / 1024) + " KB free").c_str(), mid + 12, DARKGREY, TINY);
+            } else {
+                centered_text("No G-code lines in file", mid, DARKGREY, TINY);
+            }
+            return;
+        }
         canvas.setFont(font[TINY]);  // auto_text() measures with the current font
         for (int r = 0; r < CODE_ROWS; ++r) {
             int i = cur - CODE_FOCUS + r;

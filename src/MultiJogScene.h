@@ -244,17 +244,12 @@ public:
     static constexpr int PINK_BTN_X      = 120;
     static constexpr int PINK_BTN_Y      = (117 + 228) / 2 + 7;  // 179: moved down 7px
     static constexpr int PINK_BTN_RADIUS = 30;
-    LGFX_Sprite*         _pink_btn_img   = nullptr;  // decoded once, like the menu icons
-
     void drawPinkButton() {
-        if (_pink_btn_img == nullptr) {
-            _pink_btn_img = new LGFX_Sprite(&canvas);
-            _pink_btn_img->setColorDepth(canvas.getColorDepth());
-            _pink_btn_img->createSprite(2 * PINK_BTN_RADIUS, 2 * PINK_BTN_RADIUS);
-            drawPngFile(_pink_btn_img, "pink_button.png", 0, 0);
-        }
-        // Colour 0 (black) is transparent, so the corners show the background
-        _pink_btn_img->pushSprite(PINK_BTN_X - PINK_BTN_RADIUS, PINK_BTN_Y - PINK_BTN_RADIUS, 0);
+        // Drawn from its .raw copy (tools/png2raw.py), no copy kept in RAM.
+        // Black is transparent, so the corners show the background.
+        // drawPngFile() takes the centre as an offset from the canvas
+        // centre, +Y up.
+        drawPngFile("pink_button.png", PINK_BTN_X - canvas.width() / 2, canvas.height() / 2 - PINK_BTN_Y);
         // "Jog Rate" legend, styled like the button legends (TINY, in the
         // button's colour), centred in the space left of the button.
         int label_x = (PINK_BTN_X - PINK_BTN_RADIUS) / 2;

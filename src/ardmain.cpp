@@ -56,6 +56,7 @@ void setup() {
     delay_ms(1000);  // view the logo and wait for the debug port to connect
 
     base_display();
+    mem_mark("start-up display");
 
     dbg_printf("FluidNC Pendant %s\n", git_info);
 
@@ -76,7 +77,9 @@ void setup() {
     if (wifi_use_espnow_mode() && !_wifi_initialized) {
         _wifi_initialized = true;
         espnow_init();
+        mem_mark("ESP-NOW start");
     }
+    mem_mark("start-up");
 
     // For debugging certain views without setting WiFi/UART transports
 #if defined(DEV_SKIP_TO_ESPNOW_PAIRING) && defined(USE_WIFI)
@@ -104,6 +107,7 @@ void setup() {
         activate_scene(menu);
     }
 #endif
+    mem_mark("first screen");
 }
 
 void loop() {
@@ -121,14 +125,18 @@ void loop() {
             _wifi_initialized = true;
             if (wifi_use_espnow_mode()) {
                 espnow_init();
+                mem_mark("ESP-NOW start");
             } else {
                 wifi_init();
+                mem_mark("Wi-Fi start");
             }
         }
         if (wifi_use_espnow_mode()) {
             espnow_poll();
+            mem_mark("ESP-NOW");
         } else {
             wifi_poll();
+            mem_mark("Wi-Fi");
         }
     }
     // fnc_poll() drains ONE byte per call. The WiFi transport can refill its
@@ -145,6 +153,9 @@ void loop() {
             break;
         }
     }
+    mem_mark("FluidNC data");
     dispatch_events();  // Handle dial, touch, buttons
+    mem_mark("buttons/touch");
     service_redisplay();
+    mem_mark("screen redraw");
 }

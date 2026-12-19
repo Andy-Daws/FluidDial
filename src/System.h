@@ -59,6 +59,22 @@ extern LGFX_Device&     display;
 extern LGFX_Sprite      canvas;
 extern m5::Touch_Class& touch;
 
+// Low-memory tracking: call after a step; if the heap's lowest free figure
+// fell during it, tag is remembered as where (shown on Settings > More)
+void        mem_mark(const char* tag);
+const char* mem_low_tag();
+
+// Draw <name>.raw (pngname is the .png name; tools/png2raw.py makes the
+// .raw) at x, y: its top-left, or its centre when centre is true. With
+// transparent, black pixels are not drawn. False if there is no .raw file.
+bool drawRawFile(LovyanGFX* dst, const char* pngname, int x, int y, bool centre, bool transparent);
+
+// A new sprite holding the image (for copies kept in RAM, such as the menu
+// icons): 16-colour when its .raw file is, else at the canvas depth. w, h
+// size it only when there is no .raw file. Push it with transparent colour
+// 0 (black). nullptr when there is not enough memory; delete it when done.
+LGFX_Sprite* loadImageSprite(const char* pngname, int w, int h);
+
 void drawPngFile(const char* filename, int x, int y);
 void drawPngFile(LGFX_Sprite* sprite, const char* filename, int x, int y);
 

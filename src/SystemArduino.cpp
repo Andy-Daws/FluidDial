@@ -95,15 +95,212 @@ extern "C" void poll_extra() {
     }
 }
 
+// ── Low-memory tracking ────────────────────────────────────────────────────────
+// The heap keeps its lowest free figure since start-up. mem_mark(tag) is
+// called after each step worth naming; when the lowest figure has fallen
+// since the last mark, that step is recorded as where it happened. Inner
+// steps (a PNG being drawn) mark before outer ones (a redraw), so the most
+// specific name wins.
+static uint32_t s_mem_low = UINT32_MAX;
+static char     s_mem_low_tag[24] = "start-up";
+
+void mem_mark(const char* tag) {
+    uint32_t m = esp_get_minimum_free_heap_size();
+    if (m < s_mem_low) {
+        s_mem_low = m;
+        if (tag[0] == '/') {
+            ++tag;  // file names without the leading slash
+        }
+        strncpy(s_mem_low_tag, tag, sizeof(s_mem_low_tag) - 1);
+        s_mem_low_tag[sizeof(s_mem_low_tag) - 1] = '\0';
+    }
+}
+const char* mem_low_tag() {
+    return s_mem_low_tag;
+}
+
+// ── Raw images ─────────────────────────────────────────────────────────────────
+// Images are drawn from pre-converted .raw files (tools/png2raw.py), a few
+// rows at a time through a small static buffer. Decoding the PNG instead
+// takes one ~43 KB block of heap (LovyanGFX's pngle), which left only a few
+// KB free for Wi-Fi / ESP-NOW. Header: 'R' 'W', format (1 = RGB332,
+// 2 = RGB565, 3 = 16-colour palette), 0, width, height (16-bit
+// little-endian); format 3 then has 16 RGB palette entries (48 bytes) and
+// 4-bit indices, high nibble first, (width + 1) / 2 bytes per row; the
+// others the pixels. See tools/png2raw.py.
+static uint8_t raw_buf[1920];  // up to 16 rows of a 60-px RGB565 image
+
+enum { RAW_RGB332 = 1, RAW_RGB565 = 2, RAW_PAL4 = 3 };
+static constexpr int RAW_MAX_W = 256;  // widest format-3 row handled
+
+// Open the .raw file for pngname and read its header (and, for format 3,
+// its palette as RGB888 into pal, when pal is given)
+static bool raw_open(const char* pngname, File& f, int& fmt, int& w, int& h, uint8_t* pal = nullptr) {
+    std::string fn { "/" };
+    fn += (pngname[0] == '/') ? pngname + 1 : pngname;
+    size_t dot = fn.rfind(".png");
+    if (dot == std::string::npos) {
+        return false;
+    }
+    fn.replace(dot, 4, ".raw");
+    f = LittleFS.open(fn.c_str(), "r");  // (exists() first would open it twice)
+    if (!f) {
+        return false;
+    }
+    uint8_t hdr[8];
+    if (f.read(hdr, 8) != 8 || hdr[0] != 'R' || hdr[1] != 'W' || hdr[2] < RAW_RGB332 || hdr[2] > RAW_PAL4) {
+        f.close();
+        return false;
+    }
+    fmt = hdr[2];
+    w   = hdr[4] | (hdr[5] << 8);
+    h   = hdr[6] | (hdr[7] << 8);
+    if (w <= 0 || h <= 0 || w > RAW_MAX_W) {
+        f.close();
+        return false;
+    }
+    if (fmt == RAW_PAL4) {
+        uint8_t tmp[48];
+        if (f.read(pal ? pal : tmp, 48) != 48) {
+            f.close();
+            return false;
+        }
+    }
+    return true;
+}
+
+bool drawRawFile(LovyanGFX* dst, const char* pngname, int x, int y, bool centre, bool transparent) {
+    File    f;
+    int     fmt, w, h;
+    uint8_t pal[48] = {};  // set by raw_open() for format 3 only
+    if (!raw_open(pngname, f, fmt, w, h, pal)) {
+        return false;
+    }
+    int bpp = (fmt == RAW_RGB565) ? 2 : 1;  // format 3 is drawn as RGB332
+    int row = w * bpp;
+    if (row > (int)sizeof(raw_buf)) {
+        f.close();
+        return false;
+    }
+    uint8_t pal332[16];
+    for (int i = 0; i < 16; i++) {  // as lgfx::color332()
+        pal332[i] = (pal[3 * i] & 0xE0) | ((pal[3 * i + 1] >> 3) & 0x1C) | (pal[3 * i + 2] >> 6);
+    }
+    if (centre) {
+        x -= w / 2;
+        y -= h / 2;
+    }
+    int per = sizeof(raw_buf) / row;  // rows per read
+    lgfx::rgb332_t tr332;
+    lgfx::rgb565_t tr565;
+    tr332.raw = 0;  // black
+    tr565.raw = 0;
+    for (int r = 0; r < h; r += per) {
+        int n = (h - r < per) ? h - r : per;
+        if (fmt == RAW_PAL4) {
+            // Expand each packed row into RGB332
+            int     stride = (w + 1) / 2;
+            uint8_t packed[RAW_MAX_W / 2];
+            bool    ok = true;
+            for (int k = 0; k < n && ok; k++) {
+                ok          = f.read(packed, stride) == (size_t)stride;
+                uint8_t* px = raw_buf + k * w;
+                for (int i = 0; i < w; i++) {
+                    uint8_t v = packed[i / 2];
+                    px[i]     = pal332[(i & 1) ? (v & 0x0F) : (v >> 4)];
+                }
+            }
+            if (!ok) {
+                break;
+            }
+        } else if (f.read(raw_buf, n * row) != (size_t)(n * row)) {
+            break;  // short file: draw what was read
+        }
+        if (bpp == 1) {
+            auto px = reinterpret_cast<const lgfx::rgb332_t*>(raw_buf);
+            if (transparent) {
+                dst->pushImage(x, y + r, w, n, px, tr332);
+            } else {
+                dst->pushImage(x, y + r, w, n, px);
+            }
+        } else {
+            auto px = reinterpret_cast<const lgfx::rgb565_t*>(raw_buf);
+            if (transparent) {
+                dst->pushImage(x, y + r, w, n, px, tr565);
+            } else {
+                dst->pushImage(x, y + r, w, n, px);
+            }
+        }
+    }
+    f.close();
+    return true;
+}
+
+LGFX_Sprite* loadImageSprite(const char* pngname, int w, int h) {
+    auto* s = new LGFX_Sprite(&canvas);
+    File    f;
+    int     fmt, rw, rh;
+    uint8_t pal[48];
+    if (raw_open(pngname, f, fmt, rw, rh, pal) && fmt == RAW_PAL4) {
+        // 16-colour copy: half the RAM of an RGB332 one, the same pixels
+        s->setColorDepth(4);
+        if (s->createSprite(rw, rh) == nullptr) {  // also makes the palette
+            f.close();
+            delete s;
+            return nullptr;
+        }
+        for (int i = 0; i < 16; i++) {
+            s->setPaletteColor(i, pal[3 * i], pal[3 * i + 1], pal[3 * i + 2]);
+        }
+        int     stride = (rw + 1) / 2;
+        uint8_t packed[RAW_MAX_W / 2];
+        for (int y = 0; y < rh; y++) {
+            if (f.read(packed, stride) != (size_t)stride) {
+                break;
+            }
+            for (int x = 0; x < rw; x++) {
+                uint8_t v = packed[x / 2];
+                // For a palette sprite the colour value is the palette index
+                s->drawPixel(x, y, (uint32_t)((x & 1) ? (v & 0x0F) : (v >> 4)));
+            }
+        }
+        f.close();
+        return s;
+    }
+    if (f) {
+        f.close();
+        w = rw;  // the size the .raw file gives
+        h = rh;
+    }
+    // Other formats, or no .raw file: a copy at the canvas depth
+    s->setColorDepth(canvas.getColorDepth());
+    if (s->createSprite(w, h) == nullptr) {
+        delete s;
+        return nullptr;
+    }
+    s->fillSprite(0);
+    if (!drawRawFile(s, pngname, 0, 0, false, false)) {
+        drawPngFile(s, pngname, 0, 0);
+    }
+    return s;
+}
+
 void drawPngFile(const char* filename, int x, int y) {
     drawPngFile(&canvas, filename, x, y);
 }
 void drawPngFile(LGFX_Sprite* sprite, const char* filename, int x, int y) {
-    // When datum is middle_center, the origin is the center of the canvas and the
-    // +Y direction is down.
-    std::string fn { "/" };
-    fn += filename;
-    sprite->drawPngFile(LittleFS, fn.c_str(), x, -y, 0, 0, 0, 0, 1.0f, 1.0f, datum_t::middle_center);
+    // x, y: offset of the image centre from the sprite centre, +Y up.
+    // The .raw copy is used when there is one (black transparent, as the
+    // PNGs were drawn over black); otherwise the PNG is decoded.
+    mem_mark("other");  // a fall before the image is not the image's
+    if (!drawRawFile(sprite, filename, sprite->width() / 2 + x, sprite->height() / 2 - y, true, true)) {
+        std::string fn { "/" };
+        fn += filename;
+        // When datum is middle_center, the origin is the center of the canvas and the
+        // +Y direction is down.
+        sprite->drawPngFile(LittleFS, fn.c_str(), x, -y, 0, 0, 0, 0, 1.0f, 1.0f, datum_t::middle_center);
+    }
+    mem_mark(filename);
 }
 
 #define FORMAT_LITTLEFS_IF_FAILED true
@@ -158,6 +355,7 @@ void init_system() {
     // Make an offscreen canvas that can be copied to the screen all at once
     canvas.setColorDepth(8);
     canvas.createSprite(240, 240);  // display.width(), display.height());
+    mem_mark("start-up");
 }
 void resetFlowControl() {
     if (!wifi_use_uart_mode()) return;  // no-op over WiFi/Telnet

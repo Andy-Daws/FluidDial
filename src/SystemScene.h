@@ -4,9 +4,11 @@
 #include "Scene.h"
 
 class SystemScene : public Scene {
-    int _selected = 0;
+    int      _selected   = 0;
+    uint32_t _mem_drawn  = 0;  // millis() of the last memory readout
 
 public:
+    void onPoll() override;
     SystemScene() : Scene("System", 4) {}
 
     void onEntry(void* arg = nullptr) override;

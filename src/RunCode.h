@@ -32,6 +32,7 @@ int                runcode_count();       // code lines held
 bool               runcode_truncated();   // file too big: only its start is held
 int                runcode_lines_read();  // raw lines added so far (scan progress)
 int                runcode_file_size();   // bytes, as given to runcode_begin()
+int                runcode_start_free();  // free heap (bytes) when runcode_begin() ran
 
 // Index of the code line containing byte position pos (0-based), or -1
 int runcode_index_at(uint32_t pos);

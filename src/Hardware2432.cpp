@@ -478,7 +478,14 @@ void redrawButtons() {
                                        : (i == 0)                      ? "/purple_button.png"
                                        : (i == 1)                      ? "/orange_button.png"
                                                                        : "/green_button.png";
-                display.drawPngFile(LittleFS, filename, position.x + 10, position.y + 10, 60, 60, 0, 0, 0.0f, 0.0f, datum_t::top_left);
+                // The .raw copy (tools/png2raw.py) needs no PNG decoder and
+                // its ~43 KB of heap; opaque, as the image covers the fill
+                // circle and its soft edge lies on the black outside it
+                mem_mark("other");
+                if (!drawRawFile(&display, filename, position.x + 10, position.y + 10, false, false)) {
+                    display.drawPngFile(LittleFS, filename, position.x + 10, position.y + 10, 60, 60, 0, 0, 0.0f, 0.0f, datum_t::top_left);
+                }
+                mem_mark(filename);
             }
             // Hand-wheel button mode: white ring around the button a push will press
             if (i == drawn_focus && look != Scene::ButtonLook::Blanked) {
@@ -536,6 +543,7 @@ void show_logo() {
     display.clear();
     display.drawPngFile(
         LittleFS, "/fluid_dial.png", sprite_offset.x, sprite_offset.y, sprite_wh, sprite_wh, 0, 0, 0.0f, 0.0f, datum_t::middle_center);
+    mem_mark("fluid_dial.png");
     display.setFont(&fonts::FreeSansBold9pt7b);
     display.setTextDatum(datum_t::middle_center);
     display.setTextColor(TFT_DARKGREY);

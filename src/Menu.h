@@ -33,6 +33,9 @@ public:
 
     virtual void show(const Point& where) {};
 
+    // Give back memory kept for drawing (image copies); show() makes it again
+    virtual void release() {}
+
     virtual void invoke(void* arg = nullptr) {
         if (_disabled || _hidden) {
             return;
@@ -100,9 +103,9 @@ private:
     const char* _filename;
     int         _radius;
     color_t     _outline_color;
-    LGFX_Sprite* _img_cache=NULL;
-//    LGFX_Sprite* _img_cache_highlight=NULL;
-//    LGFX_Sprite* _img_cache_disabled=NULL;    
+    LGFX_Sprite* _img_cache = nullptr;  // kept while the menu is open, see show()
+    static constexpr int ICON_WH = 60;  // icon images are 60x60
+
 public:
     ImageButton(const char* name, callback_t callback, const char* filename, int radius, color_t outline_color = WHITE) :
         Item(name, callback), _filename(filename), _radius(radius), _outline_color(outline_color) {}
@@ -111,6 +114,7 @@ public:
         Item(name, scene), _filename(filename), _radius(radius), _outline_color(outline_color) {}
 
     void show(const Point& where) override;
+    void release() override;
 };
 
 class RectangularButton : public Item {
@@ -183,6 +187,11 @@ public:
         ++_num_items;
     }
     void removeAllItems();
+    void releaseItems() {
+        for (auto const& item : _items) {
+            item->release();
+        }
+    }
 
     void onEntry(void* arg) override {
         if (num_items() && _selected != -1) {

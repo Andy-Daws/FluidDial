@@ -33,8 +33,12 @@ namespace {
     bool        _truncated = false;
 
     const size_t   MAX_TEXT      = 32;      // characters kept per line (more do not fit the screen)
-    const size_t   MAX_BYTES     = 64000;   // memory for the whole scan
-    const uint32_t MIN_FREE_HEAP = 40000;   // stop keeping lines below this
+    const size_t   MAX_BYTES     = 64000;   // memory for the whole scan, at most
+    const uint32_t HEAP_RESERVE  = 20000;   // left free for Wi-Fi / the connection when the budget is set
+    const uint32_t MIN_FREE_HEAP = 12000;   // stop keeping lines below this, whatever the budget
+
+    size_t   _budget     = 0;  // bytes the scan may use, set by runcode_begin()
+    uint32_t _start_free = 0;  // free heap when runcode_begin() ran
 
     // The code part of a line: comments removed ("; to end" and "( ... )"),
     // runs of spaces / tabs made one space, trimmed, at most MAX_TEXT
@@ -98,6 +102,14 @@ void runcode_begin(const std::string& path, int file_size) {
     runcode_clear();
     _path      = path;
     _file_size = file_size > 0 ? file_size : 0;
+    // The budget follows the memory free now (after runcode_clear() gave
+    // the last file's lines back), so a low-memory pendant keeps fewer
+    // lines instead of none
+    _start_free = esp_get_free_heap_size();
+    _budget     = _start_free > HEAP_RESERVE ? _start_free - HEAP_RESERVE : 0;
+    if (_budget > MAX_BYTES) {
+        _budget = MAX_BYTES;
+    }
 }
 
 void runcode_add_line(const std::string& raw) {
@@ -111,7 +123,7 @@ void runcode_add_line(const std::string& raw) {
         return;  // blank or comment only: not shown
     }
     size_t used = _lines.size() * sizeof(CodeLine) + _text.size();
-    if (used + code.size() + sizeof(CodeLine) > MAX_BYTES || ((n & 63) == 0 && esp_get_free_heap_size() < MIN_FREE_HEAP)) {
+    if (used + code.size() + sizeof(CodeLine) > _budget || ((n & 63) == 63 && esp_get_free_heap_size() < MIN_FREE_HEAP)) {
         _truncated = true;
         return;
     }
@@ -138,6 +150,7 @@ int                runcode_count() { return (int)_lines.size(); }
 bool               runcode_truncated() { return _truncated; }
 int                runcode_lines_read() { return (int)_raw_count; }
 int                runcode_file_size() { return _file_size; }
+int                runcode_start_free() { return (int)_start_free; }
 
 int runcode_index_at(uint32_t pos) {
     // The last code line that ends at or before pos: FluidNC reports the

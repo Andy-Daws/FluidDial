@@ -113,7 +113,8 @@ public:
 
     // Plasma logo in the centre of the ring of icons, in place of the
     // selected item's name. The PNG is 90x90 (about 1.25x the width of "Status")
-    // and is read from LittleFS once, then kept in a sprite. Black is the
+    // and is kept in a sprite while the menu is open (onExit() gives it
+    // back), filled from its .raw file (tools/png2raw.py). Black is the
     // transparent colour, as for the menu icons.
     static constexpr const char* CENTRE_ICON      = "plasmatp.png";
     static constexpr int         CENTRE_ICON_SIZE = 90;
@@ -131,13 +132,25 @@ public:
             drawFilledCircle(c.x, c.y, CENTRE_ICON_SIZE / 2 + 2, WHITE);
         }
         if (_centre_icon == nullptr) {
-            _centre_icon = new LGFX_Sprite(&canvas);
-            _centre_icon->setColorDepth(canvas.getColorDepth());
-            _centre_icon->createSprite(CENTRE_ICON_SIZE, CENTRE_ICON_SIZE);
-            _centre_icon->fillSprite(0);
-            drawPngFile(_centre_icon, CENTRE_ICON, 0, 0);
+            _centre_icon = loadImageSprite(CENTRE_ICON, CENTRE_ICON_SIZE, CENTRE_ICON_SIZE);  // 16-colour, 4 KB
+            if (_centre_icon == nullptr) {
+                // Not enough memory for a copy: draw from the file this time
+                drawPngFile(CENTRE_ICON, Point { 0, 0 });
+                return;
+            }
         }
-        _centre_icon->pushSprite(c.x - CENTRE_ICON_SIZE / 2, c.y - CENTRE_ICON_SIZE / 2, 0);
+        _centre_icon->pushSprite(c.x - CENTRE_ICON_SIZE / 2, c.y - CENTRE_ICON_SIZE / 2, (uint32_t)0);
+    }
+
+    // Leaving the menu: give back the icon copies (8 x 1.8 KB, plus 4 KB
+    // for the centre logo) so the other screens have that memory. They are
+    // filled again from the .raw files the next time the menu is drawn.
+    void onExit() override {
+        releaseItems();
+        if (_centre_icon != nullptr) {
+            delete _centre_icon;
+            _centre_icon = nullptr;
+        }
     }
     void disableIcons() {
         statusButton.disable();
