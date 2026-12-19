@@ -455,9 +455,11 @@ static Scene::ButtonLook button_look(int i) {
     return current_scene ? current_scene->buttonLook(i) : Scene::ButtonLook::Normal;
 }
 static int drawn_looks[n_buttons] = { -1, -1, -1 };  // as last drawn; -1 = not drawn yet
+static int drawn_focus             = -1;                // button_focus() as last drawn
 
 void redrawButtons() {
-    bool show = !current_scene || current_scene->showButtons();
+    bool show   = !current_scene || current_scene->showButtons();
+    drawn_focus = button_focus();
     display.startWrite();
     for (int i = 0; i < n_buttons; i++) {
         Point             position = layout->buttonsXY + layout->buttonOffset(i);
@@ -478,6 +480,12 @@ void redrawButtons() {
                                                                        : "/green_button.png";
                 display.drawPngFile(LittleFS, filename, position.x + 10, position.y + 10, 60, 60, 0, 0, 0.0f, 0.0f, datum_t::top_left);
             }
+            // Hand-wheel button mode: white ring around the button a push will press
+            if (i == drawn_focus && look != Scene::ButtonLook::Blanked) {
+                for (int r = 34; r <= 37; r++) {
+                    display.drawCircle(position.x + button_half_wh, position.y + button_half_wh, r, WHITE);
+                }
+            }
         }
     }
     display.endWrite();
@@ -485,6 +493,10 @@ void redrawButtons() {
 
 void update_button_states() {
     if (!current_scene || !current_scene->showButtons()) {
+        return;
+    }
+    if (button_focus() != drawn_focus) {
+        redrawButtons();
         return;
     }
     for (int i = 0; i < n_buttons; i++) {

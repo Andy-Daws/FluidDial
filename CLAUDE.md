@@ -59,7 +59,9 @@ Useful dev flag (commented out in `platformio.ini`): `-DDEV_SKIP_TO_SCENE=<scene
 | Red (left) button, `red_button_pin` | 4 | 4 |
 | Blue (centre) button, `centre_button_pin` | 17 | 17 |
 | Yellow (right) button, `yellow_button_pin` | 16 | 16 |
-| Rotary push button, `rotary_button_pin` | — | 35 (input only, needs an external pull-up; not read yet) |
+| Rotary push button, `rotary_button_pin` | — | 35 (input only, needs an external pull-up) |
+
+The rotary push button opens the highlighted icon on the main menu. On screens with on-screen buttons it drives the hand-wheel button mode in `Scene.cpp`: the first push rings a button, the wheel moves the ring, and the second push presses that button.
 
 Buttons are active-low with `INPUT_PULLUP`. GPIOs 4/16/17 are the on-board RGB LED pins (R/G/B), so the LED can't be used when buttons are wired.
 

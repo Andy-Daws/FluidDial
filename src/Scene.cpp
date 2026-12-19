@@ -19,11 +19,14 @@ int touchY;
 
 std::vector<Scene*> scene_stack;
 
+static void button_mode_scene_change();  // hand-wheel button mode, below
+
 void activate_scene(Scene* scene, void* arg) {
     bool prev_show = !current_scene || current_scene->showButtons();
     if (current_scene) {
         current_scene->onExit();
     }
+    button_mode_scene_change();  // the new scene draws its own legends
     current_scene = scene;
     current_scene->onEntry(arg);
     // Redraw (or clear) the button strip before the scene draws itself, so a
@@ -98,6 +101,128 @@ void dispatch_button(bool pressed, int button) {
             break;
     }
 }
+// ---------------------------------------------------------------------------
+// Hand-wheel button mode
+//
+// On a screen that shows the on-screen buttons, a push of the hand-wheel
+// button turns the mode on: a white ring marks one button (the first one that
+// does something). While the mode is on, turning the wheel moves the ring
+// between the buttons, one per detent, instead of jogging / scrolling the
+// scene. A second push presses the ringed button (press and release, as a tap
+// would) and turns the mode off, giving the wheel back to the scene.
+//
+// The mode also ends on a scene change, a tap on an on-screen button, or after
+// BUTTON_MODE_TIMEOUT_MS with no wheel activity. On screens without on-screen
+// buttons (the home screen), the push goes to the scene as before
+// (onRotaryButtonPress(): open the highlighted icon).
+// ---------------------------------------------------------------------------
+static constexpr uint32_t BUTTON_MODE_TIMEOUT_MS = 10000;
+static constexpr int      COUNTS_PER_DETENT      = 4;  // quadrature counts per wheel click
+
+static int      s_button_focus   = -1;  // ringed button, -1 = mode off
+static int      s_button_accum   = 0;   // encoder counts not yet a whole detent
+static uint32_t s_button_mode_ms = 0;   // last wheel activity in the mode
+
+int button_focus() {
+    return s_button_focus;
+}
+
+// Scene change: mode off and the old scene's legends forgotten. No redraw
+// here: activate_scene() redraws the button strip right after.
+static void button_mode_scene_change() {
+    s_button_focus = -1;
+    s_button_accum = 0;
+    reset_button_legends();
+}
+
+// Button i can be picked: not blanked (lockout, or the scene greys it) and labelled
+static bool button_usable(int i) {
+    return current_scene && current_scene->buttonLook(i) != Scene::ButtonLook::Blanked && button_has_legend(i);
+}
+
+static void button_mode_off() {
+    if (s_button_focus >= 0) {
+        s_button_focus = -1;
+        update_button_states();  // remove the ring
+    }
+}
+
+// Turn the mode on; false when this screen has no button to pick
+static bool button_mode_on() {
+    if (!current_scene || !current_scene->showButtons()) {
+        return false;
+    }
+    for (int i = 0; i < 3; i++) {
+        if (button_usable(i)) {
+            s_button_focus   = i;
+            s_button_accum   = 0;
+            s_button_mode_ms = millis();
+            update_button_states();  // draw the ring
+            return true;
+        }
+    }
+    return false;
+}
+
+// Move the ring by steps usable buttons (negative = left), wrapping around
+static void button_mode_move(int steps) {
+    int dir = steps > 0 ? 1 : -1;
+    for (int n = steps > 0 ? steps : -steps; n > 0; n--) {
+        int next = s_button_focus;
+        for (int tries = 0; tries < 3; tries++) {
+            next = (next + dir + 3) % 3;
+            if (button_usable(next)) {
+                break;
+            }
+        }
+        s_button_focus = next;
+    }
+    update_button_states();
+}
+
+// Wheel turned while the mode is on
+static void button_mode_encoder(int delta) {
+    s_button_mode_ms = millis();
+    s_button_accum += delta;
+    int steps = s_button_accum / COUNTS_PER_DETENT;
+    s_button_accum %= COUNTS_PER_DETENT;
+    if (steps) {
+        button_mode_move(steps);
+    }
+}
+
+// Hand-wheel button pushed (not while the UI is locked)
+static void rotary_button_pressed() {
+    if (s_button_focus >= 0) {
+        int b = s_button_focus;
+        button_mode_off();
+        if (button_usable(b)) {
+            dispatch_button(true, b);
+            dispatch_button(false, b);
+        }
+        return;
+    }
+    if (!button_mode_on()) {
+        current_scene->onRotaryButtonPress();
+    }
+}
+
+// End the mode after BUTTON_MODE_TIMEOUT_MS without wheel activity, or when
+// the screen no longer shows the buttons or the ringed button became unusable
+static void button_mode_poll() {
+    if (s_button_focus < 0) {
+        return;
+    }
+    if ((millis() - s_button_mode_ms) >= BUTTON_MODE_TIMEOUT_MS || !current_scene->showButtons() || ui_locked()) {
+        button_mode_off();
+    } else if (!button_usable(s_button_focus)) {
+        button_mode_move(1);  // e.g. the scene relabelled or blanked it
+        if (!button_usable(s_button_focus)) {
+            button_mode_off();
+        }
+    }
+}
+
 void dispatch_touch() {
     static m5::touch_state_t last_touch_state = {};
 
@@ -114,6 +239,7 @@ void dispatch_touch() {
         int button;
        
         if (screen_button_touched(t.state == m5::touch_state_t::touch, t.x, t.y, button)) {
+            button_mode_off();  // a tap on a button ends the hand-wheel button mode
             if (t.state == m5::touch_state_t::touch) {
                 dispatch_button(true, button);
             } else if (t.state == m5::touch_state_t::none) {
@@ -184,11 +310,19 @@ void dispatch_events() {
     if (encoderDelta) {
         oldEncoder = newEncoder;
 
-        int16_t scaledDelta = current_scene->scale_encoder(encoderDelta);
-        if (scaledDelta && !ui_locked()) {
-            current_scene->onEncoder(scaledDelta);
+        if (s_button_focus >= 0) {
+            // Hand-wheel button mode: the wheel moves the ring, not the scene
+            if (!ui_locked()) {
+                button_mode_encoder(encoderDelta);
+            }
+        } else {
+            int16_t scaledDelta = current_scene->scale_encoder(encoderDelta);
+            if (scaledDelta && !ui_locked()) {
+                current_scene->onEncoder(scaledDelta);
+            }
         }
     }
+    button_mode_poll();
 
     // Hard-wired push buttons. Read on every pass, even while the UI is
     // locked, so the red stop button always works.
@@ -225,10 +359,12 @@ void dispatch_events() {
             }
             fnc_realtime(StatusReport);
         } else if (button == 3 && pressed) {
-            // Hand-wheel push button: passed to the scene (the home screen
-            // opens the highlighted icon). Not while the UI is locked.
+            // Hand-wheel push button: button mode on screens with on-screen
+            // buttons (see rotary_button_pressed()); otherwise passed to the
+            // scene (the home screen opens the highlighted icon). Not while
+            // the UI is locked.
             if (!ui_locked()) {
-                current_scene->onRotaryButtonPress();
+                rotary_button_pressed();
             }
         }
 #if PHYSICAL_BUTTONS_DRIVE_SCENES

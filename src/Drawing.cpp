@@ -346,7 +346,27 @@ static void two_line_ys(int& y1, int& y2) {
     }
 }
 
+// Which on-screen buttons the current scene labels (0 purple, 1 orange,
+// 2 green), as last drawn. Used by the hand-wheel button mode (Scene.cpp) to
+// skip buttons that do nothing. Reset on every scene change.
+static bool s_legend_set[3]   = { false, false, false };
+static bool s_legends_drawn   = false;
+
+void reset_button_legends() {
+    s_legend_set[0] = s_legend_set[1] = s_legend_set[2] = false;
+    s_legends_drawn                                      = false;
+}
+bool button_has_legend(int i) {
+    // A scene that draws no legends at all: treat every button as usable
+    return !s_legends_drawn || (i >= 0 && i < 3 && s_legend_set[i]);
+}
+
 void drawButtonLegends(const char* purple, const char* green, const char* orange, int centreColor, int greenColor) {
+    s_legends_drawn = true;
+    s_legend_set[0] = purple && *purple;
+    s_legend_set[1] = orange && *orange;
+    s_legend_set[2] = green && *green;
+
     text(purple, round_display ? 50 : 10, side_button_line(), PURPLE, TINY, middle_left);
 
     // Green (right): one line right-aligned, or two lines (with '\n')
@@ -381,6 +401,8 @@ void drawButtonLegends(const char* purple, const char* green, const char* orange
 }
 
 void drawCentreChoiceLegend(const char* left, const char* right, bool right_selected, int color) {
+    s_legends_drawn = true;
+    s_legend_set[1] = true;  // the centre button toggles the choice
     extern const GFXfont* font[];  // Text.cpp
     canvas.setFont(font[TINY]);
     canvas.setTextSize(1);

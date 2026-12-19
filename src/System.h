@@ -106,6 +106,9 @@ void redrawButtons();
 // Redraw the on-screen buttons only if a button's look (lockout, or
 // Scene::buttonLook()) differs from what is on screen.
 void update_button_states();
+// Hand-wheel button mode (Scene.cpp): the on-screen button ringed for the
+// next hand-wheel push (0 purple, 1 orange, 2 green), or -1 when the mode is off.
+int button_focus();
 // Draw the machine-state box in the on-screen button strip, for screens that
 // hide the buttons (the home screen). Returns false when the current scene
 // shows its buttons; the caller then draws the status in the sprite instead.

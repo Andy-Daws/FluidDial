@@ -80,6 +80,8 @@ Shows the connected network name, FluidNC address, and WebSocket status. Press *
 
 Screens are 240×320 (images shown at half their 480×640 size).
 
+**Hand-wheel button mode.** On any screen with the three on-screen buttons, press the hand-wheel push button to put a white ring on the first button that does something. Turn the wheel to move the ring between the buttons (one per click; unlabelled or greyed-out buttons are skipped), then press the push button again to press the ringed button, as a tap would. While the ring is shown the wheel only moves the ring, so it does not jog or scroll; the ring goes away after the second press, on a change of screen, on a tap of an on-screen button, or after 10 s without turning the wheel. On the main menu, which has no on-screen buttons, the push button opens the highlighted icon as before.
+
 ### Splash
 
 Shown at startup with the firmware version.
