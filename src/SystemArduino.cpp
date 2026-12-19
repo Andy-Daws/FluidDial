@@ -236,12 +236,35 @@ bool drawRawFile(LovyanGFX* dst, const char* pngname, int x, int y, bool centre,
     return true;
 }
 
+// A copy is only made if at least this much heap stays free after it; else
+// the caller draws from the file (slower). With a large job's running-code
+// lines held, the menu then reads its icons from LittleFS instead of
+// taking the heap down to a few KB.
+static constexpr uint32_t COPY_MIN_FREE = 24000;
+
+static bool copy_fits(uint32_t bytes) {
+    return esp_get_free_heap_size() >= COPY_MIN_FREE + bytes + 64;  // + sprite object
+}
+
 LGFX_Sprite* loadImageSprite(const char* pngname, int w, int h) {
-    auto* s = new LGFX_Sprite(&canvas);
     File    f;
     int     fmt, rw, rh;
     uint8_t pal[48];
-    if (raw_open(pngname, f, fmt, rw, rh, pal) && fmt == RAW_PAL4) {
+    bool    have_raw = raw_open(pngname, f, fmt, rw, rh, pal);
+    if (have_raw) {
+        w = rw;  // the size the .raw file gives
+        h = rh;
+    }
+    bool     pal4  = have_raw && fmt == RAW_PAL4;
+    uint32_t bytes = pal4 ? ((w + 1) / 2) * h + 16 * 3 : w * h;  // the canvas is 8-bit (init_system())
+    if (!copy_fits(bytes)) {
+        if (have_raw) {
+            f.close();
+        }
+        return nullptr;
+    }
+    auto* s = new LGFX_Sprite(&canvas);
+    if (pal4) {
         // 16-colour copy: half the RAM of an RGB332 one, the same pixels
         s->setColorDepth(4);
         if (s->createSprite(rw, rh) == nullptr) {  // also makes the palette
@@ -267,10 +290,8 @@ LGFX_Sprite* loadImageSprite(const char* pngname, int w, int h) {
         f.close();
         return s;
     }
-    if (f) {
+    if (have_raw) {
         f.close();
-        w = rw;  // the size the .raw file gives
-        h = rh;
     }
     // Other formats, or no .raw file: a copy at the canvas depth
     s->setColorDepth(canvas.getColorDepth());

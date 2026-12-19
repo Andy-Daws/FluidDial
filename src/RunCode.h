@@ -25,6 +25,10 @@ void runcode_add_line(const std::string& raw);
 void runcode_finish();
 // Drop the scanned file (cancelled, or memory wanted back).
 void runcode_clear();
+// Called after each status report with whether it showed an SD job. Once
+// the job has been seen running and a report shows it no longer is
+// (finished or aborted), the lines are dropped to give their memory back.
+void runcode_job_status(bool active);
 
 bool               runcode_ready();       // a finished scan is held
 const std::string& runcode_path();        // the file it is for

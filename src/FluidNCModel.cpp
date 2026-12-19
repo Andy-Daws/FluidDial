@@ -12,6 +12,7 @@
 #include "e4math.h"
 #include "HomingScene.h"
 #include "BootLog.h"
+#include "RunCode.h"  // runcode_job_status()
 
 #include "WiFiConnection.h"  // wifi_use_uart_mode()
 
@@ -480,6 +481,7 @@ extern "C" void show_ok() {
 }
 
 extern "C" void end_status_report() {
+    runcode_job_status(myJobActive);  // job over: drop the running-code lines
     current_scene->onDROChange();
 }
 

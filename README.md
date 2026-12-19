@@ -144,7 +144,7 @@ Opened by the camera icon (data/cameratp.png). A placeholder for now: Back on pu
 
 ### Plasma
 
-Opened by tapping the plasma logo in the centre of the main menu (data/plasmatp.png), or by highlighting it with the hand wheel and pressing the hand-wheel button. The job progress bar (0%–100%, as on the Status screen) sits just below the status bar. Purple: Back, to the main menu (also when Plasma was opened by Run on the file Preview); the red **Abort** (right) button stops a running job: feed hold so the machine decelerates and keeps its position, then Reset (Ctrl-X) about 0.3 s after the hold (at most 2 s after the press), then back to the main menu. Already held or homing: Reset at once; jogging: jog cancel. Nothing happens when Idle. The orange "Backup" button is labelled but does nothing yet.
+Opened by tapping the plasma logo in the centre of the main menu (data/plasmatp.png), or by highlighting it with the hand wheel and pressing the hand-wheel button. The job progress bar (0%–100%, as on the Status screen) sits just below the status bar. Purple: Back, to the main menu (also when Plasma was opened by Run on the file Preview). While a job is running or held, Back is blanked and does nothing: the screen stays on Plasma until the job ends or is aborted. The red **Abort** (right) button stops a running job: feed hold so the machine decelerates and keeps its position, then Reset (Ctrl-X) about 0.3 s after the hold (at most 2 s after the press), then back to the main menu. Already held or homing: Reset at once; jogging: jog cancel. Nothing happens when Idle. The orange "Backup" button is labelled but does nothing yet.
 
 ---|---|
 | Offset | Tool length offset applied after probing |

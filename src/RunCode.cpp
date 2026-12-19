@@ -31,13 +31,16 @@ namespace {
     uint32_t    _eol       = 1;
     bool        _ready     = false;
     bool        _truncated = false;
+    bool        _job_seen  = false;  // a status report has shown the job running
 
     const size_t   MAX_TEXT      = 32;      // characters kept per line (more do not fit the screen)
     const size_t   MAX_BYTES     = 64000;   // memory for the whole scan, at most
-    const uint32_t HEAP_RESERVE  = 20000;   // left free for Wi-Fi / the connection when the budget is set
-    const uint32_t MIN_FREE_HEAP = 12000;   // stop keeping lines below this, whatever the budget
+    // Stop keeping lines when the free heap, measured before each line, is
+    // below this. It is measured while the chunk of lines being added (from
+    // $File/ShowSome) is still in memory, so the scan cannot take the heap
+    // lower than this; Wi-Fi / ESP-NOW and the screens keep the rest.
+    const uint32_t MIN_FREE_HEAP = 28000;
 
-    size_t   _budget     = 0;  // bytes the scan may use, set by runcode_begin()
     uint32_t _start_free = 0;  // free heap when runcode_begin() ran
 
     // The code part of a line: comments removed ("; to end" and "( ... )"),
@@ -95,21 +98,27 @@ void runcode_clear() {
     _file_size = 0;
     _raw_count = _cum_all = 0;
     _eol                  = 1;
-    _ready = _truncated = false;
+    _ready = _truncated = _job_seen = false;
+}
+
+void runcode_job_status(bool active) {
+    if (!_ready) {
+        return;  // nothing held, or the file is still being read before Run
+    }
+    if (active) {
+        _job_seen = true;
+    } else if (_job_seen) {
+        runcode_clear();  // the job has ended: give the lines' memory back
+    }
 }
 
 void runcode_begin(const std::string& path, int file_size) {
     runcode_clear();
     _path      = path;
     _file_size = file_size > 0 ? file_size : 0;
-    // The budget follows the memory free now (after runcode_clear() gave
-    // the last file's lines back), so a low-memory pendant keeps fewer
-    // lines instead of none
+    // Shown on Plasma if no line could be kept (after runcode_clear() gave
+    // the last file's lines back)
     _start_free = esp_get_free_heap_size();
-    _budget     = _start_free > HEAP_RESERVE ? _start_free - HEAP_RESERVE : 0;
-    if (_budget > MAX_BYTES) {
-        _budget = MAX_BYTES;
-    }
 }
 
 void runcode_add_line(const std::string& raw) {
@@ -123,7 +132,9 @@ void runcode_add_line(const std::string& raw) {
         return;  // blank or comment only: not shown
     }
     size_t used = _lines.size() * sizeof(CodeLine) + _text.size();
-    if (used + code.size() + sizeof(CodeLine) > _budget || ((n & 63) == 63 && esp_get_free_heap_size() < MIN_FREE_HEAP)) {
+    // A deque grows in 512-byte blocks, so the next line can take up to 512
+    // more bytes from the heap than its own size
+    if (used + code.size() + sizeof(CodeLine) > MAX_BYTES || esp_get_free_heap_size() < MIN_FREE_HEAP + 512) {
         _truncated = true;
         return;
     }

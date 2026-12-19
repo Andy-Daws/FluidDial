@@ -72,7 +72,8 @@ bool drawRawFile(LovyanGFX* dst, const char* pngname, int x, int y, bool centre,
 // A new sprite holding the image (for copies kept in RAM, such as the menu
 // icons): 16-colour when its .raw file is, else at the canvas depth. w, h
 // size it only when there is no .raw file. Push it with transparent colour
-// 0 (black). nullptr when there is not enough memory; delete it when done.
+// 0 (black). nullptr when it would leave less than 24 KB of heap free (draw
+// from the file instead, and try again next time); delete it when done.
 LGFX_Sprite* loadImageSprite(const char* pngname, int w, int h);
 
 void drawPngFile(const char* filename, int x, int y);

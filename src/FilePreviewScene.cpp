@@ -41,7 +41,7 @@ class FilePreviewScene : public Scene {
     // Run first reads the whole file into RunCode (code lines only, for the
     // running-code display on Plasma), SCAN_CHUNK lines per request, and
     // only then sends $SD/Run. Purple cancels the reading.
-    static const int      SCAN_CHUNK      = 100;
+    static const int      SCAN_CHUNK      = 50;  // lines per request: each chunk is held in RAM while added
     static const uint32_t SCAN_TIMEOUT_MS = 5000;  // no reply to a chunk
     bool                  _scanning       = false;
     int                   _scan_next      = 0;
@@ -99,6 +99,7 @@ public:
             for (auto const& line : lines) {
                 runcode_add_line(line);
             }
+            mem_mark("reading file");  // the chunk and the lines kept so far
             _scan_next += lines.size();
             if ((int)lines.size() < SCAN_CHUNK) {
                 // Whole file read: start the job

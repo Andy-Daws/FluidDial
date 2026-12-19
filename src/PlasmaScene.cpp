@@ -15,9 +15,19 @@ class PlasmaScene : public Scene {
 public:
     PlasmaScene() : Scene("Plasma", 4) {}
 
+    // A job is running (or held part way): the screen stays on Plasma
+    bool jobRunning() { return myJobActive || state == Cycle || state == Hold; }
+
     // Purple (left) button: back to the main menu, also when opened by Run
-    // on the file Preview (so not back to Files)
-    void onPurpleButtonPress() override { activate_at_top_level(&menuScene); }
+    // on the file Preview (so not back to Files). Disabled (blanked, no
+    // legend) while a job runs: the operator watches the cut from here, and
+    // the menu would also be slow with the job's code lines held in RAM.
+    void onPurpleButtonPress() override {
+        if (jobRunning()) {
+            return;
+        }
+        activate_at_top_level(&menuScene);
+    }
 
     // Right button, red "Abort": stop the running job.
     // A running cut is first feed-held so it decelerates under control and
@@ -35,6 +45,10 @@ public:
         _abort_pending = false;
         fnc_realtime(Reset);
         fnc_realtime(StatusReport);
+        // The job is over: give the running-code lines back now, before the
+        // menu makes its icon copies (the next status report would do it,
+        // but only after the menu is drawn)
+        runcode_clear();
         activate_at_top_level(&menuScene);  // after an abort: back to the main menu
     }
 
@@ -89,8 +103,17 @@ public:
 
     void onStateChange(state_t old_state) override { request_redisplay(); }
 
-    // The right (Abort) button is drawn red in every state (data/red_button.png)
-    ButtonLook buttonLook(int i) override { return i == 2 ? ButtonLook::Red : ButtonLook::Normal; }
+    // The right (Abort) button is drawn red in every state (data/red_button.png);
+    // the left (Back) one blanked while a job runs
+    ButtonLook buttonLook(int i) override {
+        if (i == 2) {
+            return ButtonLook::Red;
+        }
+        if (i == 0 && jobRunning()) {
+            return ButtonLook::Blanked;
+        }
+        return ButtonLook::Normal;
+    }
 
     // Status reports (job %) arrive here
     void onDROChange() override { reDisplay(); }
@@ -166,9 +189,10 @@ public:
         drawStatus();
         drawProgressBar(66);  // job %, just below the status bar
         drawRunningCode();
-        drawButtonLegends("Back", "Abort", "Backup", ORANGE, RED);  // right legend in red
+        drawButtonLegends(jobRunning() ? "" : "Back", "Abort", "Backup", ORANGE, RED);  // right legend in red
         drawError();
         refreshDisplay();
+        update_button_states();  // blank / restore Back as the job starts / ends
     }
 };
 
