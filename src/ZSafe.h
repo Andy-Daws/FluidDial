@@ -1,7 +1,8 @@
 // Z (torch height) safety limits, shared by every pendant move of Z.
 //
 // - Jogging: Z always moves by the Precise step per hand-wheel click, never
-//   by the Dynamic (wheel-speed) jog, and that step is capped at 0.1", in
+//   by the Dynamic (wheel-speed) jog, and that step is capped at 0.1"
+//   (2.54 mm; in mm the 10 mm Precise choice becomes 2.54 mm on Z), in
 //   Dynamic and Precise mode, alone or with X / Y. See MultiJogScene.h.
 // - Pause Home: the Z move is a G1 at Z_SAFE_FEED_MM_PER_MIN instead of a
 //   G0 rapid. See PauseHome.cpp.

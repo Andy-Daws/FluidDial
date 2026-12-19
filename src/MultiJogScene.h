@@ -41,21 +41,50 @@ protected:
     // Jog behavior: 1 = Dynamic (paced, handwheel-follow), 0 = Precise (exact
     // clicks x step size). Persists in NVS
     int          _dynamic_mode  = 1;
-    // Jog rates, set with the pink "Jog Rate" button and saved in NVS
-    // ("JogStepDyn", "JogRatePrec") so they survive a restart. Both are the
-    // distance moved per handwheel click, in thousandths of an inch
-    // (converted to mm when the pendant is in mm), shown as inches.
-    // Dynamic: 1000 ... 5000 = 1" ... 5" in 1" steps. Each click moves its
-    //   full step; the feed follows how fast the wheel turns (service_mpg()).
-    // Precise: 1, 10, 100, 1000 = 0.001", 0.01", 0.1", 1", at a fixed feed.
-    // Z always moves by the Precise step, at most 0.1" (ZSafe.h).
-    int          _jog_rate_dynamic = 1000;  // 1"
-    int          _jog_rate_precise = 10;    // 0.01"
-    static const int JOG_STEP_DYN_MIN = 1000;  // 1"
-    static const int JOG_STEP_DYN_MAX = 5000;  // 5"
-    static const int JOG_STEP_DYN_INC = 1000;  // 1"
-    static bool valid_dyn_step(int v) {
-        return v >= JOG_STEP_DYN_MIN && v <= JOG_STEP_DYN_MAX && v % JOG_STEP_DYN_INC == 0;
+    // Jog rates: the distance moved per handwheel click, set with the pink
+    // "Jog Rate" button. Inches and mm (the pendant's units, chosen on the
+    // Status screen: inInches) each have their own round choices, and each
+    // choice is saved in NVS so it survives a restart.
+    //   Inches, in thousandths of an inch, shown as "1.000" over "in":
+    //     Dynamic ("JogStepDyn")    1000 ... 5000 = 1" ... 5", in 1" steps
+    //     Precise ("JogRatePrec")   1, 10, 100, 1000 = 0.001" ... 1"
+    //   mm, in hundredths of a mm, shown as "25.00" over "mm":
+    //     Dynamic ("JogStepDynMM")  2500 ... 12500 = 25 ... 125 mm, in 25 mm steps
+    //     Precise ("JogStepPrecMM") 1, 10, 100, 1000 = 0.01 ... 10 mm
+    // Dynamic: each click moves its full step; the feed follows how fast the
+    // wheel turns (service_mpg()). Precise: a fixed feed.
+    // Z always moves by the Precise step, at most 0.1" / 2.54 mm (ZSafe.h).
+    int _jog_rate_dynamic    = 1000;  // 1"
+    int _jog_rate_precise    = 10;    // 0.01"
+    int _jog_rate_dynamic_mm = 2500;  // 25 mm
+    int _jog_rate_precise_mm = 10;    // 0.1 mm
+    static const int JOG_STEP_DYN_MIN    = 1000;   // 1"
+    static const int JOG_STEP_DYN_MAX    = 5000;   // 5"
+    static const int JOG_STEP_DYN_INC    = 1000;   // 1"
+    static const int JOG_STEP_DYN_MIN_MM = 2500;   // 25 mm
+    static const int JOG_STEP_DYN_MAX_MM = 12500;  // 125 mm
+    static const int JOG_STEP_DYN_INC_MM = 2500;   // 25 mm
+    static bool valid_dyn_step(int v, bool inches) {
+        int lo = inches ? JOG_STEP_DYN_MIN : JOG_STEP_DYN_MIN_MM;
+        int hi = inches ? JOG_STEP_DYN_MAX : JOG_STEP_DYN_MAX_MM;
+        int in = inches ? JOG_STEP_DYN_INC : JOG_STEP_DYN_INC_MM;
+        return v >= lo && v <= hi && v % in == 0;
+    }
+    // Precise choices: the same numbers for both units (thousandths of an
+    // inch, or hundredths of a mm)
+    static bool valid_prec_step(int v) { return v == 1 || v == 10 || v == 100 || v == 1000; }
+    // The saved rate for the current mode in the current units
+    int& current_rate() {
+        if (_dynamic_mode) {
+            return inInches ? _jog_rate_dynamic : _jog_rate_dynamic_mm;
+        }
+        return inInches ? _jog_rate_precise : _jog_rate_precise_mm;
+    }
+    const char* current_rate_key() {
+        if (_dynamic_mode) {
+            return inInches ? "JogStepDyn" : "JogStepDynMM";
+        }
+        return inInches ? "JogRatePrec" : "JogStepPrecMM";
     }
     // Dynamic feed limits. The feed matches the wheel speed, but is never
     // so slow that one step takes longer than DYN_STEP_MAX_MS, nor below
@@ -105,11 +134,11 @@ protected:
 
     // Precise step per handwheel click in the machine's units, as e4
     // (fixed point x10000): 0.001" = 10, or 0.0254 mm = 254.
-    e4_t precise_step() { return (e4_t)_jog_rate_precise * (inInches ? 10 : 254); }
+    e4_t precise_step() { return inInches ? (e4_t)_jog_rate_precise * 10 : (e4_t)_jog_rate_precise_mm * 100; }
 
-    // Dynamic step per handwheel click in the machine's units, as e4:
-    // 1" = 10000, or 25.4 mm = 254000
-    e4_t dynamic_step() { return (e4_t)_jog_rate_dynamic * (inInches ? 10 : 254); }
+    // Dynamic step per handwheel click in the pendant's units, as e4:
+    // 1" = 10000, or 25 mm = 250000
+    e4_t dynamic_step() { return inInches ? (e4_t)_jog_rate_dynamic * 10 : (e4_t)_jog_rate_dynamic_mm * 100; }
 
     // MPG jog rate-limiting: accumulate encoder ticks and send at most one
     // jog command per MPG_INTERVAL_MS to avoid flooding FluidNC's planner queue.
@@ -232,15 +261,21 @@ public:
         int label_x = (PINK_BTN_X - PINK_BTN_RADIUS) / 2;
         text("Jog Rate", label_x, PINK_BTN_Y, PINK, TINY, middle_center);
         // Jog rate value for the current mode, centred in the space right of
-        // the button: the step per click in inches, for Dynamic and Precise.
-        // Shown in yellow while it is being changed with the handwheel.
-        int  rate    = _rate_edit ? _rate_edit_value : (_dynamic_mode ? _jog_rate_dynamic : _jog_rate_precise);
+        // the button: the step per click in the pendant's units, for Dynamic
+        // and Precise. Shown in yellow while it is being changed.
+        int  rate    = _rate_edit ? _rate_edit_value : current_rate();
         int  right_l = PINK_BTN_X + PINK_BTN_RADIUS;
         char rate_str[12];
-        // Two lines, number over "in", the pair centred vertically on the
-        // "Jog Rate" label (PINK_BTN_Y)
-        snprintf(rate_str, sizeof(rate_str), "%d.%03d", rate / 1000, rate % 1000);
-        const char* units = "in";
+        // Two lines, number over "in" or "mm", the pair centred vertically
+        // on the "Jog Rate" label (PINK_BTN_Y)
+        const char* units;
+        if (inInches) {
+            snprintf(rate_str, sizeof(rate_str), "%d.%03d", rate / 1000, rate % 1000);
+            units = "in";
+        } else {
+            snprintf(rate_str, sizeof(rate_str), "%d.%02d", rate / 100, rate % 100);
+            units = "mm";
+        }
         static constexpr int half_pitch = 9;  // line centres 18 px apart
         int                  rate_x     = right_l + (display_short_side() - right_l) / 2;
         int                  rate_color = _rate_edit ? YELLOW : PINK;
@@ -264,7 +299,7 @@ public:
         }
         cancel_jog();  // the handwheel stops jogging while the rate is edited
         _mpg_accum       = 0;
-        _rate_edit_value = _dynamic_mode ? _jog_rate_dynamic : _jog_rate_precise;
+        _rate_edit_value = current_rate();
         _rate_edit       = true;
         _rate_edit_end   = millis() + RATE_EDIT_MS;
         reDisplay();
@@ -272,12 +307,15 @@ public:
     // One handwheel click while editing: next/previous choice, wrapping round
     void rate_edit_step(int delta) {
         if (_dynamic_mode) {
-            const int n = (JOG_STEP_DYN_MAX - JOG_STEP_DYN_MIN) / JOG_STEP_DYN_INC + 1;  // 1" ... 5"
-            int       i = valid_dyn_step(_rate_edit_value) ? (_rate_edit_value - JOG_STEP_DYN_MIN) / JOG_STEP_DYN_INC : 0;
+            const int lo  = inInches ? JOG_STEP_DYN_MIN : JOG_STEP_DYN_MIN_MM;
+            const int hi  = inInches ? JOG_STEP_DYN_MAX : JOG_STEP_DYN_MAX_MM;
+            const int inc = inInches ? JOG_STEP_DYN_INC : JOG_STEP_DYN_INC_MM;
+            const int n   = (hi - lo) / inc + 1;  // 5 choices
+            int       i   = valid_dyn_step(_rate_edit_value, inInches) ? (_rate_edit_value - lo) / inc : 0;
             i                = ((i + delta) % n + n) % n;
-            _rate_edit_value = JOG_STEP_DYN_MIN + i * JOG_STEP_DYN_INC;
+            _rate_edit_value = lo + i * inc;
         } else {
-            static const int choices[] = { 1, 10, 100, 1000 };  // thousandths
+            static const int choices[] = { 1, 10, 100, 1000 };  // thousandths of an inch, or hundredths of a mm
             const int        n         = 4;
             int              i         = 0;
             while (i < n && choices[i] != _rate_edit_value) {
@@ -293,13 +331,8 @@ public:
     // Store the shown choice and end editing
     void rate_edit_finish() {
         // Saved in NVS so the rates survive a restart
-        if (_dynamic_mode) {
-            _jog_rate_dynamic = _rate_edit_value;
-            setPref("JogStepDyn", _jog_rate_dynamic);
-        } else {
-            _jog_rate_precise = _rate_edit_value;
-            setPref("JogRatePrec", _jog_rate_precise);
-        }
+        current_rate() = _rate_edit_value;
+        setPref(current_rate_key(), _rate_edit_value);
         _rate_edit = false;
     }
 
@@ -370,21 +403,33 @@ public:
         // older choice that is no longer offered falls back to the default)
         int v = _jog_rate_dynamic;
         getPref("JogStepDyn", &v);
-        if (valid_dyn_step(v)) {
+        if (valid_dyn_step(v, true)) {
             _jog_rate_dynamic = v;
         }
         v = _jog_rate_precise;
         getPref("JogRatePrec", &v);
-        if (v == 1 || v == 10 || v == 100 || v == 1000) {
+        if (valid_prec_step(v)) {
             _jog_rate_precise = v;
+        }
+        v = _jog_rate_dynamic_mm;
+        getPref("JogStepDynMM", &v);
+        if (valid_dyn_step(v, false)) {
+            _jog_rate_dynamic_mm = v;
+        }
+        v = _jog_rate_precise_mm;
+        getPref("JogStepPrecMM", &v);
+        if (valid_prec_step(v)) {
+            _jog_rate_precise_mm = v;
         }
     }
     // Use another jog scene's mode, rates and step sizes (the Homing scene
     // jogs with the settings made on the Jog scene).
     void copy_jog_settings_from(const MultiJogScene& other) {
         _dynamic_mode     = other._dynamic_mode;
-        _jog_rate_dynamic = other._jog_rate_dynamic;
-        _jog_rate_precise = other._jog_rate_precise;
+        _jog_rate_dynamic    = other._jog_rate_dynamic;
+        _jog_rate_precise    = other._jog_rate_precise;
+        _jog_rate_dynamic_mm = other._jog_rate_dynamic_mm;
+        _jog_rate_precise_mm = other._jog_rate_precise_mm;
     }
     // Ask FluidNC for its G-code modes ($G). The reply sets fncInches
     // (FluidNC's G20 / G21), used by Pause Home. The pendant's own units
