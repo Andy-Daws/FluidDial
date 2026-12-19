@@ -12,8 +12,6 @@ void pop_scene(void* arg = nullptr);
 
 extern int touchX;
 extern int touchY;
-extern int touchDeltaX;
-extern int touchDeltaY;
 
 class Scene {
 private:
@@ -39,11 +37,6 @@ public:
     virtual void onTouchRelease() {}
     virtual void onTouchClick() {}
     virtual void onTouchHold() {}
-    virtual void onLeftFlick() { pop_scene(); }
-    virtual void onRightFlick() { onTouchFlick(); }
-    virtual void onUpFlick() { onTouchFlick(); }
-    virtual void onDownFlick() { onTouchFlick(); }
-    virtual void onTouchFlick() {}
 
     virtual void onError(const char* errstr) {}
 
@@ -60,6 +53,9 @@ public:
     // Pause Home) are not run. Used by the Button Test scene.
     virtual bool capturesPhysicalButtons() { return false; }
     virtual void onPhysicalButton(int button, bool pressed) {}
+    // Hand-wheel (encoder) push button pressed (capacitive CYD, GPIO35).
+    // The home screen opens the highlighted icon with it.
+    virtual void onRotaryButtonPress() {}
     virtual void reDisplay() {}
     virtual void onEntry(void* arg = nullptr) {}
     virtual void onExit() {}

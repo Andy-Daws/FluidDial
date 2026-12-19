@@ -88,7 +88,7 @@ Shown at startup with the firmware version.
 
 ### Main Menu
 
-Icons arranged in a circle; tap an icon to open it. The machine state is shown in the strip below the menu.
+Icons arranged in a circle, with the plasma logo in the centre (opens the Plasma scene). Tap an icon to open it, or turn the hand wheel to move the white highlight round the ring and onto the centre logo (Status … Settings, Plasma, Status …) and press the hand-wheel push button to open the highlighted one (capacitive CYD, GPIO35; needs an external pull-up). The machine state is shown in the strip below the menu; there are no on-screen buttons here.
 
 <img src="docs/images/mainScene.jpg" width="240" alt="Main menu with eight icons around the selected item name">
 
@@ -118,6 +118,8 @@ Purple: Back. The axis letters work as on Jog: tap a letter to select it (touch 
 
 Browse and load G-code files. Purple: Back, orange: Refresh (Up.. in a folder), green: Load.
 
+Load opens a **Preview** of the file: the hand wheel scrolls its lines. Purple: Back, green: Run (starts the job; the Status screen takes over), orange: **Delete**, which asks "Delete file?" and on Yes removes the file from FluidNC's SD card (`$SD/Delete`) and returns to Files with the list read again.
+
 <img src="docs/images/filesScene.jpg" width="240" alt="Files scene listing G-code files">
 
 ### Framing
@@ -140,7 +142,7 @@ Opened by the camera icon (data/cameratp.png). A placeholder for now: Back on pu
 
 ### Plasma
 
-Opened by tapping the plasma logo in the centre of the main menu (data/plasmatp.png). A placeholder for now: Back on purple.
+Opened by tapping the plasma logo in the centre of the main menu (data/plasmatp.png), or by highlighting it with the hand wheel and pressing the hand-wheel button. A placeholder for now: Back on purple; the green "Run" and orange "Backup" buttons are labelled but do nothing yet.
 
 ---|---|
 | Offset | Tool length offset applied after probing |

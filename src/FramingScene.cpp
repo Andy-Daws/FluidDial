@@ -20,7 +20,6 @@ public:
     // Orange (centre) button: no action (Back moved to purple)
     void onDialButtonPress() override {}
 
-    void onLeftFlick() override { pop_scene(); }
 
     void onStateChange(state_t old_state) override { request_redisplay(); }
 

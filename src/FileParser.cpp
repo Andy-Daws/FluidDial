@@ -210,6 +210,10 @@ void init_file_list() {
     parser.reset();
 }
 
+void request_file_delete(const char* path) {
+    send_linef("$SD/Delete=%s", path);
+}
+
 void request_file_preview(const char* name, int firstline, int nlines) {
     send_linef("$File/ShowSome=%d:%d,%s", firstline, firstline + nlines, name);
     // parser.reset();

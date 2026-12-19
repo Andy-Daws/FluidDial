@@ -16,8 +16,6 @@ Scene* current_scene = nullptr;
 
 int touchX;
 int touchY;
-int touchDeltaX;
-int touchDeltaY;
 
 std::vector<Scene*> scene_stack;
 
@@ -139,28 +137,9 @@ void dispatch_touch() {
             current_scene->onTouchClick();
         } else if (t.wasHold()) {
             current_scene->onTouchHold();
-        } else if (t.state == m5::touch_state_t::flick_end) {
-            touchDeltaX = t.distanceX();
-            touchDeltaY = t.distanceY();
-
-            int absX = abs(touchDeltaX);
-            int absY = abs(touchDeltaY);
-            if (absY > 60 && absX < (absY * 2)) {
-                if (touchDeltaY > 0) {
-                    current_scene->onDownFlick();
-                } else {
-                    current_scene->onUpFlick();
-                }
-            } else if (absX > 60 && absY < (absX * 2)) {
-                if (touchDeltaX > 0) {
-                    current_scene->onRightFlick();
-                } else {
-                    current_scene->onLeftFlick();
-                }
-            } else {
-                current_scene->onTouchFlick();
-            }
         }
+        // Swipes (flicks) do nothing: navigation is by the on-screen buttons
+        // only (Back on purple), so a stray swipe cannot change scene.
     }
 }
 
@@ -245,6 +224,12 @@ void dispatch_events() {
                 goto_pause_home();
             }
             fnc_realtime(StatusReport);
+        } else if (button == 3 && pressed) {
+            // Hand-wheel push button: passed to the scene (the home screen
+            // opens the highlighted icon). Not while the UI is locked.
+            if (!ui_locked()) {
+                current_scene->onRotaryButtonPress();
+            }
         }
 #if PHYSICAL_BUTTONS_DRIVE_SCENES
         else if (!ui_locked()) {

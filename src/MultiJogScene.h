@@ -26,7 +26,6 @@
 #    define JOG_DBG(...) ((void)0)
 #endif
 
-extern Scene fileSelectScene;
 
 // Version_2: the Jog Help text and the Jog Mode help/settings screen were
 // removed. The green button toggles Dynamic/Precise jog mode directly.
@@ -507,10 +506,6 @@ public:
             reDisplay();
             return;
         }
-    }
-
-    void onRightFlick() override {
-        activate_scene(&fileSelectScene);
     }
 
     e4_t mpg_move_distance(int delta) {

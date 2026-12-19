@@ -49,7 +49,6 @@ extern Scene fileSelectScene;
 
 Scene& jogScene = multiJogScene;
 
-extern Scene aboutScene;
 
 IB statusButton("Status", &statusScene, "statustp.png");
 IB homingButton("Homing", &homingScene, "hometp.png");
@@ -67,12 +66,50 @@ IB setupButton("Settings", &wifiSetupScene, "abouttp.png");
 class MenuScene : public PieMenu {
 public:
     MenuScene() : PieMenu("Main", buttonRadius) {}
-    // No on-screen purple/orange/green buttons on the home screen: the button
-    // strip is left blank and taps there are ignored (see redrawButtons() and
-    // screen_button_touched() in Hardware2432.cpp). The physical buttons
-    // are not mapped to scenes either (PHYSICAL_BUTTONS_DRIVE_SCENES in
-    // Scene.cpp), so nothing opens a menu item except a tap.
+    // No on-screen purple/orange/green buttons on the home screen: the strip
+    // below the menu shows the machine state instead, and taps there are
+    // ignored (see redrawButtons() and screen_button_touched() in
+    // Hardware2432.cpp). A menu item opens with a tap, or with the hand-wheel
+    // push button (onRotaryButtonPress()).
     bool showButtons() override { return false; }
+
+    // The hand wheel moves the highlight round the ring and onto the plasma
+    // logo in the centre: Status ... Settings, Plasma, Status ...
+    // _centre_selected is true while the centre logo is highlighted (the
+    // ring icons are then all unhighlighted).
+    bool _centre_selected = false;
+
+    void select_centre() {
+        if (_selected != -1) {
+            _items[_selected]->unhighlight();
+        }
+        _centre_selected = true;
+        reDisplay();
+    }
+    void select_ring(int item) {
+        _centre_selected = false;
+        select(item);
+    }
+    void onEncoder(int delta) override {
+        // Positions 0 .. n-1 are the ring icons, n is the centre logo
+        const int n   = num_items();
+        int       pos = _centre_selected ? n : _selected;
+        pos           = ((pos + delta) % (n + 1) + (n + 1)) % (n + 1);
+        if (pos == n) {
+            select_centre();
+        } else {
+            select_ring(pos);
+        }
+    }
+    // Hand-wheel push button: open the highlighted icon
+    void onRotaryButtonPress() override {
+        ackBeep();
+        if (_centre_selected) {
+            push_scene(&plasmaScene);
+        } else {
+            invoke();
+        }
+    }
 
     // Plasma logo in the centre of the ring of icons, in place of the
     // selected item's name. The PNG is 90x90 (about 1.25x the width of "Status")
@@ -88,6 +125,11 @@ public:
             return;
         }
         background();
+        Point c = Point { 0, 0 }.to_display();
+        if (_centre_selected) {
+            // White ring round the logo, like a highlighted menu icon
+            drawFilledCircle(c.x, c.y, CENTRE_ICON_SIZE / 2 + 2, WHITE);
+        }
         if (_centre_icon == nullptr) {
             _centre_icon = new LGFX_Sprite(&canvas);
             _centre_icon->setColorDepth(canvas.getColorDepth());
@@ -95,7 +137,6 @@ public:
             _centre_icon->fillSprite(0);
             drawPngFile(_centre_icon, CENTRE_ICON, 0, 0);
         }
-        Point c = Point { 0, 0 }.to_display();
         _centre_icon->pushSprite(c.x - CENTRE_ICON_SIZE / 2, c.y - CENTRE_ICON_SIZE / 2, 0);
     }
     void disableIcons() {
@@ -120,6 +161,9 @@ public:
     }
     void onEntry(void* arg) {
         PieMenu::onEntry(arg);
+        if (_centre_selected && _selected != -1) {
+            _items[_selected]->unhighlight();  // the centre logo keeps the highlight
+        }
 #if DISABLE_ICONS_WHEN_DISCONNECTED
         // Original behaviour: grey out all icons but Settings when disconnected.
         if (state == Disconnected) {
@@ -136,10 +180,20 @@ public:
     // Centre (the plasma logo): a tap opens the Plasma scene.
     void onTouchClick() override {
         if (touchIsCenter()) {
+            select_centre();
             push_scene(&plasmaScene);
             return;
         }
+        if (touchedItem(touchX, touchY) != -1) {
+            _centre_selected = false;  // a ring icon takes the highlight
+        }
         PieMenu::onTouchClick();
+    }
+    void onTouchHold() override {
+        if (touchedItem(touchX, touchY) != -1) {
+            _centre_selected = false;
+        }
+        PieMenu::onTouchHold();
     }
     void onStateChange(state_t old_state) override {
         if (state != Disconnected) {

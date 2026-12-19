@@ -5,7 +5,6 @@
 #include "FileParser.h"
 #include "FluidNCModel.h"  // pendant_wait_for_fluidnc_ready()
 #include "Scene.h"
-#include "AboutScene.h"
 #include "BrightnessScene.h"
 
 #include "WiFiConnection.h"
@@ -25,7 +24,6 @@ extern "C" bool fnc_rx_waiting();
 
 extern const char* git_info;
 
-extern AboutScene aboutScene;
 
 extern Scene menuScene;
 extern WiFiSetupScene wifiSetupScene;

@@ -84,20 +84,6 @@ void PieMenu::menuBackground() {
     }
 }
 
-void PieMenu::onTouchFlick() {
-    int item = touchedItem(touchX, touchY);
-    if (item != -1) {
-        select(item);
-        ackBeep();
-        invoke();
-    }
-}
-void PieMenu::onDialButtonPress() {
-    invoke();
-}
-void PieMenu::onGreenButtonPress() {
-    invoke();
-}
 
 void PieMenu::onTouchHold() {
     int item = touchedItem(touchX, touchY);

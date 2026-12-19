@@ -11,7 +11,6 @@
 
 extern Scene filePreviewScene;
 
-extern Scene& jogScene;
 
 class FileSelectScene;
 static FileSelectScene* pending_file_select_scene = nullptr;
@@ -114,6 +113,11 @@ public:
     }
     void onFilesList() override {
         _selected_file = prevSelect.back();
+        // The list may have shrunk (a file deleted from Preview)
+        if (_selected_file >= (int)fileVector.size()) {
+            _selected_file = fileVector.empty() ? 0 : (int)fileVector.size() - 1;
+        }
+        prevSelect.back() = _selected_file;
         reDisplay();
     }
 
@@ -181,7 +185,6 @@ public:
     };
     // clang-format on
 
-    void onRightFlick() { activate_scene(&jogScene); }
 
     void requestCurrentDirectory() {
         if (dirLevel == 0) {

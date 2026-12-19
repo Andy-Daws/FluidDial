@@ -24,9 +24,6 @@ public:
     void onEncoder(int delta) override { Menu::onEncoder(delta); }
     void onTouchHold() override;
     void onTouchClick() override;
-    void onTouchFlick() override;
-    void onDialButtonPress() override;
-    void onGreenButtonPress() override;
     void addItem(Item* item) {
         Menu::addItem(item);
         calculatePositions();

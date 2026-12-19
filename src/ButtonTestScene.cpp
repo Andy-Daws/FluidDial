@@ -64,7 +64,6 @@ public:
 
     // Purple (left): back to the screen this was opened from
     void onPurpleButtonPress() override { pop_scene(); }
-    void onLeftFlick() override { pop_scene(); }
 
     // Orange (centre) "Close": straight back to the main (menu) screen
     void onDialButtonPress() override {

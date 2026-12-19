@@ -564,7 +564,8 @@ static switch_state_t switches[4];
 
 // Reports a debounced change on a hard-wired button: button 0 = red (left),
 // 1 = blue (centre), 2 = yellow (right), 3 = encoder push button (capacitive
-// CYD only, GPIO35; only the Button Test screen uses it).
+// CYD only, GPIO35; opens the highlighted icon on the home screen, and is
+// counted on the Button Test screen).
 bool switch_button_touched(bool& pressed, int& button) {
     const int pins[4] = { red_button_pin, centre_button_pin, yellow_button_pin, rotary_button_pin };
     uint32_t  now     = millis();

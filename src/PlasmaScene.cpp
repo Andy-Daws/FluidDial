@@ -14,13 +14,12 @@ public:
     // Purple (left) button: back to the menu
     void onPurpleButtonPress() override { pop_scene(); }
 
-    // Green button (bottom right)
+    // Green "Run" (bottom right): no action yet
     void onGreenButtonPress() override {}
 
-    // Orange (centre) button: no action
+    // Orange (centre) "Backup": no action yet
     void onDialButtonPress() override {}
 
-    void onLeftFlick() override { pop_scene(); }
 
     void onStateChange(state_t old_state) override { request_redisplay(); }
 
@@ -28,7 +27,7 @@ public:
         background();
         drawMenuTitle(current_scene->name());
         drawStatus();
-        drawButtonLegends("Back", "Green", "");
+        drawButtonLegends("Back", "Run", "Backup");
         drawError();
         refreshDisplay();
     }

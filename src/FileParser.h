@@ -19,6 +19,9 @@ extern void request_file_list(const char* dirname);
 
 extern void request_file_preview(const char* name, int firstline, int lastline);
 
+// Delete a file on FluidNC's SD card ($SD/Delete), e.g. "/sd/part.nc"
+extern void request_file_delete(const char* path);
+
 extern std::string current_filename;
 extern std::string wifi_mode, wifi_ip, wifi_connected, wifi_ssid;
 

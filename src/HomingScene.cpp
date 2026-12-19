@@ -248,7 +248,6 @@ public:
             reDisplay();
         }
     }
-    void onRightFlick() override {}       // no flick to the Files scene
 
     // The hand wheel jogs the selected axes, only when FluidNC can jog
     // (Idle, or already jogging). In Alarm or while homing it does nothing.
