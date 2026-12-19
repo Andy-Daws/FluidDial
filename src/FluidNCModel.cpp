@@ -5,6 +5,8 @@
 #include "ConfigItem.h"
 #include "FileParser.h"  // init_file_list()
 #include <map>
+#include <cstring>
+#include <cstdlib>
 #include "System.h"
 #include "Scene.h"
 #include "e4math.h"
@@ -131,12 +133,38 @@ bool alarm_is_critical() {
     }
 }
 
+bool  myJobActive  = false;
+float myJobPercent = 0.0f;
+char  myJobFile[96] = "";
+
 extern "C" void begin_status_report() {
-    myPercent = 0;
+    myPercent   = 0;
+    myJobActive = false;
 }
 
 extern "C" void show_file(const char* filename, file_percent_t percent) {
-    myPercent = percent;
+    myPercent    = percent;
+    myJobActive  = true;
+    myJobPercent = (float)percent;
+    myJobFile[0] = '\0';
+    if (filename && *filename) {
+        strncpy(myJobFile, filename, sizeof(myJobFile) - 1);
+        myJobFile[sizeof(myJobFile) - 1] = '\0';
+        // The parser rounds "SD:37.52,/sd/x.nc" down to whole percent. It
+        // splits the field in place, so the number text is still just before
+        // the filename: "37.52" '\0' "/sd/x.nc". Read it again for 0.01%.
+        const char* end = filename - 1;  // the '\0' that was the comma
+        const char* p   = end;
+        while (p > end - 12 && ((p[-1] >= '0' && p[-1] <= '9') || p[-1] == '.')) {
+            --p;
+        }
+        if (p < end) {
+            float f = (float)atof(p);
+            if (f >= 0.0f && f <= 100.0f) {
+                myJobPercent = f;
+            }
+        }
+    }
 }
 
 extern "C" void show_overrides(override_percent_t feed_ovr, override_percent_t rapid_ovr, override_percent_t spindle_ovr) {

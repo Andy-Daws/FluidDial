@@ -3,6 +3,7 @@
 
 #include "System.h"
 #include "Drawing.h"
+#include "FluidNCModel.h"
 #include "alarm.h"
 #include <map>
 #include <string>
@@ -209,6 +210,39 @@ void drawStatusTiny(int y) {
 
 extern const GFXfont* font[];  // Text.cpp
 
+// Job progress bar: grey track, green fill for the percentage FluidNC last
+// reported (empty until it reports one). "0%" is left-justified at the left
+// screen edge and "100%" right-justified at the right edge; the bar fills the
+// space between with the same gap to each label. Labels are stretched 1.5x
+// vertically. y is the top of the bar. Used by Status and Plasma.
+void drawProgressBar(int y) {
+    static constexpr int   height  = 15;    // was 10
+    static constexpr int   margin  = 4;     // screen edge to label
+    static constexpr int   gap     = 6;     // label to bar
+    static constexpr float label_v = 1.5f;  // label height scale
+    canvas.setFont(font[TINY]);
+    int screen_w  = display_short_side();
+    int w100      = canvas.textWidth("100%");
+    int bar_left  = margin + canvas.textWidth("0%") + gap;
+    int bar_right = screen_w - margin - w100 - gap;
+    int bar_width = bar_right - bar_left;
+    int mid_y     = y + height / 2;
+
+    canvas.setTextSize(1.0f, label_v);
+    canvas.setTextColor(LIGHTGREY);
+    canvas.setTextDatum(middle_left);
+    canvas.drawString("0%", margin, mid_y);
+    canvas.drawString("100%", bar_right + gap, mid_y);
+    canvas.setTextSize(1);  // other drawing assumes unscaled text
+
+    drawRect(bar_left, y, bar_width, height, height / 2, LIGHTGREY);
+    int pct   = myPercent < 0 ? 0 : (myPercent > 100 ? 100 : myPercent);
+    int width = (bar_width * pct) / 100;
+    if (width > 0) {
+        drawRect(bar_left, y, width, height, height / 2, GREEN);
+    }
+}
+
 static void box_text(LGFX_Sprite& dst, const char* msg, int x, int y, int color, fontnum_t fontnum) {
     dst.setFont(font[fontnum]);
     dst.setTextDatum(middle_center);
@@ -312,7 +346,7 @@ static void two_line_ys(int& y1, int& y2) {
     }
 }
 
-void drawButtonLegends(const char* purple, const char* green, const char* orange, int centreColor) {
+void drawButtonLegends(const char* purple, const char* green, const char* orange, int centreColor, int greenColor) {
     text(purple, round_display ? 50 : 10, side_button_line(), PURPLE, TINY, middle_left);
 
     // Green (right): one line right-aligned, or two lines (with '\n')
@@ -328,10 +362,10 @@ void drawButtonLegends(const char* purple, const char* green, const char* orange
         int cx = right - (w1 > w2 ? w1 : w2) / 2;
         int y1, y2;
         two_line_ys(y1, y2);
-        text(l1.c_str(), cx, y1, GREEN, TINY, middle_center);
-        text(grn_nl + 1, cx, y2, GREEN, TINY, middle_center);
+        text(l1.c_str(), cx, y1, greenColor, TINY, middle_center);
+        text(grn_nl + 1, cx, y2, greenColor, TINY, middle_center);
     } else {
-        text(green, right, side_button_line(), GREEN, TINY, middle_right);
+        text(green, right, side_button_line(), greenColor, TINY, middle_right);
     }
 
     // Centre: one line, or two centred lines (with '\n')

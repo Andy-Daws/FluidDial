@@ -118,42 +118,8 @@ public:
             dro.draw(i, -1, true);
         }
 
-        // Job progress bar, shown in every state: grey track, green fill for
-        // the percentage FluidNC last reported (empty until it reports one).
-        // "0%" is left-justified at the left screen edge and "100%"
-        // right-justified at the right edge; the bar fills the space between
-        // with the same gap to each label. Bar and labels are 1.5x the old height (labels
-        // stretched vertically only). The G-code modes line that used to sit
-        // here was removed.
-        {
-            static constexpr int   y       = 182;   // top of the bar
-            static constexpr int   height  = 15;    // was 10
-            static constexpr int   margin  = 4;     // screen edge to label
-            static constexpr int   gap     = 6;     // label to bar
-            static constexpr float label_v = 1.5f;  // label height scale
-            extern const GFXfont* font[];           // Text.cpp
-            canvas.setFont(font[TINY]);
-            int screen_w  = display_short_side();
-            int w100      = canvas.textWidth("100%");
-            int bar_left  = margin + canvas.textWidth("0%") + gap;
-            int bar_right = screen_w - margin - w100 - gap;
-            int bar_width = bar_right - bar_left;
-            int mid_y     = y + height / 2;
-
-            canvas.setTextSize(1.0f, label_v);
-            canvas.setTextColor(LIGHTGREY);
-            canvas.setTextDatum(middle_left);
-            canvas.drawString("0%", margin, mid_y);
-            canvas.drawString("100%", bar_right + gap, mid_y);
-            canvas.setTextSize(1);  // other drawing assumes unscaled text
-
-            drawRect(bar_left, y, bar_width, height, height / 2, LIGHTGREY);
-            int pct   = myPercent < 0 ? 0 : (myPercent > 100 ? 100 : myPercent);
-            int width = (bar_width * pct) / 100;
-            if (width > 0) {
-                drawRect(bar_left, y, width, height, height / 2, GREEN);
-            }
-        }
+        // Job progress bar, shown in every state (Drawing.cpp)
+        drawProgressBar(182);
 
         drawButtonLegends("Back", "Enable", "");
         drawCentreChoiceLegend("mm", "in", inInches);  // current units boxed

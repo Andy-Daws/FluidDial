@@ -66,7 +66,7 @@ public:
     //   Blanked - plain dark grey, no image (like the lockout look)
     //   Blue    - blue, data/blue_button.png
     // After a change, call update_button_states() (System.h) to redraw.
-    enum class ButtonLook { Normal, Blanked, Blue };
+    enum class ButtonLook { Normal, Blanked, Blue, Red };
     virtual ButtonLook buttonLook(int i) { return ButtonLook::Normal; }
 
     virtual void onFileLines(int firstline, const std::vector<std::string>& lines) {}

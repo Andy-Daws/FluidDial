@@ -40,6 +40,12 @@ extern bool               myProbeSwitch;
 extern const char*        myCtrlPins;
 extern const char*        myFile;
 extern file_percent_t     myPercent;
+// SD job in the last status report: myJobActive while its "SD:" field is
+// present, myJobPercent to 0.01% (myPercent is whole percent only),
+// myJobFile the path FluidNC reports
+extern bool               myJobActive;
+extern float              myJobPercent;
+extern char               myJobFile[96];
 extern override_percent_t myFro;
 extern override_percent_t mySro;
 extern uint32_t           myFeed;

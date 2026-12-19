@@ -118,7 +118,7 @@ Purple: Back. The axis letters work as on Jog: tap a letter to select it (touch 
 
 Browse and load G-code files. Purple: Back, orange: Refresh (Up.. in a folder), green: Load.
 
-Load opens a **Preview** of the file: the hand wheel scrolls its lines. Purple: Back, green: Run (starts the job; the Status screen takes over), orange: **Delete**, which asks "Delete file?" and on Yes removes the file from FluidNC's SD card (`$SD/Delete`) and returns to Files with the list read again.
+Load opens a **Preview** of the file: the hand wheel scrolls its lines. Purple: Back, green: Run (starts the job; the Plasma screen, with its progress bar and Abort, takes over), orange: **Delete**, which asks "Delete file?" and on Yes removes the file from FluidNC's SD card (`$SD/Delete`) and returns to Files with the list read again.
 
 <img src="docs/images/filesScene.jpg" width="240" alt="Files scene listing G-code files">
 
@@ -142,7 +142,7 @@ Opened by the camera icon (data/cameratp.png). A placeholder for now: Back on pu
 
 ### Plasma
 
-Opened by tapping the plasma logo in the centre of the main menu (data/plasmatp.png), or by highlighting it with the hand wheel and pressing the hand-wheel button. A placeholder for now: Back on purple; the green "Run" and orange "Backup" buttons are labelled but do nothing yet.
+Opened by tapping the plasma logo in the centre of the main menu (data/plasmatp.png), or by highlighting it with the hand wheel and pressing the hand-wheel button. The job progress bar (0%–100%, as on the Status screen) sits just below the status bar. Purple: Back, to the main menu (also when Plasma was opened by Run on the file Preview); the red **Abort** (right) button stops a running job: feed hold so the machine decelerates and keeps its position, then Reset (Ctrl-X) about 0.3 s after the hold (at most 2 s after the press), then back to the main menu. Already held or homing: Reset at once; jogging: jog cancel. Nothing happens when Idle. The orange "Backup" button is labelled but does nothing yet.
 
 ---|---|
 | Offset | Tool length offset applied after probing |

@@ -67,6 +67,7 @@ void drawBackground(int color);
 void drawStatus(bool jog_as_idle = false);
 void drawStatusTiny(int y);
 void drawStatusSmall(int y);
+void drawProgressBar(int y);  // job % bar across the screen, y = top
 void drawStatusBox(LGFX_Sprite& dst, int x, int y, int width, int height, fontnum_t stateFont, fontnum_t linkFont);
 
 void drawFilledCircle(int x, int y, int radius, int fillcolor);
@@ -87,7 +88,7 @@ void drawOutlinedRect(Point xy, int width, int height, int bgcolor, int outlinec
 
 // centreColor: colour of the centre legend (ORANGE, or BUTTON_BLUE where the
 // centre button is drawn blue)
-void drawButtonLegends(const char* purple, const char* green, const char* orange, int centreColor = ORANGE);
+void drawButtonLegends(const char* purple, const char* green, const char* orange, int centreColor = ORANGE, int greenColor = GREEN);
 // Centre (orange) legend made of two choices, "left / right", with a box
 // drawn around the selected one (e.g. "mm / in" with the current units boxed).
 // Call after drawButtonLegends() with an empty centre legend.

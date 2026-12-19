@@ -8,10 +8,11 @@
 #include <string>
 #include "Scene.h"
 #include "FileParser.h"
+#include "RunCode.h"
 #include <map>
 #include <cstring>
 
-extern Scene          statusScene;
+extern Scene          plasmaScene;
 extern Scene          confirmScene;
 extern const GFXfont* font[];  // Text.cpp
 
@@ -37,8 +38,29 @@ class FilePreviewScene : public Scene {
     static const int LINE_X = 25;
     static const int LINE_W = 240 - LINE_X - 4;
 
+    // Run first reads the whole file into RunCode (code lines only, for the
+    // running-code display on Plasma), SCAN_CHUNK lines per request, and
+    // only then sends $SD/Run. Purple cancels the reading.
+    static const int      SCAN_CHUNK      = 100;
+    static const uint32_t SCAN_TIMEOUT_MS = 5000;  // no reply to a chunk
+    bool                  _scanning       = false;
+    int                   _scan_next      = 0;
+    uint32_t              _scan_sent      = 0;
+    uint32_t              _scan_shown     = 0;  // last progress redraw
+
 public:
     FilePreviewScene() : Scene("Preview", 4) {}
+
+    void scan_request() {
+        _needlines = true;
+        _scan_sent = millis();
+        request_file_preview(_filename.c_str(), _scan_next, SCAN_CHUNK);
+    }
+    void scan_cancel() {
+        _scanning  = false;
+        _needlines = false;
+        runcode_clear();
+    }
     void get_lines() {
         _needlines  = true;
         _fetch_due  = false;
@@ -73,6 +95,26 @@ public:
     }
     void onFileLines(int firstline, const std::vector<std::string>& lines) {
         _needlines = false;
+        if (_scanning) {
+            for (auto const& line : lines) {
+                runcode_add_line(line);
+            }
+            _scan_next += lines.size();
+            if ((int)lines.size() < SCAN_CHUNK) {
+                // Whole file read: start the job
+                runcode_finish();
+                _scanning = false;
+                send_linef("$SD/Run=%s", _filename.c_str());
+                reDisplay();
+                return;
+            }
+            scan_request();
+            if (millis() - _scan_shown > 250) {
+                _scan_shown = millis();
+                reDisplay();  // progress
+            }
+            return;
+        }
         if (lines.empty() && firstline > 0) {
             // Scrolled past the end: keep the last lines on screen
             _at_end    = true;
@@ -92,6 +134,9 @@ public:
     // Only errors that answer this screen's own file request are shown
     void onError(const char* errstr) {
         if (_needlines) {
+            if (_scanning) {
+                scan_cancel();  // nothing is run if the file cannot be read
+            }
             _needlines    = false;
             _error_string = errstr;
             reDisplay();
@@ -112,6 +157,14 @@ public:
     }
 
     void onPoll() override {
+        if (_scanning) {
+            if (millis() - _scan_sent > SCAN_TIMEOUT_MS) {
+                scan_cancel();
+                _error_string = "No reply";
+                reDisplay();
+            }
+            return;
+        }
         if (_fetch_due && (millis() - _last_fetch) >= FETCH_MS) {
             get_lines();
         }
@@ -119,7 +172,7 @@ public:
 
     // Orange = Delete: ask first, then remove the file from FluidNC's SD card
     void onDialButtonPress() {
-        if (state != Idle) {
+        if (state != Idle || _scanning) {
             return;
         }
         size_t      slash = _filename.rfind('/');
@@ -139,9 +192,19 @@ public:
         pop_scene();
     }
 
-    void onEncoder(int delta) override { scroll(delta); }
+    void onEncoder(int delta) override {
+        if (!_scanning) {
+            scroll(delta);
+        }
+    }
 
     void onPurpleButtonPress() {
+        if (_scanning) {
+            scan_cancel();
+            ackBeep();
+            reDisplay();
+            return;
+        }
         if (state == Idle) {
             pop_scene();
             ackBeep();
@@ -150,18 +213,26 @@ public:
 
     void onDROChange() { reDisplay(); }
 
+    // Green = Run: read the file for the running-code display, then run it
     void onGreenButtonPress() {
-        if (state == Idle) {
-            send_linef("$SD/Run=%s", _filename.c_str());
+        if (state == Idle && !_scanning) {
             ackBeep();
+            _error_string.clear();
+            _fetch_due = false;
+            runcode_begin(_filename, fileInfo.fileSize);
+            _scanning   = true;
+            _scan_next  = 0;
+            _scan_shown = millis();
+            scan_request();
+            reDisplay();
         }
     }
 
-    // The job has started: Status takes this screen's place, so Back on
-    // Status returns to Files rather than to a preview of a running job
+    // The job has started: Plasma (progress bar, Abort) takes this screen's
+    // place; Back on Plasma goes to the main menu
     void onStateChange(state_t old_state) {
         if (state == Cycle) {
-            activate_scene(&statusScene);
+            activate_scene(&plasmaScene);
         }
     }
 
@@ -172,6 +243,14 @@ public:
         const char* grnLabel = "";
         const char* purpleLabel = "";
 
+        if (_scanning) {
+            text("Reading file", 120, 110, WHITE, SMALL, middle_center);
+            text(std::to_string(_scan_next) + " lines", 120, 140, LIGHTGREY, TINY, middle_center);
+            drawButtonLegends("Cancel", "", "");
+            drawStatusSmall(21);
+            refreshDisplay();
+            return;
+        }
         if (state == Idle) {
             if (_error_string.length()) {
                 text(_error_string, 120, 120, WHITE, SMALL, middle_center);
