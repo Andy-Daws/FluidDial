@@ -447,12 +447,18 @@ void reinit_fnc_uart() {
 
 int last_locked = -1;
 
-// How button i is drawn: blanked by the lockout switch, else as the scene asks
+// How button i is drawn: blanked by the lockout switch, else as the scene
+// asks; a button the scene leaves unlabelled does nothing, so it is blanked
+// too (greyed, no image), the same on every screen
 static Scene::ButtonLook button_look(int i) {
     if (last_locked == 1) {
         return Scene::ButtonLook::Blanked;
     }
-    return current_scene ? current_scene->buttonLook(i) : Scene::ButtonLook::Normal;
+    Scene::ButtonLook look = current_scene ? current_scene->buttonLook(i) : Scene::ButtonLook::Normal;
+    if (look != Scene::ButtonLook::Hidden && !button_has_legend(i)) {
+        return Scene::ButtonLook::Blanked;
+    }
+    return look;
 }
 static int         drawn_looks[n_buttons] = { -1, -1, -1 };  // as last drawn; -1 = not drawn yet
 static std::string drawn_values[n_buttons];                 // Hidden buttons' text as last drawn
@@ -484,6 +490,7 @@ void redrawButtons() {
                        : look == Scene::ButtonLook::Red    ? RED
                        : look == Scene::ButtonLook::Green  ? GREEN
                        : look == Scene::ButtonLook::Yellow ? YELLOW
+                       : look == Scene::ButtonLook::Orange ? ORANGE
                                                            : button_colors[i];
             display.fillCircle(position.x + button_half_wh, position.y + button_half_wh, 28, fill);
             if (look != Scene::ButtonLook::Blanked) {
@@ -491,6 +498,7 @@ void redrawButtons() {
                                        : look == Scene::ButtonLook::Red    ? "/red_button.png"
                                        : look == Scene::ButtonLook::Green  ? "/green_button.png"
                                        : look == Scene::ButtonLook::Yellow ? "/yellow_button.png"
+                                       : look == Scene::ButtonLook::Orange ? "/orange_button.png"
                                        : (i == 0)                          ? "/purple_button.png"
                                        : (i == 1)                          ? "/orange_button.png"
                                                                            : "/green_button.png";

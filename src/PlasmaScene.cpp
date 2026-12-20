@@ -10,13 +10,15 @@
 #include <string>
 
 extern Scene menuScene;
+extern Scene backupScene;
+extern Scene plasmaSetupScene;
 
 class PlasmaScene : public Scene {
 public:
     PlasmaScene() : Scene("Plasma", 4) {}
 
     // A job is running (or held part way): the screen stays on Plasma
-    bool jobRunning() { return myJobActive || state == Cycle || state == Hold; }
+    bool jobRunning() { return myJobActive || state == Cycle || state == Hold || state == DoorOpen || state == DoorClosed; }
 
     // Purple (left) button: back to the main menu, also when opened by Run
     // on the file Preview (so not back to Files). Disabled (blanked, no
@@ -61,7 +63,14 @@ public:
                 _abort_start   = millis();
                 _hold_seen     = 0;
                 break;
+            case DoorOpen:
+                // Parking (Z lifting or returning): reset once it has stopped
+                _abort_pending = true;
+                _abort_start   = millis();
+                _hold_seen     = 0;
+                break;
             case Hold:
+            case DoorClosed:
             case Homing:
                 abortReset();
                 break;
@@ -81,14 +90,14 @@ public:
             return;
         }
         uint32_t now = millis();
-        if (state == Hold) {
+        if (state == Hold || state == DoorClosed) {
             if (_hold_seen == 0) {
                 _hold_seen = now ? now : 1;
             } else if (now - _hold_seen >= ABORT_HOLD_MS) {
                 abortReset();
                 return;
             }
-        } else if (state != Cycle) {
+        } else if (state != Cycle && state != DoorOpen) {
             _abort_pending = false;  // stopped some other way (reset, alarm)
             return;
         }
@@ -97,17 +106,31 @@ public:
         }
     }
 
-    // Orange (centre) "Backup": no action yet
-    void onDialButtonPress() override {}
+    // Orange (centre): "Backup" while the job is paused (held or parked),
+    // opening the Backup screen; "Setup" when Idle, opening Plasma Setup;
+    // greyed otherwise. Both screens' Back return here.
+    void onDialButtonPress() override {
+        if (job_paused()) {
+            ackBeep();
+            push_scene(&backupScene);
+        } else if (state == Idle) {
+            ackBeep();
+            push_scene(&plasmaSetupScene);  // its Back returns here
+        }
+    }
 
 
     void onStateChange(state_t old_state) override { request_redisplay(); }
 
     // The right (Abort) button is drawn red in every state (data/red_button.png);
-    // the left (Back) one blanked while a job runs
+    // the left (Back) one blanked while a job runs; the centre one greyed
+    // unless it is Backup (job paused) or Setup (Idle)
     ButtonLook buttonLook(int i) override {
         if (i == 2) {
             return ButtonLook::Red;
+        }
+        if (i == 1 && !job_paused() && state != Idle) {
+            return ButtonLook::Blanked;
         }
         if (i == 0 && jobRunning()) {
             return ButtonLook::Blanked;
@@ -127,10 +150,10 @@ public:
         drawStatus();
         drawProgressBar(66);  // job %, just below the status bar
         drawRunningCode(CODE_Y);
-        drawButtonLegends(jobRunning() ? "" : "Back", "Abort", "Backup", ORANGE, RED);  // right legend in red
+        drawButtonLegends(jobRunning() ? "" : "Back", "Abort", job_paused() ? "Backup" : state == Idle ? "Setup" : "", ORANGE, RED);  // right legend in red
         drawError();
         refreshDisplay();
-        update_button_states();  // blank / restore Back as the job starts / ends
+        update_button_states();  // blank / restore Back as the job starts / ends, Backup as it pauses / resumes
     }
 };
 

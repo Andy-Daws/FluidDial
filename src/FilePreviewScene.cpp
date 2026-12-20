@@ -11,6 +11,7 @@
 #include "Scene.h"
 #include "FileParser.h"
 #include "RunCode.h"
+#include "PlasmaSettings.h"  // plasma_config_for_run()
 #include <map>
 #include <cstring>
 
@@ -95,6 +96,7 @@ public:
                 // Whole file read: start the job
                 runcode_finish();
                 _scanning = false;
+                plasma_config_for_run();  // parking and torch delay, from the pendant's settings
                 send_linef("$SD/Run=%s", _filename.c_str());
                 reDisplay();
                 return;

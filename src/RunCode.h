@@ -16,6 +16,7 @@
 #pragma once
 #include <string>
 #include <cstdint>
+#include "GcodeState.h"
 
 // Start a new scan of path (as used for $SD/Run), file_size in bytes.
 void runcode_begin(const std::string& path, int file_size);
@@ -42,6 +43,17 @@ int                runcode_start_free();  // free heap (bytes) when runcode_begi
 int runcode_index_at(uint32_t pos);
 // Text of code line i
 std::string runcode_text(int i);
+
+// For the Backup screen. The scan also follows the G-code state through the
+// whole file (even past a truncation) and keeps a copy every
+// RUNCODE_CHECK_LINES raw lines: the state at the start of raw line
+// c * RUNCODE_CHECK_LINES.
+static const int RUNCODE_CHECK_LINES = 50;
+bool     runcode_checkpoint(int c, GState& s);  // false if there is none
+uint32_t runcode_raw(int i);                    // raw (file) line number of code line i
+uint32_t runcode_end_pos(int i);                // byte offset where code line i ends
+// Keep the lines after the job ends (Backup restarts it from the pendant)
+void runcode_keep(bool keep);
 
 // True if path names the same file as the scan (compared by name after the
 // last '/', since FluidNC may report the path in another form)

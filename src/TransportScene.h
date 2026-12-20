@@ -17,6 +17,9 @@ public:
     void onTouchClick() override;
     void reDisplay() override;
 
+    // Cancel and Select are used: the centre button is not drawn at all
+    ButtonLook buttonLook(int i) override { return i == 1 ? ButtonLook::Hidden : ButtonLook::Normal; }
+
 private:
     void confirmSelection();
 };

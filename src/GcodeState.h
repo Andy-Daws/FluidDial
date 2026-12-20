@@ -1,0 +1,49 @@
+// Copyright (c) 2026 - FluidDial plasma pendant
+// Use of this source code is governed by a GPLv3 license that can be found in the LICENSE file.
+
+// G-code modal state, followed line by line through a file: where the tool
+// is (work coordinates, mm) and the modes a line relies on. Used by the
+// Backup screen to move the table back to the start of a chosen line and to
+// restart the job there with the same modes.
+//
+// Only what a restart needs is followed: G0-G3, G17-G19, G20/G21, G54-G59,
+// G90/G91, F, S, M3/M4/M5 (and M2/M30, which turn the torch off). A file
+// that starts in G91 is followed from (0, 0, 0); G53 moves are ignored.
+
+#pragma once
+#include <string>
+#include <cstdint>
+
+struct GState {
+    float   x = 0, y = 0, z = 0;  // tool position, work coordinates, mm
+    float   feed  = 0;            // F, in the file's units per minute
+    float   speed = 0;            // S
+    uint8_t motion   = 0;         // 0..3: G0, G1, G2, G3
+    uint8_t plane    = 17;        // 17, 18 or 19
+    uint8_t wcs      = 0;         // 0..5: G54..G59
+    uint8_t torch    = 5;         // 3 or 4 (M3 / M4, torch on) or 5 (off)
+    bool    inches   = false;     // G20
+    bool    absolute = true;      // G90
+};
+
+// The code of a line for sending: comments ("( )" and ";") and white space
+// removed, upper case, a leading '/' (block delete) dropped. Empty for a
+// blank or comment-only line, and for '$' / '%' lines, which are not G-code.
+std::string gcode_clean(const std::string& raw);
+
+// Follow one raw file line
+void gstate_line(GState& s, const std::string& raw);
+
+// Pierce height, mm (work Z above the material surface), used by Backup when
+// the table has a powered Z (Z Home Enabled on the Homing screen). Not saved
+// yet: a settings screen will set it. Each time a file is opened to run
+// (the scan before Run, RunCode.cpp), a comment in its first 200 lines such
+// as "(Plasma pierce height 0.14)" sets it, in the file's units
+// ("(Units = inch)" or G20 there: inches).
+extern float pierce_height_mm;
+
+// Read a file's header for the pierce height: begin, then the first lines in
+// order, then end (which sets pierce_height_mm if a value was found).
+void header_begin();
+void header_line(const std::string& raw);
+void header_end();

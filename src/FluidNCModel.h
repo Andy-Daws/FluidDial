@@ -65,6 +65,10 @@ extern uint32_t           mySelectedTool;
 int num_digits();
 
 void send_line(const char* s, int timeout = 2000);
+
+// A job is paused: feed hold, or parked by the safety-door command
+// (PlasmaSettings.h), ready to resume
+inline bool job_paused() { return state == Hold || state == DoorClosed; }
 void send_jog_line(const char* s);  // nonblocking network jog send
 void send_linef(const char* fmt, ...);
 

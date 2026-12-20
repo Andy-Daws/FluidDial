@@ -411,7 +411,7 @@ public:
         if (!streaming()) {
             return;
         }
-        if (state == Hold) {
+        if (job_paused()) {
             fnc_realtime(CycleStart);
         } else if (state == Cycle) {
             fnc_realtime(FeedHold);
@@ -551,7 +551,7 @@ public:
 
         const char* back  = active() ? "Stop" : "Back";
         const char* run   = active() ? "Speed" : (state == Idle && !_file.empty()) ? "Run" : "";
-        const char* pause = streaming() ? (state == Hold ? "Resume" : "Pause") : "";
+        const char* pause = streaming() ? (job_paused() ? "Resume" : "Pause") : "";
         drawButtonLegends(back, pause, run, active() ? WHITE : GREEN, YELLOW, active() ? RED : PURPLE);
         drawError();
         refreshDisplay();

@@ -5,6 +5,7 @@
 
 #include "RunCode.h"
 #include <deque>
+#include <vector>
 #include <cstring>
 #include <esp_system.h>
 
@@ -32,6 +33,10 @@ namespace {
     bool        _ready     = false;
     bool        _truncated = false;
     bool        _job_seen  = false;  // a status report has shown the job running
+    bool        _keep      = false;  // runcode_keep(): not dropped when the job ends
+
+    GState              _state;   // the file's G-code state after the lines added
+    std::vector<GState> _checks;  // state at the start of raw line c * RUNCODE_CHECK_LINES
 
     const size_t   MAX_TEXT      = 32;      // characters kept per line (more do not fit the screen)
     const size_t   MAX_BYTES     = 64000;   // memory for the whole scan, at most
@@ -40,6 +45,9 @@ namespace {
     // $File/ShowSome) is still in memory, so the scan cannot take the heap
     // lower than this; Wi-Fi / ESP-NOW and the screens keep the rest.
     const uint32_t MIN_FREE_HEAP = 28000;
+
+    // The file's header is read for the pierce height (GcodeState.h)
+    const uint32_t HEADER_LINES = 200;
 
     uint32_t _start_free = 0;  // free heap when runcode_begin() ran
 
@@ -99,6 +107,9 @@ void runcode_clear() {
     _raw_count = _cum_all = 0;
     _eol                  = 1;
     _ready = _truncated = _job_seen = false;
+    _keep                          = false;
+    _state                         = GState();
+    std::vector<GState>().swap(_checks);
 }
 
 void runcode_job_status(bool active) {
@@ -107,7 +118,7 @@ void runcode_job_status(bool active) {
     }
     if (active) {
         _job_seen = true;
-    } else if (_job_seen) {
+    } else if (_job_seen && !_keep) {
         runcode_clear();  // the job has ended: give the lines' memory back
     }
 }
@@ -119,11 +130,19 @@ void runcode_begin(const std::string& path, int file_size) {
     // Shown on Plasma if no line could be kept (after runcode_clear() gave
     // the last file's lines back)
     _start_free = esp_get_free_heap_size();
+    header_begin();
 }
 
 void runcode_add_line(const std::string& raw) {
     _cum_all += raw.size();
     uint32_t n = _raw_count++;
+    if (n < HEADER_LINES) {
+        header_line(raw);
+    }
+    if (n % RUNCODE_CHECK_LINES == 0) {
+        _checks.push_back(_state);
+    }
+    gstate_line(_state, raw);
     if (_truncated) {
         return;
     }
@@ -143,6 +162,7 @@ void runcode_add_line(const std::string& raw) {
 }
 
 void runcode_finish() {
+    header_end();  // pierce height from the header, if it gives one
     // Line-ending size: whatever the file size has beyond the line contents
     if (_raw_count && _file_size > (int)_cum_all) {
         _eol = (uint32_t)((_file_size - _cum_all + _raw_count / 2) / _raw_count);
@@ -185,6 +205,23 @@ std::string runcode_text(int i) {
     uint32_t start = _lines[i].text;
     uint32_t end   = (i + 1 < (int)_lines.size()) ? _lines[i + 1].text : (uint32_t)_text.size();
     return std::string(_text.begin() + start, _text.begin() + end);
+}
+
+bool runcode_checkpoint(int c, GState& s) {
+    if (c < 0 || c >= (int)_checks.size()) {
+        return false;
+    }
+    s = _checks[c];
+    return true;
+}
+uint32_t runcode_raw(int i) {
+    return (i >= 0 && i < (int)_lines.size()) ? _lines[i].raw : 0;
+}
+uint32_t runcode_end_pos(int i) {
+    return (i >= 0 && i < (int)_lines.size()) ? end_of(_lines[i]) : 0;
+}
+void runcode_keep(bool keep) {
+    _keep = keep;
 }
 
 bool runcode_matches(const char* path) {

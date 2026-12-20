@@ -14,6 +14,8 @@
 #include "BootLog.h"
 #include "RunCode.h"  // runcode_job_status()
 #include "DryRun.h"   // dryrun_ack()
+#include "Backup.h"   // backup_ack()
+#include "PlasmaSettings.h"  // wco_mm, cut_height_mm
 
 #include "WiFiConnection.h"  // wifi_use_uart_mode()
 
@@ -63,8 +65,10 @@ std::map<const char *, state_t, cmp_str>  state_map = {
     { "Run", Cycle },
     { "Jog", Jog },
     { "Home", Homing },
-    { "Door:0", DoorClosed },
-    { "Door:1", DoorOpen },
+    { "Door:0", DoorClosed },  // paused (parked): ready to resume
+    { "Door:1", DoorOpen },    // door ajar
+    { "Door:2", DoorOpen },    // parking: Z lifting
+    { "Door:3", DoorOpen },    // resuming: Z returning
     { "Check", CheckMode },
     { "Sleep", GrblSleep },
 };
@@ -268,6 +272,12 @@ extern "C" void show_dro(const pos_t* axes, const pos_t* wco, bool isMpos, bool*
             axis_val -= wco[axis];
         }
         myAxes[axis] = inInches ? e4_mm_to_inch(axis_val) : axis_val;
+        if (axis < 6) {
+            wco_mm[axis] = wco[axis] / 10000.0f;  // PlasmaSettings.h
+        }
+        if (axis == 2 && state == Cycle) {
+            cut_height_mm = axis_val / 10000.0f;  // the Z the torch is cutting at
+        }
     }
 }
 #else
@@ -457,6 +467,7 @@ extern "C" void show_error(int error) {
     lastError   = error;
     config_request_error(error);  // a settings request for a setting that does not exist
     dryrun_ack(false, error);     // Simulate's dry run: a line was rejected
+    backup_ack(false, error);     // Backup's restart: the same
     if (s_jog_window > 0) {
         --s_jog_window;  // a rejected jog  ends 1 outstanding line
     }
@@ -475,6 +486,7 @@ extern "C" void show_ok() {
     dbg_printf("[rx-ok]\n");
 #endif
     dryrun_ack(true);  // Simulate's dry run: a line was taken
+    backup_ack(true);  // Backup's restart: the same
     if (s_jog_window > 0) {
         --s_jog_window;
     }

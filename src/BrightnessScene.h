@@ -14,6 +14,9 @@ public:
     void onPurpleButtonPress() override;
     void reDisplay() override;
     int  getBrightness();
+
+    // Only Back is used: the centre and right buttons are not drawn at all
+    ButtonLook buttonLook(int i) override { return i == 0 ? ButtonLook::Normal : ButtonLook::Hidden; }
 };
 
 extern BrightnessScene brightnessScene;

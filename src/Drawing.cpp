@@ -658,6 +658,7 @@ void refreshDisplay() {
     display.startWrite();
     canvas.pushSprite(sprite_offset.x, sprite_offset.y);
     display.endWrite();
+    update_button_states();  // buttons greyed / restored as the legends just drawn say
 }
 
 void drawError() {

@@ -7,6 +7,7 @@
 #include "WiFiConnection.h"
 #include "PauseHome.h"
 #include "DryRun.h"  // dryrun_abort()
+#include "Backup.h"  // backup_abort()
 
 #include <vector>
 
@@ -38,12 +39,16 @@ void activate_scene(Scene* scene, void* arg) {
     current_scene->onEntry(arg);
     // Redraw (or clear) the button strip before the scene draws itself, so a
     // scene that uses the blank strip (home screen status) isn't wiped.
-    if (current_scene->showButtons() != prev_show) {
+    // Otherwise after: which buttons are greyed depends on the legends the
+    // new scene draws (refreshDisplay() updates them too).
+    bool strip_changed = current_scene->showButtons() != prev_show;
+    if (strip_changed) {
         redrawButtons();
-    } else {
-        update_button_states();  // e.g. a button the old or new scene blanks
     }
     current_scene->reDisplay();
+    if (!strip_changed) {
+        update_button_states();  // e.g. a button the old or new scene blanks
+    }
 }
 void push_scene(Scene* scene, void* arg) {
     scene_stack.push_back(current_scene);
@@ -81,7 +86,12 @@ bool touchIsCenter() {
 #    define PHYSICAL_BUTTONS_DRIVE_SCENES 0
 #endif
 
+static bool button_usable(int i);
+
 void dispatch_button(bool pressed, int button) {
+    if (!button_usable(button)) {
+        return;  // greyed (unlabelled, or blanked by the scene): does nothing
+    }
     switch (button) {
         case 0:
             if (pressed) {
@@ -347,16 +357,26 @@ void dispatch_events() {
             // over the pendant link, not a safety-rated hardware E-stop.
             fnc_realtime(Reset);
             dryrun_abort();  // a Simulate dry run sends nothing more
+            backup_abort();  // nor a Backup restart
         } else if (button == 2 && pressed) {
-            // Physical yellow (right) button = Hold / Resume, on every screen:
-            // Feed Hold while a job runs; Cycle Start to resume a held job.
+            // Physical yellow (right) button = Pause / Resume, on every screen:
+            // the safety-door command while a job runs; Cycle Start to resume
+            // a paused (held or parked) job.
             // Hold always works; Resume is ignored while the UI is locked.
-            if (state == Cycle) {
-                fnc_realtime(FeedHold);
-            } else if (state == Hold && !ui_locked()) {
+            if (current_scene && !ui_locked() && current_scene->onPauseButton()) {
+                // used by the scene (Backup: restart from the chosen line)
+            } else if (state == Cycle) {
+                // Pause with the safety-door command: FluidNC stops, lifts Z
+                // to the pierce height and turns the torch off (parking,
+                // PlasmaSettings.h); resume relights it and lowers Z
+                fnc_realtime(SafetyDoorEvent);
+                fnc_realtime(StatusReport);
+            } else if (job_paused() && !ui_locked()) {
                 fnc_realtime(CycleStart);
+                fnc_realtime(StatusReport);
+            } else {
+                fnc_realtime(StatusReport);
             }
-            fnc_realtime(StatusReport);
         } else if (button == 1 && pressed) {
             // Physical blue (centre) button = go to Pause Home, on every
             // screen: rapid back to the X, Y, Z saved with the Pause Home

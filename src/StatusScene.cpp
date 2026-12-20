@@ -121,7 +121,7 @@ public:
         // Job progress bar, shown in every state (Drawing.cpp)
         drawProgressBar(182);
 
-        drawButtonLegends("Back", "Enable", "");
+        drawButtonLegends("Back", state == Alarm ? "Enable" : "", "");  // Enable only clears an alarm
         drawCentreChoiceLegend("mm", "in", inInches);  // current units boxed
 
         if (round_display) {

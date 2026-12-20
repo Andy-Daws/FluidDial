@@ -27,7 +27,7 @@ public:
         background();
         drawMenuTitle(current_scene->name());
         drawStatus();
-        drawButtonLegends("Back", "Green", "");
+        drawButtonLegends("Back", "", "");  // right and centre unused: greyed
         drawError();
         refreshDisplay();
     }

@@ -56,6 +56,9 @@ public:
     // Hand-wheel (encoder) push button pressed (capacitive CYD, GPIO35).
     // The home screen opens the highlighted icon with it.
     virtual void onRotaryButtonPress() {}
+    // The physical yellow (pause) button: return true if the scene used the
+    // press; false for the usual Hold / Resume
+    virtual bool onPauseButton() { return false; }
     virtual void reDisplay() {}
     virtual void onEntry(void* arg = nullptr) {}
     virtual void onExit() {}
@@ -68,9 +71,10 @@ public:
     //   Red     - red, data/red_button.png
     //   Green   - green, data/green_button.png
     //   Yellow  - yellow, data/yellow_button.png
+    //   Orange  - orange, data/orange_button.png (the centre button's look, on any button)
     //   Hidden  - no button: buttonValue(i) is shown in its place
     // After a change, call update_button_states() (System.h) to redraw.
-    enum class ButtonLook { Normal, Blanked, Blue, Red, Green, Yellow, Hidden };
+    enum class ButtonLook { Normal, Blanked, Blue, Red, Green, Yellow, Orange, Hidden };
     virtual ButtonLook buttonLook(int i) { return ButtonLook::Normal; }
     // The text shown where a Hidden button would be (redrawn when it changes)
     virtual std::string buttonValue(int i) { return ""; }

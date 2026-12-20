@@ -2,6 +2,7 @@
 #include "Scene.h"
 #include "System.h"
 #include "DryRun.h"
+#include "Backup.h"
 
 std::vector<ConfigItem*> configRequests;
 
@@ -15,7 +16,7 @@ static bool can_send_config_request() {
     // ensure config requests are sent only when a job is not running - as it won't be processed otherwise.
     // Not during Simulate's dry run either: each request's "ok"/"error" would
     // be counted as the answer to a dry-run line.
-    return (state == Idle || state == Alarm) && !dryrun_active();
+    return (state == Idle || state == Alarm) && !dryrun_active() && !backup_active();
 }
 
 // Remove the front request (answered, or given up on) and send the next
