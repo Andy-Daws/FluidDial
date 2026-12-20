@@ -4,6 +4,7 @@
 // G-code modal state and the pierce-height header reader: see GcodeState.h.
 
 #include "GcodeState.h"
+#include "PlasmaSettings.h"
 #include <cctype>
 #include <cstdlib>
 #include <cstring>
@@ -117,11 +118,45 @@ void gstate_line(GState& s, const std::string& raw) {
     }
 }
 
-// ── Header: pierce height ───────────────────────────────────────────────────
+// ── Header: plasma settings ─────────────────────────────────────────────────
 namespace {
-    bool  h_found  = false;
-    float h_value  = 0;
-    bool  h_inches = false;
+    bool h_inches = false;
+
+    // A number setting found in the header
+    struct HNum {
+        bool  found;
+        float value;
+        bool  ms;  // followed by "ms"
+    };
+    HNum h_pierce, h_cut, h_delay;
+    int  h_mode = -1;  // TorchSpindle, -1 = none
+
+    // After the key: spaces, '=', ':' or tabs
+    const char* skip_sep(const char* p) {
+        while (*p == ' ' || *p == '=' || *p == ':' || *p == '\t') {
+            ++p;
+        }
+        return p;
+    }
+
+    // "<key> <number>" in the lower-case line: the first one found is kept
+    void find_num(const std::string& l, const char* key, HNum& out) {
+        size_t at = l.find(key);
+        if (at == std::string::npos || out.found) {
+            return;
+        }
+        const char* p = skip_sep(l.c_str() + at + strlen(key));
+        char*       end;
+        float       v = strtof(p, &end);
+        if (end != p && v > 0) {
+            out.found = true;
+            out.value = v;
+            while (*end == ' ') {
+                ++end;
+            }
+            out.ms = end[0] == 'm' && end[1] == 's';
+        }
+    }
 
     // Lower-case copy, for matching comments
     std::string lower(const std::string& s) {
@@ -134,9 +169,10 @@ namespace {
 }
 
 void header_begin() {
-    h_found  = false;
-    h_value  = 0;
     h_inches = false;
+    h_pierce = h_cut = h_delay = HNum { false, 0, false };
+    h_mode                     = -1;
+    use_saved_plasma_settings();  // a previous program's values don't carry over
 }
 
 void header_line(const std::string& raw) {
@@ -149,25 +185,35 @@ void header_line(const std::string& raw) {
     if (code.find("G20") != std::string::npos) {
         h_inches = true;
     }
-    // "pierce height" followed by a number (spaces, '=' or ':' between)
-    size_t at = l.find("pierce height");
-    if (at == std::string::npos || h_found) {
-        return;
-    }
-    const char* p = l.c_str() + at + strlen("pierce height");
-    while (*p == ' ' || *p == '=' || *p == ':' || *p == '\t') {
-        ++p;
-    }
-    char* end;
-    float v = strtof(p, &end);
-    if (end != p && v > 0) {
-        h_found = true;
-        h_value = v;
+    find_num(l, "pierce height", h_pierce);
+    find_num(l, "cut height", h_cut);
+    find_num(l, "torch delay", h_delay);
+    find_num(l, "pierce delay", h_delay);
+    // "torch mode" followed by a type's name
+    size_t at = l.find("torch mode");
+    if (at != std::string::npos && h_mode < 0) {
+        std::string rest(skip_sep(l.c_str() + at + strlen("torch mode")));
+        for (int i = NUM_TORCH_SPINDLES - 1; i >= 0; i--) {  // PlasmaSpindle before the shorter names
+            if (rest.rfind(lower(torch_spindle_name((TorchSpindle)i)), 0) == 0) {
+                h_mode = i;
+                break;
+            }
+        }
     }
 }
 
 void header_end() {
-    if (h_found) {
-        pierce_height_mm = h_inches ? h_value * 25.4f : h_value;
+    float scale = h_inches ? 25.4f : 1.0f;
+    if (h_pierce.found) {
+        pierce_height_mm = h_pierce.value * scale;
+    }
+    if (h_cut.found) {
+        cut_height_mm = h_cut.value * scale;
+    }
+    if (h_delay.found) {
+        torch_delay_s = h_delay.ms ? h_delay.value / 1000.0f : h_delay.value;
+    }
+    if (h_mode >= 0) {
+        torch_spindle = (TorchSpindle)h_mode;
     }
 }

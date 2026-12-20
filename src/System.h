@@ -126,6 +126,7 @@ void update_button_states();
 // Hand-wheel button mode (Scene.cpp): the on-screen button ringed for the
 // next hand-wheel push (0 purple, 1 orange, 2 green), or -1 when the mode is off.
 int button_focus();
+int scene_focus();  // scene target ringed by the hand wheel, -1 = none (Scene.h focusTargets())
 // Draw the machine-state box in the on-screen button strip, for screens that
 // hide the buttons (the home screen). Returns false when the current scene
 // shows its buttons; the caller then draws the status in the sprite instead.

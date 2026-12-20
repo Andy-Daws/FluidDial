@@ -56,6 +56,16 @@ public:
     // Hand-wheel (encoder) push button pressed (capacitive CYD, GPIO35).
     // The home screen opens the highlighted icon with it.
     virtual void onRotaryButtonPress() {}
+    // Hand-wheel push before the button ring starts: return true if the scene
+    // used it (the Jog screen ends a Jog Rate edit with it)
+    virtual bool onRotaryButtonCapture() { return false; }
+    // Hand-wheel button ring (Scene.cpp): extra targets on the scene itself,
+    // ringed before the on-screen buttons. The scene draws the ring round
+    // target scene_focus() (System.h) in reDisplay(), and is redrawn when
+    // the ring moves on or off its targets.
+    virtual int  focusTargets() { return 0; }
+    virtual bool focusTargetUsable(int k) { return true; }
+    virtual void onFocusTargetPress(int k) {}
     // The physical yellow (pause) button: return true if the scene used the
     // press; false for the usual Hold / Resume
     virtual bool onPauseButton() { return false; }

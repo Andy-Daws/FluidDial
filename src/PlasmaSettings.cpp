@@ -7,6 +7,8 @@
 #include "GcodeState.h"    // pierce_height_mm
 #include "Settings.h"      // z_home_enable
 #include "FluidNCModel.h"  // send_linef()
+#include "NVS.h"
+#include <cmath>
 
 TorchSpindle torch_spindle = TorchSpindle::Relay;
 float        torch_delay_s = 0.25f;
@@ -18,13 +20,101 @@ float        wco_mm[6]     = { 0, 0, 0, 0, 0, 0 };
 static const float PULLOUT_ALL_MM = 1000.0f;
 
 const char* torch_spindle_name() {
-    switch (torch_spindle) {
+    return torch_spindle_name(torch_spindle);
+}
+
+const char* torch_spindle_name(TorchSpindle s) {
+    switch (s) {
         case TorchSpindle::Relay: return "Relay";
         case TorchSpindle::OnOff: return "OnOff";
         case TorchSpindle::PWM: return "PWM";
         case TorchSpindle::PlasmaSpindle: return "PlasmaSpindle";
     }
     return "Relay";
+}
+
+const char* torch_spindle_label(TorchSpindle s) {
+    switch (s) {
+        case TorchSpindle::OnOff: return "On / Off";
+        case TorchSpindle::PlasmaSpindle: return "Plasma Spindle";
+        default: return torch_spindle_name(s);
+    }
+}
+
+static nvs_handle_t plasma_nvs = 0;
+
+// Saved copies (NVS), restored by use_saved_plasma_settings()
+static float        saved_pierce_mm = 3.8f;
+static float        saved_delay_s   = 0.25f;
+static TorchSpindle saved_mode      = TorchSpindle::Relay;
+static float        saved_cut_mm    = 0.0f;
+
+static bool open_plasma_nvs() {
+    if (!plasma_nvs) {
+        plasma_nvs = nvs_init("plasma");
+    }
+    return plasma_nvs != 0;
+}
+
+void load_plasma_settings() {
+    saved_pierce_mm = pierce_height_mm;
+    saved_delay_s   = torch_delay_s;
+    saved_mode      = torch_spindle;
+    saved_cut_mm    = cut_height_mm;
+    if (open_plasma_nvs()) {  // else NVS unavailable: keep the defaults
+        int32_t v;
+        if (nvs_get_i32(plasma_nvs, "pierceUm", &v) == ESP_OK) {
+            saved_pierce_mm = v / 1000.0f;
+        }
+        if (nvs_get_i32(plasma_nvs, "delayMs", &v) == ESP_OK) {
+            saved_delay_s = v / 1000.0f;
+        }
+        if (nvs_get_i32(plasma_nvs, "torchMode", &v) == ESP_OK && v >= 0 && v < NUM_TORCH_SPINDLES) {
+            saved_mode = (TorchSpindle)v;
+        }
+        if (nvs_get_i32(plasma_nvs, "cutUm", &v) == ESP_OK) {
+            saved_cut_mm = v / 1000.0f;
+        }
+    }
+    use_saved_plasma_settings();
+}
+
+void use_saved_plasma_settings() {
+    pierce_height_mm = saved_pierce_mm;
+    torch_delay_s    = saved_delay_s;
+    torch_spindle    = saved_mode;
+    cut_height_mm    = saved_cut_mm;
+}
+
+void save_plasma_setting(PlasmaSetting s) {
+    const char* key;
+    int32_t     v;
+    switch (s) {
+        case PlasmaSetting::PierceHeight:
+            saved_pierce_mm = pierce_height_mm;
+            key             = "pierceUm";
+            v               = (int32_t)lroundf(pierce_height_mm * 1000.0f);
+            break;
+        case PlasmaSetting::TorchDelay:
+            saved_delay_s = torch_delay_s;
+            key           = "delayMs";
+            v             = (int32_t)lroundf(torch_delay_s * 1000.0f);
+            break;
+        case PlasmaSetting::TorchMode:
+            saved_mode = torch_spindle;
+            key        = "torchMode";
+            v          = (int32_t)torch_spindle;
+            break;
+        default:
+            saved_cut_mm = cut_height_mm;
+            key          = "cutUm";
+            v            = (int32_t)lroundf(cut_height_mm * 1000.0f);
+            break;
+    }
+    if (open_plasma_nvs()) {
+        nvs_set_i32(plasma_nvs, key, v);  // NVS skips an unchanged value
+        nvs_commit(plasma_nvs);
+    }
 }
 
 void plasma_config_for_run() {

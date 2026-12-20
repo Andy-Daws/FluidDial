@@ -362,17 +362,14 @@ public:
     void scroll(int updown) {
         int nextSelect = _selected_file + updown;
 #ifdef WRAP_FILE_LIST
-        if (fileVector.size() < 3) {
-            if (nextSelect < 0 || nextSelect > (int)(fileVector.size() - 1)) {
-                return;
-            }
-        } else {
-            if (nextSelect < 0) {
-                nextSelect = fileVector.size() - 1;
-            } else if (nextSelect > (int)(fileVector.size() - 1)) {
-                nextSelect = 0;
-            }
+        // The knob loops round the list both ways, whenever there is more
+        // than one entry: past the last goes to the first, and back. (The
+        // list on screen only shows the wrapped neighbours with 3 or more.)
+        int n = (int)fileVector.size();
+        if (n < 2) {
+            return;
         }
+        nextSelect = ((nextSelect % n) + n) % n;
 #else
         if (nextSelect < 0 || nextSelect > (int)(fileVector.size() - 1)) {
             return;

@@ -99,8 +99,8 @@ class HomingScene : public MultiJogScene {
 private:
     int _auto = false;
 
-    // "Saved" shown for SAVED_MS after Pause Home, in place of the Z Home
-    // label (half way between the axis letters and the buttons)
+    // "Saved" shown for SAVED_MS after Pause Home, half way between the axis
+    // letters and the buttons
     static const uint32_t SAVED_MS      = 1000;
     bool                  _saved_shown  = false;
     uint32_t              _saved_until  = 0;
@@ -111,33 +111,14 @@ public:
     bool has_jog_rate_button() override { return false; }
     bool shows_jog_done() override { return false; }  // no Dynamic / Precise label here
 
-    // "Z Home Enabled" / "Z Home Disabled" label, half way between the bottom
-    // of the axis letters (about AXIS_ROW_Y + 31) and the button legend line
-    // (y = 228). Tapping it toggles the global z_home_enable setting
-    // (Settings.h) and saves it.
-    static constexpr int Z_LABEL_Y      = (AXIS_ROW_Y + 31 + 228) / 2;  // 182
-    static constexpr int Z_LABEL_HALF_H = 15;  // touch band half-height
+    // "Saved" line: half way between the bottom of the axis letters (about
+    // AXIS_ROW_Y + 31) and the button legend line (y = 228).
+    // The global z_home_enable setting (Settings.h) is set on Plasma Setup >
+    // Z Axis; it used to be a "Z Home" label here.
+    static constexpr int Z_LABEL_Y = (AXIS_ROW_Y + 31 + 228) / 2;  // 182
 
-    void drawZHomeLabel() {
-        text(z_home_enable ? "Z Home Enabled" : "Z Home Disabled", display_short_side() / 2, Z_LABEL_Y,
-             z_home_enable ? GREEN : RED, SMALL, middle_center);
-    }
-    // Z Home Disabled: show only X and Y, centred with the usual letter
-    // spacing. Z Home Enabled: show every axis (X, Y and Z).
-    int shown_axes() override {
-        int n = num_axes();
-        return (z_home_enable || n < 2) ? n : 2;
-    }
-    // A hidden axis must not stay selected (the hand wheel would jog it).
-    // If nothing shown is left selected, select X.
-    void drop_hidden_axes() {
-        _selected_mask &= (1 << shown_axes()) - 1;
-        if (_selected_mask == 0) {
-            _selected_mask = 1 << 0;
-        }
-    }
-
-    bool zHomeLabelTouched() { return std::abs(touchY - Z_LABEL_Y) <= Z_LABEL_HALF_H; }
+    // Z Axis disabled (Plasma Setup): only X and Y are shown
+    bool show_z() override { return z_home_enable; }
 
     // Jog servicing (MultiJogScene) plus the end of the "Saved" message
     void onPoll() override {
@@ -146,17 +127,6 @@ public:
             _saved_shown = false;
             reDisplay();
         }
-    }
-
-    void onTouchClick() override {
-        if (!_saved_shown && state != Jog && !_cancelling && zHomeLabelTouched()) {
-            set_z_home_enable(!z_home_enable);  // toggle and save
-            drop_hidden_axes();
-            ackBeep();
-            reDisplay();
-            return;
-        }
-        MultiJogScene::onTouchClick();  // axis selection
     }
 
     void onEntry(void* arg) override {
@@ -190,7 +160,7 @@ public:
     //     current X, Y and Z work position in pause_home_x/y/z (PauseHome.h)
     //   green (right) = Home, in Idle or a homing alarm (Unhomed after a
     //     restart, or homing failed; see home_state_ok()). What it homes follows the
-    //     global z_home_enable setting (the Z Home label):
+    //     global z_home_enable setting (Plasma Setup > Z Axis):
     //       Z Home Enabled  -> "$H": the full homing cycle as configured in
     //                          FluidNC (X, Y and Z, in the configured cycle
     //                          order, so Z can lift first)
@@ -276,8 +246,6 @@ public:
             drawAxisLetters();
             if (_saved_shown) {
                 text("Saved", display_short_side() / 2, Z_LABEL_Y, BUTTON_BLUE, SMALL, middle_center);
-            } else {
-                drawZHomeLabel();
             }
             // Z Home Enabled: "$H" needs at least one axis in a homing cycle.
             // Z Home Disabled: "$HXY" needs allow_single_axis on X and Y.

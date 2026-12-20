@@ -414,6 +414,9 @@ extern "C" void show_state(const char* state_string) {
         if (state == Homing && new_state == Idle) {
             table_homed = true;  // a homing cycle finished (HomingScene.h)
         }
+        if (state == Cycle) {
+            save_plasma_setting(PlasmaSetting::CutHeight);  // a cut stopped: keep its cut height (NVS)
+        }
         state = new_state;
         if (state == Alarm && lastAlarm == 0) {  // Unknown
             send_line("$A");                     // Get last alarm

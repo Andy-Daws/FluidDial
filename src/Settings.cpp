@@ -5,6 +5,7 @@
 #include "FluidNCModel.h"  // inInches
 
 bool z_home_enable = false;
+bool z_jog_enable  = true;
 
 static nvs_handle_t settings_nvs = 0;
 
@@ -23,6 +24,10 @@ void load_global_settings() {
     nvs_get_i32(settings_nvs, "zHomeEnable", &v);  // left unchanged if never saved
     z_home_enable = v != 0;
 
+    v = z_jog_enable ? 1 : 0;
+    nvs_get_i32(settings_nvs, "zJogEnable", &v);
+    z_jog_enable = v != 0;
+
     v = inInches ? 1 : 0;
     nvs_get_i32(settings_nvs, "unitsInches", &v);
     inInches = v != 0;
@@ -32,6 +37,14 @@ void set_z_home_enable(bool enable) {
     z_home_enable = enable;
     if (open_settings()) {
         nvs_set_i32(settings_nvs, "zHomeEnable", enable ? 1 : 0);
+        nvs_commit(settings_nvs);
+    }
+}
+
+void set_z_jog_enable(bool enable) {
+    z_jog_enable = enable;
+    if (open_settings()) {
+        nvs_set_i32(settings_nvs, "zJogEnable", enable ? 1 : 0);
         nvs_commit(settings_nvs);
     }
 }

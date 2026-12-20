@@ -8,6 +8,10 @@
 #include "PauseHome.h"
 #include "DryRun.h"  // dryrun_abort()
 #include "Backup.h"  // backup_abort()
+#include "Drawing.h"
+#include "Text.h"
+
+extern int red_button_pin;  // Hardware2432.cpp
 
 #include <vector>
 
@@ -136,18 +140,32 @@ void dispatch_button(bool pressed, int button) {
 static constexpr uint32_t BUTTON_MODE_TIMEOUT_MS = 10000;
 static constexpr int      COUNTS_PER_DETENT      = 4;  // quadrature counts per wheel click
 
-static int      s_button_focus   = -1;  // ringed button, -1 = mode off
+// The ring moves over "slots": first the scene's own targets (focusTargets(),
+// e.g. the Jog screen's axis letters and Jog Rate button), then the three
+// on-screen buttons. s_focus is the slot, -1 = mode off.
+static int      s_focus          = -1;  // ringed slot, -1 = mode off
 static int      s_button_accum   = 0;   // encoder counts not yet a whole detent
 static uint32_t s_button_mode_ms = 0;   // last wheel activity in the mode
 
+static int scene_targets() {
+    return current_scene ? current_scene->focusTargets() : 0;
+}
+static int num_slots() {
+    return scene_targets() + 3;
+}
+
 int button_focus() {
-    return s_button_focus;
+    int e = scene_targets();
+    return s_focus >= e ? s_focus - e : -1;
+}
+int scene_focus() {
+    return (s_focus >= 0 && s_focus < scene_targets()) ? s_focus : -1;
 }
 
 // Scene change: mode off and the old scene's legends forgotten. No redraw
 // here: activate_scene() redraws the button strip right after.
 static void button_mode_scene_change() {
-    s_button_focus = -1;
+    s_focus        = -1;
     s_button_accum = 0;
     reset_button_legends();
 }
@@ -157,45 +175,65 @@ static bool button_usable(int i) {
     return current_scene && current_scene->buttonLook(i) != Scene::ButtonLook::Blanked &&
            current_scene->buttonLook(i) != Scene::ButtonLook::Hidden && button_has_legend(i);
 }
+static bool slot_usable(int slot) {
+    int e = scene_targets();
+    if (slot < e) {
+        return current_scene && current_scene->focusTargetUsable(slot);
+    }
+    return button_usable(slot - e);
+}
+
+// Redraw after the ring moved: the scene if the ring left or reached one of
+// its targets, and the button strip
+static void focus_changed(int old_slot) {
+    int e = scene_targets();
+    if ((old_slot >= 0 && old_slot < e) || (s_focus >= 0 && s_focus < e)) {
+        current_scene->reDisplay();
+    }
+    update_button_states();
+}
 
 static void button_mode_off() {
-    if (s_button_focus >= 0) {
-        s_button_focus = -1;
-        update_button_states();  // remove the ring
+    if (s_focus >= 0) {
+        int old = s_focus;
+        s_focus = -1;
+        focus_changed(old);  // remove the ring
     }
 }
 
-// Turn the mode on; false when this screen has no button to pick
+// Turn the mode on; false when this screen has nothing to pick
 static bool button_mode_on() {
     if (!current_scene || !current_scene->showButtons()) {
         return false;
     }
-    for (int i = 0; i < 3; i++) {
-        if (button_usable(i)) {
-            s_button_focus   = i;
+    for (int slot = 0; slot < num_slots(); slot++) {
+        if (slot_usable(slot)) {
+            s_focus          = slot;
             s_button_accum   = 0;
             s_button_mode_ms = millis();
-            update_button_states();  // draw the ring
+            focus_changed(-1);  // draw the ring
             return true;
         }
     }
     return false;
 }
 
-// Move the ring by steps usable buttons (negative = left), wrapping around
+// Move the ring by steps usable slots (negative = back), wrapping around
 static void button_mode_move(int steps) {
+    int old = s_focus;
+    int n   = num_slots();
     int dir = steps > 0 ? 1 : -1;
-    for (int n = steps > 0 ? steps : -steps; n > 0; n--) {
-        int next = s_button_focus;
-        for (int tries = 0; tries < 3; tries++) {
-            next = (next + dir + 3) % 3;
-            if (button_usable(next)) {
+    for (int k = steps > 0 ? steps : -steps; k > 0; k--) {
+        int next = s_focus;
+        for (int tries = 0; tries < n; tries++) {
+            next = (next + dir + n) % n;
+            if (slot_usable(next)) {
                 break;
             }
         }
-        s_button_focus = next;
+        s_focus = next;
     }
-    update_button_states();
+    focus_changed(old);
 }
 
 // Wheel turned while the mode is on
@@ -211,13 +249,21 @@ static void button_mode_encoder(int delta) {
 
 // Hand-wheel button pushed (not while the UI is locked)
 static void rotary_button_pressed() {
-    if (s_button_focus >= 0) {
-        int b = s_button_focus;
+    if (s_focus >= 0) {
+        int slot = s_focus;
+        int e    = scene_targets();
         button_mode_off();
-        if (button_usable(b)) {
-            dispatch_button(true, b);
-            dispatch_button(false, b);
+        if (slot_usable(slot)) {
+            if (slot < e) {
+                current_scene->onFocusTargetPress(slot);
+            } else {
+                dispatch_button(true, slot - e);
+                dispatch_button(false, slot - e);
+            }
         }
+        return;
+    }
+    if (current_scene->onRotaryButtonCapture()) {
         return;
     }
     if (!button_mode_on()) {
@@ -226,16 +272,17 @@ static void rotary_button_pressed() {
 }
 
 // End the mode after BUTTON_MODE_TIMEOUT_MS without wheel activity, or when
-// the screen no longer shows the buttons or the ringed button became unusable
+// the screen no longer shows the buttons or the ringed slot became unusable
 static void button_mode_poll() {
-    if (s_button_focus < 0) {
+    if (s_focus < 0) {
         return;
     }
-    if ((millis() - s_button_mode_ms) >= BUTTON_MODE_TIMEOUT_MS || !current_scene->showButtons() || ui_locked()) {
+    if (s_focus >= num_slots() || (millis() - s_button_mode_ms) >= BUTTON_MODE_TIMEOUT_MS ||
+        !current_scene->showButtons() || ui_locked()) {
         button_mode_off();
-    } else if (!button_usable(s_button_focus)) {
+    } else if (!slot_usable(s_focus)) {
         button_mode_move(1);  // e.g. the scene relabelled or blanked it
-        if (!button_usable(s_button_focus)) {
+        if (!slot_usable(s_focus)) {
             button_mode_off();
         }
     }
@@ -318,6 +365,34 @@ void service_redisplay() {
     }
 }
 
+// Red button held for RED_HOLD_POWER_OFF_MS = power off (deep sleep; a red
+// press powers it on again). Ported from dJOS1475/FluidDial-CYD. The press
+// itself has already sent Reset, so the machine is stopped first.
+static constexpr uint32_t RED_HOLD_POWER_OFF_MS = 5000;
+static bool               s_red_held            = false;
+static uint32_t           s_red_down_ms         = 0;
+
+static void power_off() {
+    drawBackground(BLACK);
+    drawMenuTitle("Powering Off");
+    centered_text("Release the red button", 110, WHITE, TINY);
+    refreshDisplay();
+    // Wait for the release: ext0 wakes on a LOW level, so sleeping with the
+    // button still down would wake it straight away.
+    while (digitalRead(red_button_pin) == LOW) {
+        delay(10);
+    }
+    drawBackground(BLACK);
+    drawMenuTitle("Powering Off");
+    centered_text("Press the red button", 110, LIGHTGREY, TINY);
+    centered_text("to power on", 135, LIGHTGREY, TINY);
+    refreshDisplay();
+    delay(1500);
+    display.setBrightness(0);
+    delay(100);
+    deep_sleep(0);  // never returns
+}
+
 void dispatch_events() {
     update_events();
     service_config_requests();
@@ -328,7 +403,7 @@ void dispatch_events() {
     if (encoderDelta) {
         oldEncoder = newEncoder;
 
-        if (s_button_focus >= 0) {
+        if (s_focus >= 0) {
             // Hand-wheel button mode: the wheel moves the ring, not the scene
             if (!ui_locked()) {
                 button_mode_encoder(encoderDelta);
@@ -347,6 +422,11 @@ void dispatch_events() {
     bool pressed;
     int  button;
     if (switch_button_touched(pressed, button)) {
+        if (button == 0) {
+            // Start / stop the power-off hold (not on the Button Test screen)
+            s_red_held    = pressed && !(current_scene && current_scene->capturesPhysicalButtons());
+            s_red_down_ms = millis();
+        }
         if (current_scene && current_scene->capturesPhysicalButtons()) {
             // Button Test: report the button only, send nothing to FluidNC
             current_scene->onPhysicalButton(button, pressed);
@@ -403,6 +483,10 @@ void dispatch_events() {
 #endif
         // The hard-wired buttons are not mapped to the scene button
         // handlers. The on-screen buttons still are (screen_button_touched()).
+    }
+    if (s_red_held && (millis() - s_red_down_ms) >= RED_HOLD_POWER_OFF_MS) {
+        s_red_held = false;
+        power_off();
     }
 
     if (!ui_locked()) {

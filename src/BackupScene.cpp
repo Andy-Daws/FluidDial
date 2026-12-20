@@ -13,8 +13,8 @@
 //      yellow button resumes it as usual.
 //   2. The wheel then steps through the code lines (spun quickly, 5 at a
 //      time), and the table follows with jog moves to the start of the
-//      chosen line, torch off. With a powered Z (Z Home Enabled on the
-//      Homing screen) Z first goes to the pierce height (pierce_height_mm).
+//      chosen line, torch off. With a powered Z (Z Axis Enabled on
+//      Plasma Setup) Z first goes to the pierce height (pierce_height_mm).
 //      The first click goes to the start of the line that was cutting.
 //   3. The physical yellow button restarts from there: the pendant reads
 //      the rest of the file from FluidNC, sends the G-code state at that

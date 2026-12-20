@@ -34,16 +34,22 @@ std::string gcode_clean(const std::string& raw);
 // Follow one raw file line
 void gstate_line(GState& s, const std::string& raw);
 
-// Pierce height, mm (work Z above the material surface), used by Backup when
-// the table has a powered Z (Z Home Enabled on the Homing screen). Not saved
-// yet: a settings screen will set it. Each time a file is opened to run
-// (the scan before Run, RunCode.cpp), a comment in its first 200 lines such
-// as "(Plasma pierce height 0.14)" sets it, in the file's units
-// ("(Units = inch)" or G20 there: inches).
+// Pierce height, mm (work Z above the material surface), used by Backup and
+// parking when the table has a powered Z (Z Axis Enabled on Plasma
+// Setup). Set on Plasma Setup and saved (PlasmaSettings.h).
 extern float pierce_height_mm;
 
-// Read a file's header for the pierce height: begin, then the first lines in
-// order, then end (which sets pierce_height_mm if a value was found).
+// Program header: each time a file is opened to run (the scan before Run,
+// RunCode.cpp) the saved plasma settings go back into use, then comments in
+// its first 200 lines replace them for that job (case ignored; spaces, '='
+// or ':' before the value):
+//   "pierce height 0.14"   pierce_height_mm, in the file's units
+//   "cut height 0.06"      cut_height_mm, in the file's units
+//   "torch delay 0.3"      torch_delay_s, seconds ("300 ms": milliseconds);
+//   "pierce delay 0.3"     the same
+//   "torch mode PWM"       torch_spindle: Relay, OnOff, PWM, PlasmaSpindle
+// File units: "(Units = inch)" or G20 there means inches, else mm.
+// begin, then the first lines in order, then end (which applies them).
 void header_begin();
 void header_line(const std::string& raw);
 void header_end();

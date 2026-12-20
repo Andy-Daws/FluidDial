@@ -223,6 +223,10 @@ public:
                     _phase   = Phase::Done;
                     speed_reset();
                     _message = _total_sent ? "" : "No G-code lines to run";
+                    if (_total_sent) {
+                        finished();  // the dry run ran to the end
+                        return;
+                    }
                 } else {
                     stop("Not enough memory to read the file", false);
                 }
@@ -312,6 +316,13 @@ public:
         }
     }
 
+    // The dry run ran to the end: back to the home screen. (A stop, an error
+    // or an alarm stays here, with its message.)
+    void finished() {
+        extern Scene menuScene;
+        activate_at_top_level(&menuScene);
+    }
+
     void onPoll() override {
         if (!active()) {
             return;
@@ -353,6 +364,8 @@ public:
                 _phase   = Phase::Done;
                 speed_reset();
                 _message.clear();
+                finished();  // the dry run ran to the end
+                return;
             } else {
                 // Part done and the machine stopped: read the next part
                 clear_lines();

@@ -3,8 +3,16 @@
 
 // Plasma settings, and how pausing a cut is handled.
 //
-// Not saved yet: a plasma setup screen will set them. The pierce height is
-// pierce_height_mm (GcodeState.h), also taken from a file's header.
+// Pierce height (pierce_height_mm, GcodeState.h), torch delay, torch mode and
+// cut height. The variables hold the values in use. Saved copies live in NVS
+// (namespace "plasma") and survive a restart:
+//   start-up         load_plasma_settings(): saved values into use
+//   Plasma Setup     a setting's screen changes the value in use; leaving the
+//                    screen saves it (save_plasma_setting())
+//   program loaded   use_saved_plasma_settings() first, then each setting the
+//                    program's header gives replaces the value in use for
+//                    that job (GcodeState.cpp); the saved values are kept
+//   a cut stops      the cut height measured during it is saved
 //
 // Pause: the physical yellow button sends FluidNC the safety-door command
 // (0x84) instead of a plain feed hold. FluidNC then runs its parking
@@ -16,7 +24,7 @@
 // FluidNC moves nothing while a job is held, so the parking sequence is the
 // only way Z can move during a pause. Its settings are written from the
 // pendant's variables before each job (plasma_config_for_run()):
-//   $/parking/enable              Z Home Enabled (a powered Z; parking also
+//   $/parking/enable              Z Axis Enabled (a powered Z; parking also
 //                                 needs Z homing in FluidNC's config)
 //   $/parking/target_mpos_mm      the pierce height, as a machine position
 //   $/parking/pullout_distance_mm large, so the lift always goes to the
@@ -38,8 +46,11 @@
 //   PlasmaSpindle:     no fixed wait; FluidNC waits for the arc-OK input
 //                      instead (its arc_wait_ms is the longest wait)
 enum class TorchSpindle : uint8_t { Relay, OnOff, PWM, PlasmaSpindle };
+constexpr int       NUM_TORCH_SPINDLES = 4;
 extern TorchSpindle torch_spindle;
-const char*         torch_spindle_name();  // its config.yaml section name
+const char*         torch_spindle_name();                // its config.yaml section name
+const char*         torch_spindle_name(TorchSpindle s);  // any type's name
+const char*         torch_spindle_label(TorchSpindle s); // shown on screen: "On / Off", "Plasma Spindle"
 
 // Torch light delay, seconds: after the torch is lit (resume from a pause,
 // restart from Backup) before the cut goes on. Default 0.25 s.
@@ -49,6 +60,16 @@ extern float torch_delay_s;
 // last status report while a job was moving. A restart from Backup lowers
 // Z to it after the torch delay.
 extern float cut_height_mm;
+
+// NVS keys (whole numbers, so no rounding drift):
+//   pierceUm   pierce_height_mm in micrometres
+//   delayMs    torch_delay_s in milliseconds
+//   torchMode  torch_spindle (0 Relay, 1 OnOff, 2 PWM, 3 PlasmaSpindle)
+//   cutUm      cut_height_mm in micrometres
+enum class PlasmaSetting : uint8_t { PierceHeight, TorchDelay, TorchMode, CutHeight };
+void load_plasma_settings();                // once at start-up; missing keys keep the defaults
+void save_plasma_setting(PlasmaSetting s);  // the value in use becomes the saved one
+void use_saved_plasma_settings();           // the saved values back into use
 
 // Write the parking and torch-delay settings to FluidNC. Call when Idle,
 // just before a job is started.

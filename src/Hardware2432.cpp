@@ -8,6 +8,7 @@
 #define LGFX_USE_V1
 #include <LovyanGFX.hpp>
 #include <driver/i2c.h>
+#include <driver/rtc_io.h>  // red-button wake from deep sleep
 
 #include "Hardware2432.hpp"
 #include "Drawing.h"
@@ -214,6 +215,9 @@ void init_capacitive_cyd() {
     red_button_pin    = GPIO_NUM_4;   // red, left: RGB LED Red
     centre_button_pin = GPIO_NUM_17;  // blue, centre: RGB LED Blue
     yellow_button_pin = GPIO_NUM_16;  // yellow, right: RGB LED Green
+    // deep_sleep() hands GPIO4 to the RTC controller as the wake source and
+    // nothing hands it back: release it so pinMode works after a wake.
+    rtc_gpio_deinit(GPIO_NUM_4);
     pinMode(red_button_pin, INPUT_PULLUP);
     pinMode(centre_button_pin, INPUT_PULLUP);
     pinMode(yellow_button_pin, INPUT_PULLUP);
@@ -250,6 +254,9 @@ void init_resistive_cyd() {
     red_button_pin    = GPIO_NUM_4;   // red, left: RGB LED Red
     centre_button_pin = GPIO_NUM_17;  // blue, centre: RGB LED Blue
     yellow_button_pin = GPIO_NUM_16;  // yellow, right: RGB LED Green
+    // deep_sleep() hands GPIO4 to the RTC controller as the wake source and
+    // nothing hands it back: release it so pinMode works after a wake.
+    rtc_gpio_deinit(GPIO_NUM_4);
     pinMode(red_button_pin, INPUT_PULLUP);
     pinMode(centre_button_pin, INPUT_PULLUP);
     pinMode(yellow_button_pin, INPUT_PULLUP);
@@ -478,7 +485,18 @@ void redrawButtons() {
             // No button: the scene's value in its place
             drawn_values[i] = current_scene ? current_scene->buttonValue(i) : "";
             extern const GFXfont* font[];  // Text.cpp
-            display.setFont(font[MEDIUM]);
+            // Largest font that fits the button's space: MEDIUM is too wide
+            // for "100%", whose "%" was cut off by the next button's box
+            static constexpr int VALUE_MARGIN = 4;
+            fontnum_t            fn           = MEDIUM;
+            display.setFont(font[fn]);
+            for (fontnum_t smaller : { SMALL, TINY }) {
+                if (display.textWidth(drawn_values[i].c_str()) <= button_w - VALUE_MARGIN) {
+                    break;
+                }
+                fn = smaller;
+                display.setFont(font[fn]);
+            }
             display.setTextColor(WHITE, BLACK);
             display.setTextDatum(middle_center);
             display.drawString(drawn_values[i].c_str(), position.x + button_half_wh, position.y + button_half_wh);
@@ -811,4 +829,18 @@ bool battery_charging() {
     return cached == 1;
 }
 
-void deep_sleep(int us) {}
+// Power off: ESP32 deep sleep, woken by the red button (GPIO4, LOW when
+// pressed). GPIO4 is RTC-capable; the blue (17) and yellow (16) button pins are
+// not, so they can't wake it. Waking is a full reboot, not a resume.
+// Ported from dJOS1475/FluidDial-CYD.
+void deep_sleep(int us) {
+    rtc_gpio_init(GPIO_NUM_4);
+    rtc_gpio_set_direction(GPIO_NUM_4, RTC_GPIO_MODE_INPUT_ONLY);
+    rtc_gpio_pullup_en(GPIO_NUM_4);
+    rtc_gpio_pulldown_dis(GPIO_NUM_4);
+    esp_sleep_enable_ext0_wakeup(GPIO_NUM_4, 0);  // LOW = pressed = wake
+    if (us > 0) {
+        esp_sleep_enable_timer_wakeup((uint64_t)us);
+    }
+    esp_deep_sleep_start();  // never returns
+}

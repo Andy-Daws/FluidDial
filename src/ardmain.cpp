@@ -13,6 +13,7 @@
 #include "ESPNowPairingScene.h"
 #include "OTAScene.h"
 #include "Settings.h"
+#include "PlasmaSettings.h"  // load_plasma_settings()
 extern Scene firstBootScene;
 static bool _wifi_initialized  = false;
 static bool _first_boot_active = false;
@@ -49,6 +50,7 @@ void first_boot_complete() {
 void setup() {
     init_system();
     load_global_settings();  // Settings.h: z_home_enable, ...
+    load_plasma_settings();  // PlasmaSettings.h: pierce height, torch delay, ...
 
     display.setBrightness(brightnessScene.getBrightness());
 

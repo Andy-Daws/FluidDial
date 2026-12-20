@@ -10,6 +10,7 @@
 #include "e4math.h"
 #include "ZSafe.h"  // Z step cap, Z never jogs Dynamic
 #include "System.h"  // dbg_printf()
+#include "Settings.h"  // z_home_enable
 
 //   Jog tracing — enable with -DJOG_TRACE
 //   flow: 0=Blocking(UART) 1=Timed(ESP-NOW horizon) 2=Window(Telnet ok-count)
@@ -221,10 +222,24 @@ public:
 
     int axis_column_w() { return display_short_side() / num_axes(); }
 
-    // Axes shown in the letter row: the first shown_axes() axes. A derived
-    // scene may show fewer (the Homing scene hides Z). The column width stays
-    // the same (spacing for all axes) and the shown letters are centred.
-    virtual int shown_axes() { return num_axes(); }
+    // Axes shown in the letter row: the first shown_axes() axes. The Jog
+    // screen hides Z when Z Jog is disabled (Plasma Setup > Z Jog); the
+    // Homing screen when Z Axis is disabled (HomingScene.cpp). The column
+    // width stays the same (spacing for all axes) and the shown letters are
+    // centred.
+    virtual bool show_z() { return z_jog_enable; }
+    int shown_axes() {
+        int n = num_axes();
+        return (show_z() || n < 2) ? n : 2;
+    }
+    // A hidden axis must not stay selected (the hand wheel would jog it).
+    // If nothing shown is left selected, select X.
+    void drop_hidden_axes() {
+        _selected_mask &= (1 << shown_axes()) - 1;
+        if (_selected_mask == 0) {
+            _selected_mask = 1 << 0;
+        }
+    }
     int         axis_row_left() { return (display_short_side() - shown_axes() * axis_column_w()) / 2; }
     int         axis_center_x(int axis) { return axis_row_left() + axis_column_w() * axis + axis_column_w() / 2; }
     // Shown axis under a touch at x, or -1
@@ -344,6 +359,53 @@ public:
             canvas.drawString(axisNumToCStr(axis), axis_center_x(axis), AXIS_ROW_Y);
         }
         canvas.setTextSize(1);  // other drawing assumes unscaled text
+        drawFocusRing();
+    }
+
+    // ── Hand-wheel ring (Scene.cpp) ─────────────────────────────────────────
+    // Push the hand-wheel button: the ring goes round X, Y, (Z,) Jog Rate,
+    // then the three buttons. A second push picks the ringed one: an axis
+    // letter selects that axis only (as a tap); Jog Rate starts or ends a
+    // rate change (as a tap). Scenes without the Jog Rate button ring the
+    // axes only. While a rate is being changed, a push stores it.
+    static constexpr int FOCUS_RING_R = 34;  // round an axis letter
+
+    int focusTargets() override { return shown_axes() + (has_jog_rate_button() ? 1 : 0); }
+    bool focusTargetUsable(int k) override {
+        if (k < shown_axes()) {
+            return can_jog() && state != Alarm && !_cancelling;
+        }
+        return true;  // Jog Rate
+    }
+    void onFocusTargetPress(int k) override {
+        if (k < shown_axes()) {
+            if (can_jog() && state != Jog && !_cancelling) {
+                _selected_mask = 1 << k;
+                reDisplay();
+            }
+            return;
+        }
+        if (state != Jog && !_cancelling) {
+            onPinkButtonPress();
+        }
+    }
+    bool onRotaryButtonCapture() override {
+        if (_rate_edit) {
+            onPinkButtonPress();  // store the shown rate
+            return true;
+        }
+        return false;
+    }
+    void drawFocusRing() {
+        int k = scene_focus();
+        if (k < 0 || state == Alarm) {
+            return;
+        }
+        if (k < shown_axes()) {
+            int x = axis_center_x(k);
+            canvas.drawCircle(x, AXIS_ROW_Y, FOCUS_RING_R, WHITE);
+            canvas.drawCircle(x, AXIS_ROW_Y, FOCUS_RING_R - 1, WHITE);
+        }
     }
 
     void reDisplay() {
@@ -372,6 +434,10 @@ public:
             drawAxisLetters();
         }
         drawPinkButton();
+        if (scene_focus() == shown_axes()) {  // Jog Rate ringed (hand wheel)
+            canvas.drawCircle(PINK_BTN_X, PINK_BTN_Y, PINK_BTN_RADIUS + 3, WHITE);
+            canvas.drawCircle(PINK_BTN_X, PINK_BTN_Y, PINK_BTN_RADIUS + 2, WHITE);
+        }
         // Purple "Back", green "Toggle" (Dynamic/Precise jog mode),
         // orange (centre) "Zero All" (zeros X, Y and Z)
         drawButtonLegends("Back", "Toggle", _zeroed_shown ? "Zeroed" : "Zero All");
@@ -439,6 +505,7 @@ public:
     void onEntry(void* arg) override {
         refresh_units();
         load_settings();
+        drop_hidden_axes();  // Z Jog may have been disabled on Plasma Setup
         _jog_session    = false;
         _jog_done_shown = false;
     }

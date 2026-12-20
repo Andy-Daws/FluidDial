@@ -5,10 +5,14 @@
 
 // Z home enable: whether the Z axis is homed. Default off.
 // Saved as NVS key "zHomeEnable" (1 = on, 0 = off).
-// Toggled and shown by the label on the Homing scene. When off, the Homing
-// scene shows only X and Y and its Home button sends "$HXY"; when on, it
-// shows X, Y and Z and sends "$H".
+// Set on Plasma Setup > Z Axis. When off, the Homing scene shows only X and
+// Y and its Home button sends "$HXY"; when on, it shows X, Y and Z and sends
+// "$H".
 extern bool z_home_enable;
+
+// Z jog enable: whether the Jog scene shows (and so can jog) Z. Default on.
+// Saved as NVS key "zJogEnable". Set on Plasma Setup > Z Jog.
+extern bool z_jog_enable;
 
 // Pendant units: inInches (FluidNCModel.h). Saved as NVS key "unitsInches"
 // (1 = inches, 0 = mm), default mm. Toggled by the orange "mm/in" button on
@@ -17,3 +21,4 @@ void set_pendant_inches(bool inches);  // sets inInches and saves it
 
 void load_global_settings();
 void set_z_home_enable(bool enable);  // sets the flag and saves it
+void set_z_jog_enable(bool enable);   // sets the flag and saves it

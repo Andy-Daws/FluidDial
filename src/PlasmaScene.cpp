@@ -85,7 +85,21 @@ public:
         ackBeep();
     }
 
+    // A job that runs to the end (no longer running, machine Idle) goes back
+    // to the home screen. An abort goes there already (abortReset()); a job
+    // that ends in an Alarm stays here so the alarm can be seen.
+    bool _was_running = false;
+
+    void onEntry(void* arg) override { _was_running = jobRunning(); }
+
     void onPoll() override {
+        bool running = jobRunning();
+        if (_was_running && !running && state == Idle && !_abort_pending) {
+            _was_running = false;
+            activate_at_top_level(&menuScene);
+            return;
+        }
+        _was_running = running;
         if (!_abort_pending) {
             return;
         }
@@ -122,12 +136,18 @@ public:
 
     void onStateChange(state_t old_state) override { request_redisplay(); }
 
-    // The right (Abort) button is drawn red in every state (data/red_button.png);
+    // Something for Abort to stop (see onGreenButtonPress())
+    bool can_abort() {
+        return state == Cycle || state == Hold || state == DoorOpen || state == DoorClosed || state == Homing || state == Jog;
+    }
+
+    // The right (Abort) button is drawn red (data/red_button.png) while there
+    // is something to abort, greyed with no legend otherwise (Idle, Alarm);
     // the left (Back) one blanked while a job runs; the centre one greyed
     // unless it is Backup (job paused) or Setup (Idle)
     ButtonLook buttonLook(int i) override {
         if (i == 2) {
-            return ButtonLook::Red;
+            return can_abort() ? ButtonLook::Red : ButtonLook::Blanked;
         }
         if (i == 1 && !job_paused() && state != Idle) {
             return ButtonLook::Blanked;
@@ -150,7 +170,7 @@ public:
         drawStatus();
         drawProgressBar(66);  // job %, just below the status bar
         drawRunningCode(CODE_Y);
-        drawButtonLegends(jobRunning() ? "" : "Back", "Abort", job_paused() ? "Backup" : state == Idle ? "Setup" : "", ORANGE, RED);  // right legend in red
+        drawButtonLegends(jobRunning() ? "" : "Back", can_abort() ? "Abort" : "", job_paused() ? "Backup" : state == Idle ? "Setup" : "", ORANGE, RED);  // right legend in red
         drawError();
         refreshDisplay();
         update_button_states();  // blank / restore Back as the job starts / ends, Backup as it pauses / resumes
