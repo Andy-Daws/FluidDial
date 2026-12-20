@@ -454,7 +454,8 @@ static Scene::ButtonLook button_look(int i) {
     }
     return current_scene ? current_scene->buttonLook(i) : Scene::ButtonLook::Normal;
 }
-static int drawn_looks[n_buttons] = { -1, -1, -1 };  // as last drawn; -1 = not drawn yet
+static int         drawn_looks[n_buttons] = { -1, -1, -1 };  // as last drawn; -1 = not drawn yet
+static std::string drawn_values[n_buttons];                 // Hidden buttons' text as last drawn
 static int drawn_focus             = -1;                // button_focus() as last drawn
 
 void redrawButtons() {
@@ -466,6 +467,17 @@ void redrawButtons() {
         Scene::ButtonLook look     = button_look(i);
         drawn_looks[i]             = (int)look;
         display.fillRect(position.x, position.y, button_w, button_h, BLACK);
+        drawn_values[i].clear();
+        if (show && look == Scene::ButtonLook::Hidden) {
+            // No button: the scene's value in its place
+            drawn_values[i] = current_scene ? current_scene->buttonValue(i) : "";
+            extern const GFXfont* font[];  // Text.cpp
+            display.setFont(font[MEDIUM]);
+            display.setTextColor(WHITE, BLACK);
+            display.setTextDatum(middle_center);
+            display.drawString(drawn_values[i].c_str(), position.x + button_half_wh, position.y + button_half_wh);
+            continue;
+        }
         if (show) {
             int fill = look == Scene::ButtonLook::Blanked  ? DARKGREY
                        : look == Scene::ButtonLook::Blue   ? BUTTON_BLUE
@@ -511,7 +523,9 @@ void update_button_states() {
         return;
     }
     for (int i = 0; i < n_buttons; i++) {
-        if ((int)button_look(i) != drawn_looks[i]) {
+        Scene::ButtonLook look = button_look(i);
+        if ((int)look != drawn_looks[i] ||
+            (look == Scene::ButtonLook::Hidden && current_scene->buttonValue(i) != drawn_values[i])) {
             redrawButtons();
             return;
         }

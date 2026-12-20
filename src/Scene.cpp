@@ -144,7 +144,8 @@ static void button_mode_scene_change() {
 
 // Button i can be picked: not blanked (lockout, or the scene greys it) and labelled
 static bool button_usable(int i) {
-    return current_scene && current_scene->buttonLook(i) != Scene::ButtonLook::Blanked && button_has_legend(i);
+    return current_scene && current_scene->buttonLook(i) != Scene::ButtonLook::Blanked &&
+           current_scene->buttonLook(i) != Scene::ButtonLook::Hidden && button_has_legend(i);
 }
 
 static void button_mode_off() {

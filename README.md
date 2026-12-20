@@ -136,7 +136,7 @@ A **dry run** of a G-code file with the torch kept off. Opened by orange Simulat
 
 The pendant streams the file to FluidNC itself, line by line, instead of running it from the SD card, and leaves out every **M3 / M4** (torch on) and **S** word, so the file cannot fire the torch. Motion, dwells and M5 are kept; comments, spaces, `$` lines and `%` lines are left out. The machine moves through the whole path. FluidNC only answers `$File/ShowSome` when Idle, so the lines are read before they are sent, as many as fit in memory; a larger file runs in parts, stopping briefly while the next part is read.
 
-Shows the progress bar and the running code as on the Plasma screen. Buttons: green (centre) **Run**; yellow (right) **Pause**, then **Resume**; purple Back, disabled while the dry run goes, except when paused, where it is **Stop** (Reset). The dry run also stops at once on Alarm, on the red Reset button, on an error reply to a line, or if the connection drops.
+Shows the progress bar and the running code as on the Plasma screen. Buttons: green (centre) **Run**, which while the dry run goes is replaced by the **Speed** (FluidNC's feed override, 25% to 200% in 25% steps with the hand wheel, which does nothing past either end; 200% is FluidNC's ceiling; back to 100% when the dry run ends); yellow (right) **Pause**, then **Resume**; purple Back, which turns into a red **Stop** while the dry run goes (a Reset once lines are being sent). The dry run also stops at once on Alarm, on the red Reset button, on an error reply to a line, or if the connection drops.
 
 Dry runs are only as safe as the file: a torch fired any other way (a digital output such as M62/M64, a macro) is not removed.
 

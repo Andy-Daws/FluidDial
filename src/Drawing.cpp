@@ -428,13 +428,13 @@ bool button_has_legend(int i) {
     return !s_legends_drawn || (i >= 0 && i < 3 && s_legend_set[i]);
 }
 
-void drawButtonLegends(const char* purple, const char* green, const char* orange, int centreColor, int greenColor) {
+void drawButtonLegends(const char* purple, const char* green, const char* orange, int centreColor, int greenColor, int purpleColor) {
     s_legends_drawn = true;
     s_legend_set[0] = purple && *purple;
     s_legend_set[1] = orange && *orange;
     s_legend_set[2] = green && *green;
 
-    text(purple, round_display ? 50 : 10, side_button_line(), PURPLE, TINY, middle_left);
+    text(purple, round_display ? 50 : 10, side_button_line(), purpleColor, TINY, middle_left);
 
     // Green (right): one line right-aligned, or two lines (with '\n')
     // centred on each other, the wider line right-aligned

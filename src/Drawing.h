@@ -93,7 +93,7 @@ void drawOutlinedRect(Point xy, int width, int height, int bgcolor, int outlinec
 
 // centreColor: colour of the centre legend (ORANGE, or BUTTON_BLUE where the
 // centre button is drawn blue)
-void drawButtonLegends(const char* purple, const char* green, const char* orange, int centreColor = ORANGE, int greenColor = GREEN);
+void drawButtonLegends(const char* purple, const char* green, const char* orange, int centreColor = ORANGE, int greenColor = GREEN, int purpleColor = PURPLE);
 // Legends as last drawn by the current scene, for the hand-wheel button mode:
 // button_has_legend(i) is true when on-screen button i (0 purple, 1 orange,
 // 2 green) has a label, or when the scene draws no legends at all.

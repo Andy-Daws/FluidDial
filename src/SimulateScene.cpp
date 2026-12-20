@@ -23,6 +23,7 @@
 #include "Scene.h"
 #include "FileParser.h"  // request_file_preview(), fileInfo
 #include "DryRun.h"
+#include "FluidNCModel.h"  // myFro (FluidNC's feed override)
 #include <deque>
 #include <string>
 #include <cctype>
@@ -127,6 +128,18 @@ class SimulateScene : public Scene {
     bool     _await_ok    = false;  // a part is read: start sending once the read's "ok" is in
     uint32_t _last_draw   = 0;
 
+    // Speed: FluidNC's feed override, set with the hand wheel while the dry
+    // run goes and shown in place of the centre button: 25% steps from 25%
+    // to 200%; past either end the wheel does nothing. 200% is FluidNC's
+    // ceiling (FeedOverride::Max; the figure is a byte, so never above 255).
+    // FluidNC itself steps by 10% and 1%: a 25% step is 2 x 10% + 5 x 1%.
+    static constexpr int      SPEED_STEP    = 25;
+    static constexpr int      SPEED_MIN     = 25;
+    static constexpr int      SPEED_MAX     = 200;
+    static constexpr uint32_t SPEED_SYNC_MS = 1500;  // after a wheel change, trust our figure this long
+    int      _speed         = 100;
+    uint32_t _speed_changed = 0;
+
     static SimulateScene* _self;  // for drawCodeRows()'s line source
 
 public:
@@ -167,6 +180,7 @@ public:
         }
         clear_lines();
         reset_window();
+        speed_reset();
         _await_ok    = false;
         _phase       = Phase::Stopped;
         _message     = why;
@@ -207,6 +221,7 @@ public:
             if (count() == 0) {
                 if (_eof) {
                     _phase   = Phase::Done;
+                    speed_reset();
                     _message = _total_sent ? "" : "No G-code lines to run";
                 } else {
                     stop("Not enough memory to read the file", false);
@@ -336,6 +351,7 @@ public:
             if (_phase == Phase::Finishing) {
                 clear_lines();
                 _phase   = Phase::Done;
+                speed_reset();
                 _message.clear();
             } else {
                 // Part done and the machine stopped: read the next part
@@ -363,19 +379,18 @@ public:
         _sent_bytes  = 0;
         _bad_line.clear();
         _await_ok    = false;
+        speed_reset();  // start at 100%
         _phase       = Phase::Loading;
         _message     = "Reading file...";
         request_chunk();
     }
 
-    // Purple: Back; while the dry run goes it is disabled, except when
-    // paused (Hold), where it is Stop
+    // Purple: Back; while the dry run goes it is a red Stop (a Reset
+    // once lines are being sent: it halts the motion at once)
     void onPurpleButtonPress() override {
         if (active()) {
-            if (state == Hold) {
-                stop("Stopped", true);
-                ackBeep();
-            }
+            stop("Stopped", streaming());
+            ackBeep();
             return;
         }
         pop_scene();
@@ -407,15 +422,53 @@ public:
         ackBeep();
     }
 
+    // Back to 100%, so a later Plasma run is not left at a dry run's speed
+    void speed_reset() {
+        fnc_realtime(FeedOvrReset);
+        _speed         = 100;
+        _speed_changed = millis();
+    }
+
+    // The hand wheel sets the speed while the dry run goes
+    void onEncoder(int delta) override {
+        if (!active()) {
+            return;
+        }
+        int target = _speed + delta * SPEED_STEP;
+        target     = target < SPEED_MIN ? SPEED_MIN : target > SPEED_MAX ? SPEED_MAX : target;
+        if (target == _speed) {
+            return;  // at the end of the range: no effect
+        }
+        int change = target - _speed;
+        int sign   = change < 0 ? -1 : 1;
+        int coarse = (change * sign) / 10;
+        int fine   = (change * sign) % 10;
+        for (int i = 0; i < coarse; ++i) {
+            fnc_realtime(sign > 0 ? FeedOvrCoarsePlus : FeedOvrCoarseMinus);
+        }
+        for (int i = 0; i < fine; ++i) {
+            fnc_realtime(sign > 0 ? FeedOvrFinePlus : FeedOvrFineMinus);
+        }
+        _speed         = target;
+        _speed_changed = millis();
+        update_button_states();  // the figure in place of the centre button
+        request_redisplay();
+    }
+
+    // Shown in place of the centre button while it is Hidden
+    std::string buttonValue(int i) override {
+        return i == 1 ? std::to_string(_speed) + "%" : "";
+    }
+
     ButtonLook buttonLook(int i) override {
         if (i == 1) {
-            return ButtonLook::Green;
+            return active() ? ButtonLook::Hidden : ButtonLook::Green;  // speed in its place
         }
         if (i == 2) {
             return ButtonLook::Yellow;
         }
-        if (i == 0 && active() && state != Hold) {
-            return ButtonLook::Blanked;
+        if (i == 0 && active()) {
+            return ButtonLook::Red;  // Stop
         }
         return ButtonLook::Normal;
     }
@@ -439,6 +492,10 @@ public:
     // Status reports arrive here: count fresh Idle ones while the last lines
     // of a part run out (see onPoll())
     void onDROChange() override {
+        // FluidNC's own figure, once the wheel has been still a while
+        if (active() && myFro != _speed && millis() - _speed_changed > SPEED_SYNC_MS) {
+            _speed = myFro;
+        }
         if ((_phase == Phase::Draining || _phase == Phase::Finishing) && _outstanding == 0) {
             _idle_seen = state == Idle ? _idle_seen + 1 : 0;
         }
@@ -492,13 +549,13 @@ public:
             centered_text(_message.c_str(), MSG_Y, _phase == Phase::Stopped ? RED : LIGHTGREY, TINY);
         }
 
-        const char* back  = active() ? (state == Hold ? "Stop" : "") : "Back";
-        const char* run   = (!active() && state == Idle && !_file.empty()) ? "Run" : "";
+        const char* back  = active() ? "Stop" : "Back";
+        const char* run   = active() ? "Speed" : (state == Idle && !_file.empty()) ? "Run" : "";
         const char* pause = streaming() ? (state == Hold ? "Resume" : "Pause") : "";
-        drawButtonLegends(back, pause, run, GREEN, YELLOW);
+        drawButtonLegends(back, pause, run, active() ? WHITE : GREEN, YELLOW, active() ? RED : PURPLE);
         drawError();
         refreshDisplay();
-        update_button_states();  // Back blanked / restored as the dry run starts / ends
+        update_button_states();  // Back <-> red Stop, Run <-> speed, as the dry run starts / ends
         _last_draw = millis();
     }
 };

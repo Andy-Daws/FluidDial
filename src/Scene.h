@@ -68,9 +68,12 @@ public:
     //   Red     - red, data/red_button.png
     //   Green   - green, data/green_button.png
     //   Yellow  - yellow, data/yellow_button.png
+    //   Hidden  - no button: buttonValue(i) is shown in its place
     // After a change, call update_button_states() (System.h) to redraw.
-    enum class ButtonLook { Normal, Blanked, Blue, Red, Green, Yellow };
+    enum class ButtonLook { Normal, Blanked, Blue, Red, Green, Yellow, Hidden };
     virtual ButtonLook buttonLook(int i) { return ButtonLook::Normal; }
+    // The text shown where a Hidden button would be (redrawn when it changes)
+    virtual std::string buttonValue(int i) { return ""; }
 
     virtual void onFileLines(int firstline, const std::vector<std::string>& lines) {}
     virtual void onFilesList() {}
