@@ -467,17 +467,21 @@ void redrawButtons() {
         drawn_looks[i]             = (int)look;
         display.fillRect(position.x, position.y, button_w, button_h, BLACK);
         if (show) {
-            int fill = look == Scene::ButtonLook::Blanked ? DARKGREY
-                       : look == Scene::ButtonLook::Blue  ? BUTTON_BLUE
-                       : look == Scene::ButtonLook::Red   ? RED
-                                                          : button_colors[i];
+            int fill = look == Scene::ButtonLook::Blanked  ? DARKGREY
+                       : look == Scene::ButtonLook::Blue   ? BUTTON_BLUE
+                       : look == Scene::ButtonLook::Red    ? RED
+                       : look == Scene::ButtonLook::Green  ? GREEN
+                       : look == Scene::ButtonLook::Yellow ? YELLOW
+                                                           : button_colors[i];
             display.fillCircle(position.x + button_half_wh, position.y + button_half_wh, 28, fill);
             if (look != Scene::ButtonLook::Blanked) {
-                const char* filename = look == Scene::ButtonLook::Blue ? "/blue_button.png"
-                                       : look == Scene::ButtonLook::Red ? "/red_button.png"
-                                       : (i == 0)                      ? "/purple_button.png"
-                                       : (i == 1)                      ? "/orange_button.png"
-                                                                       : "/green_button.png";
+                const char* filename = look == Scene::ButtonLook::Blue     ? "/blue_button.png"
+                                       : look == Scene::ButtonLook::Red    ? "/red_button.png"
+                                       : look == Scene::ButtonLook::Green  ? "/green_button.png"
+                                       : look == Scene::ButtonLook::Yellow ? "/yellow_button.png"
+                                       : (i == 0)                          ? "/purple_button.png"
+                                       : (i == 1)                          ? "/orange_button.png"
+                                                                           : "/green_button.png";
                 // The .raw copy (tools/png2raw.py) needs no PNG decoder and
                 // its ~43 KB of heap; opaque, as the image covers the fill
                 // circle and its soft edge lies on the black outside it

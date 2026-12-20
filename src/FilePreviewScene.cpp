@@ -3,7 +3,9 @@
 
 // Preview: opened from Files with green "Load" on a file. Shows 7 lines of
 // the G-code (fetched from FluidNC with $File/ShowSome), scrolled with the
-// hand wheel; green "Run" starts the job and Status replaces this screen.
+// hand wheel; green "Run" starts the job and Plasma replaces this screen.
+// Orange "Simulate" opens the Simulate screen (Back there returns here).
+// (Delete is on the Files screen's orange button.)
 
 #include <string>
 #include "Scene.h"
@@ -13,7 +15,7 @@
 #include <cstring>
 
 extern Scene          plasmaScene;
-extern Scene          confirmScene;
+extern Scene          simulateScene;
 extern const GFXfont* font[];  // Text.cpp
 
 class FilePreviewScene : public Scene {
@@ -40,7 +42,7 @@ class FilePreviewScene : public Scene {
 
     // Run first reads the whole file into RunCode (code lines only, for the
     // running-code display on Plasma), SCAN_CHUNK lines per request, and
-    // only then sends $SD/Run. Purple cancels the reading.
+    // only then sends $SD/Run. Purple cancels the reading and goes back to Files.
     static const int      SCAN_CHUNK      = 50;  // lines per request: each chunk is held in RAM while added
     static const uint32_t SCAN_TIMEOUT_MS = 5000;  // no reply to a chunk
     bool                  _scanning       = false;
@@ -68,19 +70,7 @@ public:
         request_file_preview(_filename.c_str(), _firstline, _nlines);
     }
 
-    // Set while ConfirmScene asks about Delete, so its reply is not
-    // mistaken for a new file name when it pops back here
-    bool        _confirming_delete = false;
-    std::string _confirm_msg;
-
     void onEntry(void* arg) {
-        if (_confirming_delete) {
-            _confirming_delete = false;
-            if (arg && strcmp((const char*)arg, "Confirmed") == 0) {
-                deleteAndReturn();
-            }
-            return;
-        }
         if (arg) {
             // A new file: start at its top, with nothing left from the last one
             _filename = (char*)arg;
@@ -171,26 +161,13 @@ public:
         }
     }
 
-    // Orange = Delete: ask first, then remove the file from FluidNC's SD card
-    void onDialButtonPress() {
+    // Orange = Simulate: open the Simulate screen; its Back returns here
+    void onDialButtonPress() override {
         if (state != Idle || _scanning) {
             return;
         }
-        size_t      slash = _filename.rfind('/');
-        std::string base  = slash == std::string::npos ? _filename : _filename.substr(slash + 1);
-        _confirm_msg       = "Delete file?\n" + base;
-        _confirming_delete = true;
         ackBeep();
-        push_scene(&confirmScene, (void*)_confirm_msg.c_str());
-    }
-
-    // Send the delete, then back to Files with its list read again
-    void deleteAndReturn() {
-        _needlines = false;
-        _fetch_due = false;
-        request_file_delete(_filename.c_str());
-        fileVector.clear();  // Files' onEntry re-reads the folder when this is empty
-        pop_scene();
+        push_scene(&simulateScene, (void*)_filename.c_str());  // the file to dry-run
     }
 
     void onEncoder(int delta) override {
@@ -201,9 +178,11 @@ public:
 
     void onPurpleButtonPress() {
         if (_scanning) {
+            // Cancel while the file is read for Run: nothing is run, and
+            // the screen goes back to Files (as Back would), not the Preview
             scan_cancel();
             ackBeep();
-            reDisplay();
+            pop_scene();
             return;
         }
         if (state == Idle) {
@@ -275,7 +254,7 @@ public:
             centered_text("File Preview", 145, WHITE, SMALL);
         }
 
-        drawButtonLegends(purpleLabel, grnLabel, state == Idle ? "Delete" : "");
+        drawButtonLegends(purpleLabel, grnLabel, state == Idle ? "Simulate" : "");
         drawStatusSmall(21);
         refreshDisplay();
     }

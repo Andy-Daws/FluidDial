@@ -5,6 +5,7 @@
 
 class ConfigItem;
 extern std::vector<ConfigItem*> configRequests;
+void config_request_error(int error);  // FluidNC answered "error:N" (from show_error())
 void service_config_requests();
 void clear_config_requests();
 

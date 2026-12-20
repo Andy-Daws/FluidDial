@@ -67,7 +67,12 @@ void drawBackground(int color);
 void drawStatus(bool jog_as_idle = false);
 void drawStatusTiny(int y);
 void drawStatusSmall(int y);
-void drawProgressBar(int y);  // job % bar across the screen, y = top
+// Job % bar across the screen, y = top; percent < 0: FluidNC's SD job %
+void drawProgressBar(int y, int percent = -1);
+void drawRunningCode(int y);  // 5 rows of the running G-code, current one highlighted, y = top
+// The 5 code rows from any source: line(i) gives line i of n, cur is the
+// current one (highlighted); after_last, if not null, is shown after line n-1
+void drawCodeRows(int y, int cur, int n, std::string (*line)(int), const char* after_last);
 void drawStatusBox(LGFX_Sprite& dst, int x, int y, int width, int height, fontnum_t stateFont, fontnum_t linkFont);
 
 void drawFilledCircle(int x, int y, int radius, int fillcolor);

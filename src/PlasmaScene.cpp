@@ -118,77 +118,15 @@ public:
     // Status reports (job %) arrive here
     void onDROChange() override { reDisplay(); }
 
-    // Running code, below the progress bar: the line FluidNC read last
-    // (highlighted), one before it and three after. Only G-code lines are
-    // listed; blank and comment-only lines were left out when the file was
-    // read (RunCode.h). FluidNC reads ahead of the motion, so the highlighted
-    // line can be a few moves ahead of the torch.
-    static const int CODE_Y     = 90;   // top of the first row
-    static const int CODE_ROW   = 22;   // row pitch
-    static const int CODE_X     = 8;
-    static const int CODE_W     = 240 - 2 * CODE_X;
-    static const int CODE_ROWS  = 5;
-    static const int CODE_FOCUS = 1;    // row of the current line
-
-    void drawRunningCode() {
-        extern const GFXfont* font[];  // Text.cpp
-        int mid = CODE_Y + (CODE_ROWS * CODE_ROW) / 2;
-        if (!myJobActive || !myJobFile[0]) {
-            centered_text("No job running", mid, DARKGREY, TINY);
-            return;
-        }
-        if (!runcode_matches(myJobFile)) {
-            // Started some other way (not Run on the pendant's Preview)
-            centered_text("Code not loaded", mid, DARKGREY, TINY);
-            return;
-        }
-        uint32_t pos = (uint32_t)(myJobPercent * runcode_file_size() / 100.0f + 0.5f);
-        int      cur = runcode_index_at(pos);
-        if (cur < 0) {
-            cur = 0;  // nothing read yet: the first line is next
-        }
-        int n = runcode_count();
-        if (n == 0) {
-            // Nothing kept: say why (the free memory when Run was pressed)
-            if (runcode_truncated()) {
-                centered_text("Code not loaded: low memory", mid - 10, DARKGREY, TINY);
-                centered_text((std::to_string(runcode_start_free() / 1024) + " KB free").c_str(), mid + 12, DARKGREY, TINY);
-            } else {
-                centered_text("No G-code lines in file", mid, DARKGREY, TINY);
-            }
-            return;
-        }
-        canvas.setFont(font[TINY]);  // auto_text() measures with the current font
-        for (int r = 0; r < CODE_ROWS; ++r) {
-            int i = cur - CODE_FOCUS + r;
-            int y = CODE_Y + r * CODE_ROW;
-            if (i < 0) {
-                continue;
-            }
-            if (i >= n) {
-                if (i == n && runcode_truncated()) {
-                    centered_text("(rest of file not loaded)", y + CODE_ROW / 2, DARKGREY, TINY);
-                }
-                break;
-            }
-            int color = LIGHTGREY;
-            if (r == CODE_FOCUS) {
-                drawRect(CODE_X - 4, y - 1, CODE_W + 8, CODE_ROW - 2, 4, NAVY);
-                color = WHITE;
-            } else if (r < CODE_FOCUS) {
-                color = DARKGREY;  // already read
-            }
-            canvas.setFont(font[TINY]);
-            auto_text(runcode_text(i), CODE_X, y + 1, CODE_W, color, TINY, top_left, false, false);
-        }
-    }
+    // Running code, below the progress bar (drawRunningCode() in Drawing.cpp)
+    static const int CODE_Y = 90;  // top of the first row
 
     void reDisplay() override {
         background();
         drawMenuTitle(current_scene->name());
         drawStatus();
         drawProgressBar(66);  // job %, just below the status bar
-        drawRunningCode();
+        drawRunningCode(CODE_Y);
         drawButtonLegends(jobRunning() ? "" : "Back", "Abort", "Backup", ORANGE, RED);  // right legend in red
         drawError();
         refreshDisplay();

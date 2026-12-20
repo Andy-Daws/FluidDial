@@ -65,8 +65,11 @@ public:
     //   Normal  - its usual colour and image
     //   Blanked - plain dark grey, no image (like the lockout look)
     //   Blue    - blue, data/blue_button.png
+    //   Red     - red, data/red_button.png
+    //   Green   - green, data/green_button.png
+    //   Yellow  - yellow, data/yellow_button.png
     // After a change, call update_button_states() (System.h) to redraw.
-    enum class ButtonLook { Normal, Blanked, Blue, Red };
+    enum class ButtonLook { Normal, Blanked, Blue, Red, Green, Yellow };
     virtual ButtonLook buttonLook(int i) { return ButtonLook::Normal; }
 
     virtual void onFileLines(int firstline, const std::vector<std::string>& lines) {}
@@ -92,6 +95,7 @@ void   activate_at_top_level(Scene* scene, void* arg = nullptr);
 void   activate_scene(Scene* scene, void* arg = nullptr);
 void   push_scene(Scene* scene, void* arg = nullptr);
 Scene* parent_scene();
+Scene* previous_scene();  // the scene shown before the current one (in onEntry(): the one just left)
 
 // helper functions
 

@@ -4,6 +4,7 @@
 #include "System.h"
 #include "Drawing.h"
 #include "FluidNCModel.h"
+#include "RunCode.h"  // drawRunningCode()
 #include "alarm.h"
 #include <map>
 #include <string>
@@ -215,7 +216,7 @@ extern const GFXfont* font[];  // Text.cpp
 // screen edge and "100%" right-justified at the right edge; the bar fills the
 // space between with the same gap to each label. Labels are stretched 1.5x
 // vertically. y is the top of the bar. Used by Status and Plasma.
-void drawProgressBar(int y) {
+void drawProgressBar(int y, int percent) {
     static constexpr int   height  = 15;    // was 10
     static constexpr int   margin  = 4;     // screen edge to label
     static constexpr int   gap     = 6;     // label to bar
@@ -236,11 +237,77 @@ void drawProgressBar(int y) {
     canvas.setTextSize(1);  // other drawing assumes unscaled text
 
     drawRect(bar_left, y, bar_width, height, height / 2, LIGHTGREY);
-    int pct   = myPercent < 0 ? 0 : (myPercent > 100 ? 100 : myPercent);
+    int p     = percent >= 0 ? percent : myPercent;  // default: FluidNC's job %
+    int pct   = p < 0 ? 0 : (p > 100 ? 100 : p);
     int width = (bar_width * pct) / 100;
     if (width > 0) {
         drawRect(bar_left, y, width, height, height / 2, GREEN);
     }
+}
+
+// Running code: the line FluidNC read last (highlighted), one before it and
+// three after, with the top row at y. Only G-code lines are listed; blank and
+// comment-only lines were left out when the file was read (RunCode.h).
+// FluidNC reads ahead of the motion, so the highlighted line can be a few
+// moves ahead of the torch. Used by Plasma and Simulate.
+static constexpr int CODE_ROW   = 22;  // row pitch
+static constexpr int CODE_ROWS  = 5;
+static constexpr int CODE_FOCUS = 1;  // row of the current line
+
+void drawCodeRows(int y, int cur, int n, std::string (*line)(int), const char* after_last) {
+    static constexpr int X = 8;
+    int                  w = display_short_side() - 2 * X;
+    if (cur < 0) {
+        cur = 0;  // nothing read yet: the first line is next
+    }
+    for (int r = 0; r < CODE_ROWS; ++r) {
+        int i   = cur - CODE_FOCUS + r;
+        int row = y + r * CODE_ROW;
+        if (i < 0) {
+            continue;
+        }
+        if (i >= n) {
+            if (i == n && after_last) {
+                centered_text(after_last, row + CODE_ROW / 2, DARKGREY, TINY);
+            }
+            break;
+        }
+        int color = LIGHTGREY;
+        if (r == CODE_FOCUS) {
+            drawRect(X - 4, row - 1, w + 8, CODE_ROW - 2, 4, NAVY);
+            color = WHITE;
+        } else if (r < CODE_FOCUS) {
+            color = DARKGREY;  // already read
+        }
+        canvas.setFont(font[TINY]);  // auto_text() measures with the current font
+        auto_text(line(i), X, row + 1, w, color, TINY, top_left, false, false);
+    }
+}
+
+void drawRunningCode(int y) {
+    int mid = y + (CODE_ROWS * CODE_ROW) / 2;
+    if (!myJobActive || !myJobFile[0]) {
+        centered_text("No job running", mid, DARKGREY, TINY);
+        return;
+    }
+    if (!runcode_matches(myJobFile)) {
+        // Started some other way (not Run on the pendant's Preview)
+        centered_text("Code not loaded", mid, DARKGREY, TINY);
+        return;
+    }
+    int n = runcode_count();
+    if (n == 0) {
+        // Nothing kept: say why (the free memory when Run was pressed)
+        if (runcode_truncated()) {
+            centered_text("Code not loaded: low memory", mid - 10, DARKGREY, TINY);
+            centered_text((std::to_string(runcode_start_free() / 1024) + " KB free").c_str(), mid + 12, DARKGREY, TINY);
+        } else {
+            centered_text("No G-code lines in file", mid, DARKGREY, TINY);
+        }
+        return;
+    }
+    uint32_t pos = (uint32_t)(myJobPercent * runcode_file_size() / 100.0f + 0.5f);
+    drawCodeRows(y, runcode_index_at(pos), n, runcode_text, runcode_truncated() ? "(rest of file not loaded)" : nullptr);
 }
 
 static void box_text(LGFX_Sprite& dst, const char* msg, int x, int y, int color, fontnum_t fontnum) {

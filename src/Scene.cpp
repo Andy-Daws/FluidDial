@@ -6,6 +6,7 @@
 #include "System.h"
 #include "WiFiConnection.h"
 #include "PauseHome.h"
+#include "DryRun.h"  // dryrun_abort()
 
 #include <vector>
 
@@ -21,13 +22,19 @@ std::vector<Scene*> scene_stack;
 
 static void button_mode_scene_change();  // hand-wheel button mode, below
 
+static Scene* _previous_scene = nullptr;  // the scene shown before current_scene
+Scene*        previous_scene() {
+    return _previous_scene;
+}
+
 void activate_scene(Scene* scene, void* arg) {
     bool prev_show = !current_scene || current_scene->showButtons();
     if (current_scene) {
         current_scene->onExit();
     }
     button_mode_scene_change();  // the new scene draws its own legends
-    current_scene = scene;
+    _previous_scene = current_scene;
+    current_scene   = scene;
     current_scene->onEntry(arg);
     // Redraw (or clear) the button strip before the scene draws itself, so a
     // scene that uses the blank strip (home screen status) isn't wiped.
@@ -338,6 +345,7 @@ void dispatch_events() {
             // goes into Alarm until it is unlocked. This is a software stop
             // over the pendant link, not a safety-rated hardware E-stop.
             fnc_realtime(Reset);
+            dryrun_abort();  // a Simulate dry run sends nothing more
         } else if (button == 2 && pressed) {
             // Physical yellow (right) button = Hold / Resume, on every screen:
             // Feed Hold while a job runs; Cycle Start to resume a held job.

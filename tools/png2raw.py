@@ -47,7 +47,8 @@ SKIP = {"fluid_dial.png"}
 # The on-screen buttons, drawn straight to the 16-bit display (RGB565).
 # Everything else is drawn onto the 8-bit canvas (RGB332), including the
 # pink Jog Rate button.
-WIDE = {"purple_button.png", "orange_button.png", "green_button.png", "blue_button.png", "red_button.png"}
+WIDE = {"purple_button.png", "orange_button.png", "green_button.png", "blue_button.png", "red_button.png",
+        "yellow_button.png"}
 
 
 def blend(c, a):

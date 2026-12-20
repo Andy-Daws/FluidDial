@@ -1,36 +1,520 @@
 // Copyright (c) 2023 - Barton Dring
 // Use of this source code is governed by a GPLv3 license that can be found in the LICENSE file.
 
-// Simulate (formerly Blank_2, before that the Tools scene): placeholder
-// scene, opened by the play icon on the main menu. Only the bottom
-// button legends and their handlers remain; add functionality here.
+// Simulate: a dry run of a G-code file with the torch kept off. Opened by
+// orange "Simulate" on a file's Preview (which passes the file), or by the
+// play icon on the main menu (the last file passed is kept).
+//
+// The pendant streams the file to FluidNC itself, line by line, instead of
+// running it from the SD card, and leaves out every M3 / M4 (torch on) and
+// S word, so the file cannot fire the torch; motion and M5 are kept.
+// Comments, spaces, '$' lines (FluidNC commands) and '%' lines are left out
+// too. FluidNC answers $File/ShowSome only when Idle or in Alarm, so the
+// lines are read (50 at a time) before they are sent, as many as fit in RAM
+// down to DRY_MIN_FREE; a file that does not fit is run in parts, with a
+// stop (wait for Idle) while the next part is read.
+//
+// Buttons: green (centre) Run; yellow (right) Pause / Resume (feed hold /
+// cycle start); purple Back, disabled while the dry run goes, except when
+// paused, where it is Stop (Reset). The dry run also stops at once on
+// Alarm (a reset during motion), on the red Reset button, on an error reply
+// to a line, or on losing the connection.
 
 #include "Scene.h"
+#include "FileParser.h"  // request_file_preview(), fileInfo
+#include "DryRun.h"
+#include <deque>
+#include <string>
+#include <cctype>
+#include <cstdlib>
+#include <esp_system.h>
+
+extern "C" void fnc_putchar(uint8_t ch);
+
+// The file line with comments, spaces, M3 / M4 and S words removed, letters
+// upper case; empty if nothing is left to send ('$' and '%' lines included).
+static std::string dry_line(const std::string& raw) {
+    // Code part: comments removed, no spaces, upper case
+    std::string code;
+    int         depth = 0;
+    for (char c : raw) {
+        if (depth) {
+            if (c == ')') {
+                --depth;
+            }
+            continue;
+        }
+        if (c == ';') {
+            break;
+        }
+        if (c == '(') {
+            ++depth;
+            continue;
+        }
+        if (isspace((unsigned char)c) || (unsigned char)c < ' ') {
+            continue;
+        }
+        code += (char)toupper((unsigned char)c);
+    }
+    if (!code.empty() && code[0] == '/') {
+        code.erase(0, 1);  // block delete: send the line
+    }
+    if (code.empty() || code[0] == '$' || code[0] == '%') {
+        return "";
+    }
+    // Words: a letter and its number. Drop M3, M4 and S words.
+    std::string out;
+    size_t      i = 0;
+    while (i < code.size()) {
+        size_t start = i++;
+        while (i < code.size() && !isalpha((unsigned char)code[i])) {
+            ++i;
+        }
+        char        letter = code[start];
+        std::string word   = code.substr(start, i - start);
+        if (letter == 'S') {
+            continue;
+        }
+        if (letter == 'M') {
+            float v = strtof(word.c_str() + 1, nullptr);
+            if (v == 3.0f || v == 4.0f) {
+                continue;  // torch on: never sent in a dry run
+            }
+        }
+        out += word;
+    }
+    // A line of only a G or M word is fine; a line left as nothing is not sent
+    return out;
+}
 
 class SimulateScene : public Scene {
+    enum class Phase { Ready, Loading, Streaming, Draining, Finishing, Done, Stopped };
+
+    static constexpr int      CHUNK         = 50;     // lines per $File/ShowSome
+    static constexpr int      WINDOW        = 4;      // lines sent ahead of FluidNC's "ok"
+    static constexpr size_t   MAX_BYTES     = 40000;  // lines held, at most
+    static constexpr uint32_t DRY_MIN_FREE  = 28000;  // heap left free while reading
+    static constexpr uint32_t READ_TIMEOUT  = 5000;   // no reply to a chunk
+    static constexpr uint32_t ACK_LOST_MS   = 3000;   // Idle with lines un-acked this long: count them done
+    static constexpr int      RX_BYTES      = 200;    // bytes sent ahead of "ok" (FluidNC's serial RX holds 256)
+    static constexpr int      IDLE_REPORTS  = 2;      // fresh Idle status reports before a part counts as done
+    static constexpr uint32_t DRAW_MS       = 150;    // redraw at most this often while sending
+
+    std::string _file;            // the file to dry-run, as for $SD/Run
+    int         _file_size = 0;   // bytes (for the progress bar)
+    Phase       _phase     = Phase::Ready;
+    std::string _message;         // shown under the code
+
+    // Lines held (part of the file): text, where each starts in _text, and
+    // the file bytes up to the end of each (raw, for progress)
+    std::deque<char>     _text;
+    std::deque<uint32_t> _start;
+    std::deque<uint32_t> _raw_end;
+
+    int      _next_raw    = 0;      // next file line to read
+    uint32_t _raw_bytes   = 0;      // file bytes up to _next_raw (lines + 1 per line end)
+    bool     _eof         = false;  // the whole file has been read
+    int      _sent        = 0;      // lines of the part held that have been sent
+    int      _outstanding = 0;      // sent, not yet answered
+    std::deque<uint8_t> _out_len;   // their lengths (with the line end), oldest first
+    int      _out_bytes   = 0;      // their total
+    uint32_t _last_ack    = 0;
+    uint32_t _req_ms      = 0;
+    int      _total_sent  = 0;      // over all parts
+    uint32_t _sent_bytes  = 0;      // file bytes up to the last line sent (progress)
+    int      _idle_seen   = 0;      // Idle status reports since the last line was answered
+    std::string _bad_line;           // the line FluidNC rejected (shown after an error stop)
+    bool     _await_ok    = false;  // a part is read: start sending once the read's "ok" is in
+    uint32_t _last_draw   = 0;
+
+    static SimulateScene* _self;  // for drawCodeRows()'s line source
+
 public:
-    SimulateScene() : Scene("Simulate", 4) {}
+    SimulateScene() : Scene("Simulate", 4) { _self = this; }
 
-    // Purple (left) button: back to the menu
-    void onPurpleButtonPress() override { pop_scene(); }
+    bool active() const { return _phase == Phase::Loading || _phase == Phase::Streaming || _phase == Phase::Draining || _phase == Phase::Finishing; }
+    bool streaming() const { return _phase == Phase::Streaming || _phase == Phase::Draining || _phase == Phase::Finishing; }
 
-    // Green button (bottom right)
-    void onGreenButtonPress() override {}
+    int count() const { return (int)_start.size(); }
 
-    // Orange (centre) button: no action (Back moved to purple)
-    void onDialButtonPress() override {}
+    static std::string line_text(int i) {
+        auto& s = *_self;
+        if (i < 0 || i >= s.count()) {
+            return "";
+        }
+        uint32_t a = s._start[i];
+        uint32_t b = (i + 1 < s.count()) ? s._start[i + 1] : (uint32_t)s._text.size();
+        return std::string(s._text.begin() + a, s._text.begin() + b);
+    }
 
+    void clear_lines() {
+        std::deque<char>().swap(_text);
+        std::deque<uint32_t>().swap(_start);
+        std::deque<uint32_t>().swap(_raw_end);
+        _sent = 0;
+    }
+
+    void reset_window() {
+        _outstanding = 0;
+        _out_bytes   = 0;
+        _out_len.clear();
+        _idle_seen = 0;
+    }
+
+    void stop(const char* why, bool reset) {
+        if (reset) {
+            fnc_realtime(Reset);
+        }
+        clear_lines();
+        reset_window();
+        _await_ok    = false;
+        _phase       = Phase::Stopped;
+        _message     = why;
+        request_redisplay();
+    }
+
+    // ── Reading ─────────────────────────────────────────────────────────────
+    void request_chunk() {
+        _req_ms = millis();
+        request_file_preview(_file.c_str(), _next_raw, CHUNK);
+    }
+
+    void onFileLines(int firstline, const std::vector<std::string>& lines) override {
+        if (_phase != Phase::Loading || _await_ok) {
+            return;
+        }
+        bool full = false;
+        for (auto const& raw : lines) {
+            std::string d    = dry_line(raw);
+            size_t      used = _start.size() * 2 * sizeof(uint32_t) + _text.size();
+            if (!d.empty() && (used + d.size() + 8 > MAX_BYTES || esp_get_free_heap_size() < DRY_MIN_FREE + 512)) {
+                full = true;  // this line starts the next part
+                break;
+            }
+            _raw_bytes += raw.size() + 1;
+            ++_next_raw;
+            if (!d.empty()) {
+                _start.push_back((uint32_t)_text.size());
+                _text.insert(_text.end(), d.begin(), d.end());
+                _raw_end.push_back(_raw_bytes);
+            }
+        }
+        mem_mark("dry run reading");
+        if (!full && (int)lines.size() < CHUNK) {
+            _eof = true;
+        }
+        if (full || _eof) {
+            if (count() == 0) {
+                if (_eof) {
+                    _phase   = Phase::Done;
+                    _message = _total_sent ? "" : "No G-code lines to run";
+                } else {
+                    stop("Not enough memory to read the file", false);
+                }
+                request_redisplay();
+                return;
+            }
+            // Send nothing until FluidNC's "ok" ending this read is in:
+            // counted as the answer to a dry-run line, it would let one
+            // line too many go ahead (begin_streaming(), from ack() or
+            // onPoll() after AWAIT_OK_MS)
+            _await_ok = true;
+            _req_ms   = millis();
+            return;
+        }
+        request_chunk();
+        if ((_next_raw / CHUNK) % 4 == 0) {
+            reDisplay();  // reading progress
+        }
+    }
+
+    void onError(const char* errstr) override {
+        if (_phase == Phase::Loading) {
+            stop("Could not read the file", false);
+        }
+    }
+
+    static constexpr uint32_t AWAIT_OK_MS = 1000;  // start sending anyway if the read's "ok" is not seen
+
+    void begin_streaming() {
+        _await_ok = false;
+        _phase    = Phase::Streaming;
+        _sent     = 0;
+        reset_window();
+        _last_ack = millis();
+        _message.clear();
+        reDisplay();
+    }
+
+    // ── Sending ─────────────────────────────────────────────────────────────
+    // Send the next line if FluidNC has room for it: at most WINDOW lines
+    // and RX_BYTES bytes un-answered (one line always goes when none are)
+    bool send_next() {
+        std::string s   = line_text(_sent);
+        int         len = (int)s.size() + 1;
+        if (_outstanding && (_outstanding >= WINDOW || _out_bytes + len > RX_BYTES)) {
+            return false;
+        }
+        for (char c : s) {
+            fnc_putchar((uint8_t)c);
+        }
+        fnc_putchar('\n');
+        _sent_bytes = _raw_end[_sent];
+        ++_sent;
+        ++_total_sent;
+        ++_outstanding;
+        _out_bytes += len;
+        _out_len.push_back((uint8_t)(len > 255 ? 255 : len));
+        _idle_seen = 0;
+        return true;
+    }
+
+    void ack(bool ok, int error) {
+        if (_phase == Phase::Loading && _await_ok) {
+            if (ok) {
+                begin_streaming();  // the read is answered: the lines can go
+            } else {
+                stop(("Could not read the file: error:" + std::to_string(error)).c_str(), false);
+            }
+            return;
+        }
+        if (!streaming() || _outstanding == 0) {
+            return;  // not an answer to a dry-run line
+        }
+        int answered = _sent - _outstanding;  // FluidNC answers lines in order: the oldest un-answered
+        --_outstanding;
+        if (!_out_len.empty()) {
+            _out_bytes -= _out_len.front();
+            _out_len.pop_front();
+        }
+        _idle_seen = 0;
+        _last_ack  = millis();
+        if (!ok) {
+            // FluidNC rejected a line: stop sending (lines already queued
+            // run out). Shown: the error number and the line, as sent.
+            _bad_line = line_text(answered);
+            stop(("Stopped: error:" + std::to_string(error)).c_str(), false);
+        }
+    }
+
+    void onPoll() override {
+        if (!active()) {
+            return;
+        }
+        if (state == Alarm || state == Disconnected) {
+            stop(state == Alarm ? "Stopped: Alarm" : "Stopped: disconnected", false);
+            return;
+        }
+        uint32_t now = millis();
+        if (_phase == Phase::Loading) {
+            if (_await_ok) {
+                if (now - _req_ms > AWAIT_OK_MS) {
+                    begin_streaming();
+                }
+                return;
+            }
+            if (now - _req_ms > READ_TIMEOUT) {
+                stop("No reply reading the file", false);
+            }
+            return;
+        }
+        // Lines un-acked while FluidNC sits Idle: the answers were lost
+        if (_outstanding && state == Idle && now - _last_ack > ACK_LOST_MS) {
+            reset_window();
+        }
+        bool redraw = false;
+        while (_phase == Phase::Streaming && _sent < count() && send_next()) {
+            redraw = true;
+        }
+        if (_phase == Phase::Streaming && _sent >= count()) {
+            _phase = _eof ? Phase::Finishing : Phase::Draining;
+        }
+        // Part (or file) done once every line is answered and fresh status
+        // reports show the machine stopped: a report from before the motion
+        // started could still say Idle
+        if ((_phase == Phase::Draining || _phase == Phase::Finishing) && _outstanding == 0 && _idle_seen >= IDLE_REPORTS) {
+            if (_phase == Phase::Finishing) {
+                clear_lines();
+                _phase   = Phase::Done;
+                _message.clear();
+            } else {
+                // Part done and the machine stopped: read the next part
+                clear_lines();
+                _phase   = Phase::Loading;
+                _message = "Reading the next part...";
+                request_chunk();
+            }
+            reDisplay();
+            return;
+        }
+        if (redraw && now - _last_draw >= DRAW_MS) {
+            reDisplay();
+        }
+    }
+
+    // ── Buttons ─────────────────────────────────────────────────────────────
+    void start() {
+        clear_lines();
+        _next_raw    = 0;
+        _raw_bytes   = 0;
+        _eof         = false;
+        reset_window();
+        _total_sent  = 0;
+        _sent_bytes  = 0;
+        _bad_line.clear();
+        _await_ok    = false;
+        _phase       = Phase::Loading;
+        _message     = "Reading file...";
+        request_chunk();
+    }
+
+    // Purple: Back; while the dry run goes it is disabled, except when
+    // paused (Hold), where it is Stop
+    void onPurpleButtonPress() override {
+        if (active()) {
+            if (state == Hold) {
+                stop("Stopped", true);
+                ackBeep();
+            }
+            return;
+        }
+        pop_scene();
+    }
+
+    // Centre (green): Run
+    void onDialButtonPress() override {
+        if (active() || state != Idle || _file.empty()) {
+            return;
+        }
+        ackBeep();
+        start();
+        reDisplay();
+    }
+
+    // Right (yellow): Pause / Resume
+    void onGreenButtonPress() override {
+        if (!streaming()) {
+            return;
+        }
+        if (state == Hold) {
+            fnc_realtime(CycleStart);
+        } else if (state == Cycle) {
+            fnc_realtime(FeedHold);
+        } else {
+            return;
+        }
+        fnc_realtime(StatusReport);
+        ackBeep();
+    }
+
+    ButtonLook buttonLook(int i) override {
+        if (i == 1) {
+            return ButtonLook::Green;
+        }
+        if (i == 2) {
+            return ButtonLook::Yellow;
+        }
+        if (i == 0 && active() && state != Hold) {
+            return ButtonLook::Blanked;
+        }
+        return ButtonLook::Normal;
+    }
+
+    void onEntry(void* arg) override {
+        if (arg && !active()) {
+            _file      = (const char*)arg;  // from the Preview
+            _file_size = fileInfo.fileSize > 0 ? fileInfo.fileSize : 0;
+            _phase     = Phase::Ready;
+            _message.clear();
+        }
+    }
+
+    void onExit() override {
+        if (active()) {
+            stop("Stopped", false);  // left the screen: send nothing more
+        }
+    }
 
     void onStateChange(state_t old_state) override { request_redisplay(); }
+    // Status reports arrive here: count fresh Idle ones while the last lines
+    // of a part run out (see onPoll())
+    void onDROChange() override {
+        if ((_phase == Phase::Draining || _phase == Phase::Finishing) && _outstanding == 0) {
+            _idle_seen = state == Idle ? _idle_seen + 1 : 0;
+        }
+        reDisplay();
+    }
+
+    // ── Display ─────────────────────────────────────────────────────────────
+    static const int BAR_Y  = 66;   // just below the status bar
+    static const int CODE_Y = 90;   // top of the first code row
+    static const int MSG_Y  = 211;  // message line, above the legends
+
+    int percent() {
+        if (_phase == Phase::Done) {
+            return 100;
+        }
+        if (!active() || _file_size <= 0) {
+            return 0;
+        }
+        uint32_t p = (uint32_t)((uint64_t)_sent_bytes * 100 / (uint32_t)_file_size);
+        return p > 100 ? 100 : (int)p;  // line ends may be CRLF: the count is approximate
+    }
 
     void reDisplay() override {
         background();
         drawMenuTitle(current_scene->name());
         drawStatus();
-        drawButtonLegends("Back", "Green", "");
+        drawProgressBar(BAR_Y, percent());
+
+        int mid = CODE_Y + 55;
+        if (streaming() && count()) {
+            drawCodeRows(CODE_Y, _sent - 1, count(), line_text, _eof ? nullptr : "(next part follows)");
+        } else if (_phase == Phase::Loading) {
+            centered_text(_message.c_str(), mid - 10, WHITE, SMALL);
+            centered_text((std::to_string(_next_raw) + " lines").c_str(), mid + 14, LIGHTGREY, TINY);
+        } else if (_phase == Phase::Stopped && !_bad_line.empty()) {
+            centered_text("FluidNC rejected the line:", mid - 12, LIGHTGREY, TINY);
+            extern const GFXfont* font[];
+            canvas.setFont(font[TINY]);
+            auto_text(_bad_line, 120, mid + 12, 224, WHITE, TINY, middle_center);
+        } else if (_file.empty()) {
+            centered_text("No file chosen", mid - 10, DARKGREY, TINY);
+            centered_text("Files > Load > Simulate", mid + 12, DARKGREY, TINY);
+        } else {
+            size_t      slash = _file.rfind('/');
+            std::string base  = slash == std::string::npos ? _file : _file.substr(slash + 1);
+            extern const GFXfont* font[];
+            canvas.setFont(font[SMALL]);
+            auto_text(base, 120, mid, 220, WHITE, SMALL, middle_center);
+        }
+        if (!_message.empty() && _phase != Phase::Loading) {
+            centered_text(_message.c_str(), MSG_Y, _phase == Phase::Stopped ? RED : LIGHTGREY, TINY);
+        }
+
+        const char* back  = active() ? (state == Hold ? "Stop" : "") : "Back";
+        const char* run   = (!active() && state == Idle && !_file.empty()) ? "Run" : "";
+        const char* pause = streaming() ? (state == Hold ? "Resume" : "Pause") : "";
+        drawButtonLegends(back, pause, run, GREEN, YELLOW);
         drawError();
         refreshDisplay();
+        update_button_states();  // Back blanked / restored as the dry run starts / ends
+        _last_draw = millis();
     }
 };
 
+SimulateScene* SimulateScene::_self = nullptr;
+
 SimulateScene simulateScene;
+
+void dryrun_ack(bool ok, int error) {
+    simulateScene.ack(ok, error);
+}
+bool dryrun_active() {
+    return simulateScene.active();
+}
+void dryrun_abort() {
+    if (simulateScene.active()) {
+        simulateScene.stop("Stopped: Reset", false);  // the Reset itself was just sent
+    }
+}

@@ -13,6 +13,7 @@
 #include "HomingScene.h"
 #include "BootLog.h"
 #include "RunCode.h"  // runcode_job_status()
+#include "DryRun.h"   // dryrun_ack()
 
 #include "WiFiConnection.h"  // wifi_use_uart_mode()
 
@@ -454,6 +455,8 @@ extern "C" void show_error(int error) {
 #endif
     errorExpire = milliseconds() + 1000;
     lastError   = error;
+    config_request_error(error);  // a settings request for a setting that does not exist
+    dryrun_ack(false, error);     // Simulate's dry run: a line was rejected
     if (s_jog_window > 0) {
         --s_jog_window;  // a rejected jog  ends 1 outstanding line
     }
@@ -471,6 +474,7 @@ extern "C" void show_ok() {
 #ifdef FNC_RX_TRACE
     dbg_printf("[rx-ok]\n");
 #endif
+    dryrun_ack(true);  // Simulate's dry run: a line was taken
     if (s_jog_window > 0) {
         --s_jog_window;
     }

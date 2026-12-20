@@ -5,11 +5,13 @@
 #include "Scene.h"
 #include "FileParser.h"
 #include "polar.h"
+#include <cstring>
 
 // #define SMOOTH_SCROLL
 #define WRAP_FILE_LIST
 
 extern Scene filePreviewScene;
+extern Scene confirmScene;
 
 
 class FileSelectScene;
@@ -23,6 +25,12 @@ private:
     std::string      dirName         = "/sd";
     int              dirLevel        = 0;
     bool             _selecting_file = false;
+
+    // Set while ConfirmScene asks about Delete, so its reply is handled in
+    // onEntry() when it pops back here
+    bool        _confirming_delete = false;
+    std::string _delete_path;  // the file to delete
+    std::string _confirm_msg;  // kept alive while ConfirmScene shows it
 
     const char* format_size(size_t size) {
         const int   buflen = 30;
@@ -49,16 +57,46 @@ public:
         if (prevSelect.size() == 0) {
             prevSelect.push_back(0);
         }
-        if (fileVector.empty()) {
+        if (_confirming_delete) {
+            _confirming_delete = false;
+            if (arg && strcmp((const char*)arg, "Confirmed") == 0) {
+                // Delete on FluidNC's SD card, then read the list again
+                // (below: the empty list is requested after the delete)
+                request_file_delete(_delete_path.c_str());
+                fileVector.clear();
+            }
+        }
+        // Read the list again on every entry (files copied to the SD card
+        // since show up), except when back from this screen's own Preview
+        // or Delete question with the list unchanged: the highlight then
+        // stays where it was. The list on screen is kept until the new one
+        // arrives (onFilesList()).
+        Scene* from     = previous_scene();
+        bool   own_page = from == &filePreviewScene || from == &confirmScene;
+        if (fileVector.empty() || !own_page) {
+            prevSelect.back()         = _selected_file;  // stay near it in the new list
             pending_file_select_scene = this;
             schedule_action(request_current_file_list);
         }
     }
 
-    // Button layout (Version_2): purple (left) = Back,
-    // orange (centre) = Refresh or Up.., green = Load / Down.. (unchanged).
-    // Previously purple was Refresh/Up.. and the orange button was Back.
-    void onDialButtonPress() { refreshOrUp(); }
+    // Button layout: purple (left) = Up.. inside a folder, else Back;
+    // orange (centre) = Delete (files only, asks first);
+    // green = Load / Down.. (unchanged).
+    // Before: purple was Back, orange Refresh (top level) or Up.., and
+    // Delete was on the Preview.
+    void onDialButtonPress() {
+        if (state != Idle || fileVector.empty() || fileVector[_selected_file].isDir()) {
+            return;
+        }
+        const std::string& name = fileVector[_selected_file].fileName;
+        _delete_path            = dirName + "/" + name;
+        _confirm_msg            = "Delete file?\n" + name;
+        _confirming_delete      = true;
+        prevSelect.back()       = _selected_file;  // stay near it when the list comes back
+        ackBeep();
+        push_scene(&confirmScene, (void*)_confirm_msg.c_str());
+    }
 
     void onGreenButtonPress() {
         if (state != Idle) {
@@ -83,24 +121,20 @@ public:
         ackBeep();
     }
 
-    void onPurpleButtonPress() { pop_scene(); }
-
-    // At the top level: re-read the file list. Inside a folder: go up one level.
-    void refreshOrUp() {
+    // Inside a folder: up one level. At the top level: back to the menu.
+    void onPurpleButtonPress() {
+        if (dirLevel == 0) {
+            pop_scene();
+            return;
+        }
         if (state != Idle) {
             return;
         }
-        if (dirLevel) {
-            prevSelect.pop_back();
-            auto pos = dirName.rfind('/');
-            dirName  = dirName.substr(0, pos);
-            --dirLevel;
-            request_file_list(dirName.c_str());
-        } else {
-            prevSelect.clear();
-            prevSelect.push_back(0);
-            init_file_list();
-        }
+        prevSelect.pop_back();
+        auto pos = dirName.rfind('/');
+        dirName  = dirName.substr(0, pos);
+        --dirLevel;
+        request_file_list(dirName.c_str());
         ackBeep();
     }
 
@@ -113,7 +147,7 @@ public:
     }
     void onFilesList() override {
         _selected_file = prevSelect.back();
-        // The list may have shrunk (a file deleted from Preview)
+        // The list may have shrunk (a file deleted)
         if (_selected_file >= (int)fileVector.size()) {
             _selected_file = fileVector.empty() ? 0 : (int)fileVector.size() - 1;
         }
@@ -129,17 +163,22 @@ public:
     }
 
     void buttonLegends() {
-        const char* grnLabel  = "";
-        const char* dialLabel = "";
+        const char* grnLabel    = "";
+        const char* dialLabel   = "";
+        const char* purpleLabel = dirLevel ? "" : "Back";
 
         if (state == Idle) {
-            dialLabel = dirLevel ? "Up.." : "Refresh";
+            if (dirLevel) {
+                purpleLabel = "Up..";
+            }
             if (fileVector.size()) {
-                grnLabel = fileVector[_selected_file].isDir() ? "Down.." : "Load";
+                bool dir  = fileVector[_selected_file].isDir();
+                grnLabel  = dir ? "Down.." : "Load";
+                dialLabel = dir ? "" : "Delete";
             }
         }
 
-        drawButtonLegends("Back", grnLabel, dialLabel);
+        drawButtonLegends(purpleLabel, grnLabel, dialLabel);
     }
 
     // The number of filenames that can be displayed at once.

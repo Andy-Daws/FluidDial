@@ -118,9 +118,9 @@ Purple: Back. The axis letters work as on Jog: tap a letter to select it (touch 
 
 ### Files
 
-Browse and load G-code files. Purple: Back, orange: Refresh (Up.. in a folder), green: Load.
+Browse and load G-code files. The list is read from FluidNC each time Files is opened, so files copied to the SD card show up. Purple: Back (Up.. in a folder), green: Load (Down.. on a folder), orange: **Delete** (files only), which asks "Delete file?" and on Yes removes the file from FluidNC's SD card (`$SD/Delete`) and reads the list again.
 
-Load opens a **Preview** of the file: the hand wheel scrolls its lines. Purple: Back, green: Run (starts the job; the Plasma screen, with its progress bar and Abort, takes over), orange: **Delete**, which asks "Delete file?" and on Yes removes the file from FluidNC's SD card (`$SD/Delete`) and returns to Files with the list read again.
+Load opens a **Preview** of the file: the hand wheel scrolls its lines. Purple: Back, green: Run (reads the file for the running-code display, showing "Reading file" with Cancel, which goes back to Files without running; then starts the job, and the Plasma screen, with its progress bar and Abort, takes over), orange: **Simulate**, which opens the Simulate screen for a dry run of this file with the torch off (Back there returns to the Preview).
 
 <img src="docs/images/filesScene.jpg" width="240" alt="Files scene listing G-code files">
 
@@ -132,7 +132,13 @@ Opened by the frame icon (data/framingtp.png). A placeholder for now: Back on pu
 
 ### Simulate
 
-Opened by the play icon (data/simulatetp.png). A placeholder for now: Back on purple.
+A **dry run** of a G-code file with the torch kept off. Opened by orange Simulate on a file's Preview, which passes the file, or by the play icon (data/simulatetp.png) on the main menu (the last file is kept).
+
+The pendant streams the file to FluidNC itself, line by line, instead of running it from the SD card, and leaves out every **M3 / M4** (torch on) and **S** word, so the file cannot fire the torch. Motion, dwells and M5 are kept; comments, spaces, `$` lines and `%` lines are left out. The machine moves through the whole path. FluidNC only answers `$File/ShowSome` when Idle, so the lines are read before they are sent, as many as fit in memory; a larger file runs in parts, stopping briefly while the next part is read.
+
+Shows the progress bar and the running code as on the Plasma screen. Buttons: green (centre) **Run**; yellow (right) **Pause**, then **Resume**; purple Back, disabled while the dry run goes, except when paused, where it is **Stop** (Reset). The dry run also stops at once on Alarm, on the red Reset button, on an error reply to a line, or if the connection drops.
+
+Dry runs are only as safe as the file: a torch fired any other way (a digital output such as M62/M64, a macro) is not removed.
 
 <img src="docs/images/simulateScene.jpg" width="240" alt="Simulate placeholder scene">
 
