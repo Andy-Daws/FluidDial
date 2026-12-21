@@ -57,9 +57,15 @@ const char*         torch_spindle_label(TorchSpindle s); // shown on screen: "On
 extern float torch_delay_s;
 
 // Z height (work coordinates, mm) the torch was cutting at: the Z of the
-// last status report while a job was moving. A restart from Backup lowers
-// Z to it after the torch delay.
+// last status report while a job was moving with the torch on and Z Axis
+// enabled, if in range (FluidNCModel.cpp). Default 1.5 mm. A restart from
+// Backup lowers Z to it after the torch delay.
 extern float cut_height_mm;
+// Cut height range (as on its Plasma Setup screen). A measured or saved
+// value outside it is not used.
+constexpr float CUT_HEIGHT_MIN_MM = 0.01f;
+constexpr float CUT_HEIGHT_MAX_MM = 5.0f;
+inline bool     cut_height_ok(float mm) { return mm >= CUT_HEIGHT_MIN_MM && mm <= CUT_HEIGHT_MAX_MM; }
 
 // NVS keys (whole numbers, so no rounding drift):
 //   pierceUm   pierce_height_mm in micrometres

@@ -12,7 +12,7 @@
 
 TorchSpindle torch_spindle = TorchSpindle::Relay;
 float        torch_delay_s = 0.25f;
-float        cut_height_mm = 0.0f;
+float        cut_height_mm = 1.5f;
 float        wco_mm[6]     = { 0, 0, 0, 0, 0, 0 };
 
 // Parking pull-out distance: larger than any lift, so the lift always ends
@@ -72,7 +72,7 @@ void load_plasma_settings() {
         if (nvs_get_i32(plasma_nvs, "torchMode", &v) == ESP_OK && v >= 0 && v < NUM_TORCH_SPINDLES) {
             saved_mode = (TorchSpindle)v;
         }
-        if (nvs_get_i32(plasma_nvs, "cutUm", &v) == ESP_OK) {
+        if (nvs_get_i32(plasma_nvs, "cutUm", &v) == ESP_OK && cut_height_ok(v / 1000.0f)) {
             saved_cut_mm = v / 1000.0f;
         }
     }

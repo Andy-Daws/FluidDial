@@ -18,6 +18,7 @@
 #include "DryRun.h"   // dryrun_ack()
 #include "Backup.h"   // backup_ack()
 #include "PlasmaSettings.h"  // wco_mm, cut_height_mm
+#include "Settings.h"        // z_home_enable
 
 #include "Transport.h"  // transport_is_uart()
 
@@ -275,6 +276,14 @@ extern "C" void show_control_pins(const char* pins) {
     myCtrlPins = pins;
 }
 
+// Cut height: the work Z while a job moves with the torch on (the status
+// report's "A:S" / "A:C" field), with a powered Z (Plasma Setup > Z Axis), and
+// only if it is in the Cut Height range. A dry run (torch off), a job without
+// a powered Z, or a Z off the plate leaves it unchanged.
+static float s_report_z     = 0.0f;   // work Z of the current report, mm
+static bool  s_torch_on     = false;  // the current report shows the spindle (torch) on
+static bool  s_cut_measured = false;  // cut_height_mm was measured in this Cycle
+
 #ifdef E4_POS_T
 extern "C" void show_dro(const pos_t* axes, const pos_t* wco, bool isMpos, bool* limits, size_t n_axis) {
     n_axes = (int)n_axis;
@@ -287,8 +296,8 @@ extern "C" void show_dro(const pos_t* axes, const pos_t* wco, bool isMpos, bool*
         if (axis < 6) {
             wco_mm[axis] = wco[axis] / 10000.0f;  // PlasmaSettings.h
         }
-        if (axis == 2 && state == Cycle) {
-            cut_height_mm = axis_val / 10000.0f;  // the Z the torch is cutting at
+        if (axis == 2) {
+            s_report_z = axis_val / 10000.0f;  // work Z, mm (cut height: end_status_report())
         }
     }
 }
@@ -434,7 +443,12 @@ extern "C" void handle_signon(char* version, char* extra) {
     request_redisplay();
 }
 
+extern "C" void show_spindle_coolant(int spindle, bool flood, bool mist) {
+    s_torch_on = spindle != 0;
+}
+
 extern "C" void show_state(const char* state_string) {
+    s_torch_on     = false;  // a report without an "A:" field: torch off
     previous_state = state;
     hold_complete  = strcmp(state_string, "Hold:0") == 0;  // (state stays Hold from Hold:1 to Hold:0)
     state_t new_state;
@@ -445,7 +459,8 @@ extern "C" void show_state(const char* state_string) {
         if (state == Homing && new_state == Idle) {
             table_homed = true;  // a homing cycle finished (HomingScene.h)
         }
-        if (state == Cycle) {
+        if (state == Cycle && s_cut_measured) {
+            s_cut_measured = false;
             save_plasma_setting(PlasmaSetting::CutHeight);  // a cut stopped: keep its cut height (NVS)
         }
         state = new_state;
@@ -531,6 +546,10 @@ extern "C" void show_ok() {
 }
 
 extern "C" void end_status_report() {
+    if (state == Cycle && s_torch_on && z_home_enable && cut_height_ok(s_report_z)) {
+        cut_height_mm  = s_report_z;  // the Z the torch is cutting at
+        s_cut_measured = true;
+    }
     runcode_job_status(myJobActive);  // job over: drop the running-code lines
     current_scene->onDROChange();
 }
