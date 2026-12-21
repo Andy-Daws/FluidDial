@@ -406,6 +406,10 @@ bool runcode_copy_read(uint32_t pos, char* buf, size_t n) {
     File* f = (_ready && _on_sd) ? sd_reader(SD_COPY) : nullptr;
     return f && f->seek(pos) && f->read((uint8_t*)buf, n) == n;
 }
+uint32_t runcode_copy_start(int i) {
+    SdLine l;
+    return (_ready && _on_sd && sd_line(i, l)) ? l.copy : 0;
+}
 int                runcode_start_free() { return (int)_start_free; }
 bool               runcode_on_sd() { return _on_sd; }
 

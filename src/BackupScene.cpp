@@ -26,9 +26,12 @@
 // has read, and it reads ahead of the cut; so the line is found by matching
 // the table's position against the lines just before that point.
 // The G-code state at a line comes from the file scan done before Run
-// (RunCode: a copy every 50 lines), followed from there through the lines,
-// read again with $File/ShowSome. The rest of the file must fit in memory
-// (about 40 KB of code) to be restarted.
+// (RunCode: a copy every 50 lines), followed from there through the lines.
+// With a card in the pendant's SD slot the lines come from the scan's copy
+// of the file on the card (RUNCODE_COPY), and the restart streams from it
+// with a small buffer, so any length of file can be restarted. Without a
+// card they are read again from FluidNC with $File/ShowSome, and the rest
+// of the file must fit in memory (about 40 KB of code) to be restarted.
 
 #include "Scene.h"
 #include "RunCode.h"
@@ -79,6 +82,12 @@ private:
     static constexpr uint32_t ACK_LOST_MS  = 3000;
     static constexpr int      IDLE_REPORTS = 2;
     static constexpr uint32_t DRAW_MS      = 150;
+    // Restart from the card copy: lines held ahead of those sent, and kept
+    // behind them (the last few, for the display and an error report)
+    static constexpr size_t   CARD_HOLD     = 3000;   // bytes not yet sent
+    static constexpr int      CARD_LOW      = 24;     // top up below this many lines ahead
+    static constexpr int      KEEP_BEHIND   = 8;      // lines kept after they are sent
+    static constexpr uint32_t CARD_MIN_FREE = 18000;  // heap left free while reading
 
     Phase       _phase = Phase::Held;
     std::string _message;
@@ -136,6 +145,17 @@ private:
     uint32_t    _sent_bytes = 0;
     std::string _motion_prefix;  // G2 / G3 to put on the first line with axis words
     std::string _path;           // the file, for the restart (the scan is given back)
+    // Restart from the card copy (the scan is kept): the buffer holds the
+    // copy's lines from code line _buf_k0 on; _dropped lines sent a while
+    // ago have been taken off its front
+    bool        _card       = false;
+    bool        _card_eof   = false;  // the copy's last line is in the buffer
+    uint32_t    _card_pos   = 0;      // next byte of the copy to read
+    uint32_t    _card_size  = 0;
+    int         _card_next  = 0;      // code line of the next line read
+    int         _card_first = 0;      // code line the restart started from
+    int         _buf_k0     = 0;      // code line of buffer line 0
+    int         _dropped    = 0;
     int         _file_size = 0;
     uint32_t    _last_draw  = 0;
 
@@ -161,23 +181,25 @@ public:
         return std::string(s._text.begin() + a, s._text.begin() + b);
     }
     // The lines sent, in order: the preamble, then the buffer from _base
-    int count() const { return (int)_pre.size() + buf_count() - _base; }
+    // (_dropped: lines taken off the buffer's front, card restart only)
+    int count() const { return (int)_pre.size() + buf_count() + _dropped - _base; }
     static std::string line_text(int i) {
         auto& s = *_self;
         int   p = (int)s._pre.size();
         if (i < 0) {
             return "";
         }
-        return i < p ? s._pre[i] : buf_text(s._base + i - p);
+        return i < p ? s._pre[i] : buf_text(s._base + i - p - s._dropped);
     }
     // File bytes up to the end of sent line i (progress)
     uint32_t sent_raw_end(int i) const {
         int p = (int)_pre.size();
+        int b0 = _base - _dropped;
         if (i < p) {
-            return _base > 0 ? _raw_end[_base - 1] : _buf_start_bytes;
+            return b0 > 0 ? _raw_end[b0 - 1] : _buf_start_bytes;
         }
-        int b = _base + i - p;
-        if (_raw_end.empty()) {
+        int b = b0 + i - p;
+        if (_raw_end.empty() || b < 0) {
             return _buf_start_bytes;
         }
         return b < buf_count() ? _raw_end[b] : _raw_end.back();
@@ -196,6 +218,9 @@ public:
         _base    = 0;
         _sent    = 0;
         _src_buf = false;
+        _card    = false;
+        _card_eof = false;
+        _dropped = 0;
     }
     void reset_window() {
         _outstanding = 0;
@@ -311,28 +336,222 @@ public:
             }
         }
         _held    = best;
-        _sel     = clamp_sel(_held + 1 + _pending);
+        _sel     = skip_probe(_held + 1 + _pending, -1);
         _pending = 0;
         _refined = true;
     }
     int clamp_sel(int i) const { return i < 0 ? 0 : i > _held ? _held : i; }
 
+    // ── Probe sequences ─────────────────────────────────────────────────────
+    // Stepping skips a probe sequence: from a G38.x line up to (not
+    // including) the next torch on (M3 / M4), i.e. the probe, its zeroing
+    // and the Z moves to the pierce height. A restart there would probe
+    // again; the line after it (or the one before the G38) is used instead.
+    static constexpr int PROBE_LOOK = 30;  // lines searched back for the G38
+
+    std::string step_text(int i) const { return _src_buf ? buf_text(i) : runcode_text(i); }
+
+    // M<n> as a word (M3 but not M30 / M31)
+    static bool has_m(const std::string& t, int n) {
+        for (size_t i = 0; i + 1 < t.size(); ++i) {
+            if (t[i] != 'M') {
+                continue;
+            }
+            size_t j = i + 1;
+            while (j < t.size() && t[j] == '0') {
+                ++j;
+            }
+            if (j < t.size() && t[j] - '0' == n && (j + 1 >= t.size() || !isdigit((unsigned char)t[j + 1]))) {
+                return true;
+            }
+        }
+        return false;
+    }
+    static bool torch_on_line(const std::string& t) { return has_m(t, 3) || has_m(t, 4); }
+
+    bool in_probe(int i) const {
+        for (int j = i; j >= 0 && j > i - PROBE_LOOK; --j) {
+            std::string t = step_text(j);
+            if (torch_on_line(t)) {
+                return false;  // the torch-on line itself is not part of it
+            }
+            if (t.find("G38") != std::string::npos) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Line i, or the nearest one past any probe sequence, going in dir
+    // (-1 back, +1 forward); the other way if that runs off the end
+    int skip_probe(int i, int dir) {
+        i = clamp_sel(i);
+        for (int pass = 0; pass < 2; ++pass) {
+            int j = i;
+            for (int guard = 0; guard < 200 && j >= 0 && j <= _held && in_probe(j); ++guard) {
+                j += dir;
+            }
+            if (j >= 0 && j <= _held && !in_probe(j)) {
+                return j;
+            }
+            dir = -dir;
+        }
+        return i;  // nothing better
+    }
+
     // ── Reading lines ───────────────────────────────────────────────────────
+    // The scan's copy of the file is on the pendant's SD card
+    static bool card_copy() { return runcode_on_sd() && runcode_copy_size(runcode_path()) > 0; }
+
     void read_chunk(int c) {
-        GState st;
-        if (!runcode_checkpoint(c, st)) {
+        GState   st;
+        uint32_t copy_pos = 0;
+        if (!runcode_checkpoint(c, st, &copy_pos)) {
             stop("No G-code state for this part of the file", false);
             return;
         }
         _cs.clear();
         _cs.push_back(st);
         _chunk  = -1;
+        if (card_copy()) {
+            if (!card_chunk(c, copy_pos)) {
+                stop("Could not read the SD card", false);
+                return;
+            }
+            chunk_loaded(c);
+            return;
+        }
         _phase  = Phase::Reading;
         _req_ms = millis();
         request_file_preview(runcode_path().c_str(), c * CHUNK, CHUNK);
         _pending_chunk = c;
     }
     int _pending_chunk = -1;
+
+    // The states through raw lines c * CHUNK on, from the card copy (_cs
+    // holds the state at the chunk's start; copy_pos is where its first
+    // code line starts in the copy). The copy has one line per code line.
+    bool card_chunk(int c, uint32_t copy_pos) {
+        int first = c * CHUNK;
+        int end   = first + CHUNK;
+        if (end > runcode_lines_read()) {
+            end = runcode_lines_read();  // the file's last chunk
+        }
+        // The code lines in the chunk: the first with raw >= first, on
+        int lo = 0, hi = runcode_count();
+        while (lo < hi) {
+            int mid = (lo + hi) / 2;
+            if ((int)runcode_raw(mid) < first) {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        std::vector<int> raws;
+        for (int k = lo; k < runcode_count(); k++) {
+            int r = (int)runcode_raw(k);
+            if (r >= end) {
+                break;
+            }
+            raws.push_back(r);
+        }
+        // Their text, in order, from the copy
+        std::vector<std::string> text;
+        char     buf[512];
+        uint32_t pos  = copy_pos;
+        uint32_t size = runcode_copy_size(runcode_path());
+        while (text.size() < raws.size() && pos < size) {
+            size_t n = size - pos < sizeof(buf) ? size - pos : sizeof(buf);
+            if (!runcode_copy_read(pos, buf, n)) {
+                return false;
+            }
+            size_t from = 0;
+            for (size_t k = 0; k < n && text.size() < raws.size(); k++) {
+                if (buf[k] == '\n') {
+                    text.emplace_back(buf + from, k - from);
+                    from = k + 1;
+                }
+            }
+            if (from == 0) {
+                return false;  // no line end in a block (never in the copy)
+            }
+            pos += from;
+        }
+        if (text.size() < raws.size()) {
+            return false;
+        }
+        GState st = _cs.back();
+        size_t k  = 0;
+        for (int r = first; r < end; r++) {
+            if (k < raws.size() && raws[k] == r) {
+                gstate_line(st, text[k++]);
+            }
+            _cs.push_back(st);
+        }
+        return true;
+    }
+
+    // The chunk's states are in: the table can follow the chosen line
+    void chunk_loaded(int c) {
+        _chunk = c;
+        _phase = Phase::Ready;
+        _message.clear();
+        if (!_refined) {
+            find_held();
+        }
+        reDisplay();
+    }
+
+    // Restart from the card copy: drop lines sent a while ago, then read
+    // lines until CARD_HOLD bytes not yet sent are held or the copy ends.
+    // _raw_end holds file positions (progress). false if the card failed.
+    bool card_refill() {
+        int sent_file = _sent - (int)_pre.size();  // file lines sent (none while the preamble goes)
+        int next      = (sent_file > 0 ? sent_file : 0) - _dropped;  // buffer index of the next to send
+        int drop = next - KEEP_BEHIND;
+        if (drop > 0) {
+            uint32_t cut = _start[drop];
+            _buf_start_bytes = _raw_end[drop - 1];
+            _text.erase(_text.begin(), _text.begin() + cut);
+            _start.erase(_start.begin(), _start.begin() + drop);
+            _raw_end.erase(_raw_end.begin(), _raw_end.begin() + drop);
+            for (auto& v : _start) {
+                v -= cut;
+            }
+            _dropped += drop;
+            _buf_k0 += drop;
+            next -= drop;
+        }
+        auto ahead = [&]() { return next >= 0 && next < buf_count() ? _text.size() - _start[next] : (size_t)0; };
+        char buf[512];
+        while (!_card_eof && ahead() < CARD_HOLD && esp_get_free_heap_size() >= CARD_MIN_FREE) {
+            if (_card_pos >= _card_size) {
+                _card_eof = true;
+                break;
+            }
+            size_t n = _card_size - _card_pos < sizeof(buf) ? _card_size - _card_pos : sizeof(buf);
+            if (!runcode_copy_read(_card_pos, buf, n)) {
+                return false;
+            }
+            std::vector<std::string> got;
+            size_t                   from = 0;
+            for (size_t k = 0; k < n; k++) {
+                if (buf[k] == '\n') {
+                    got.emplace_back(buf + from, k - from);
+                    from = k + 1;
+                }
+            }
+            if (from == 0) {
+                return false;  // no line end in a block (never in the copy)
+            }
+            _card_pos += from;
+            for (auto const& d : got) {
+                add_line(d, runcode_end_pos(_card_next));  // (job.lin is read in blocks)
+                ++_card_next;
+            }
+        }
+        return true;
+    }
 
     void request_rest() {
         _req_ms = millis();
@@ -349,13 +568,7 @@ public:
                 gstate_line(st, raw);
                 _cs.push_back(st);
             }
-            _chunk = _pending_chunk;
-            _phase = Phase::Ready;
-            _message.clear();
-            if (!_refined) {
-                find_held();
-            }
-            reDisplay();
+            chunk_loaded(_pending_chunk);
             return;
         }
         if (_phase != Phase::Loading || _await_ok || firstline != _next_raw) {
@@ -414,7 +627,7 @@ public:
         if (!_refined) {
             _pending += n;  // applied once the line the table is on is known
         } else {
-            _sel = clamp_sel(_sel + n);
+            _sel = skip_probe(_sel + n, n < 0 ? -1 : 1);
             if (_phase == Phase::Ready) {
                 _message.clear();
             }
@@ -448,16 +661,24 @@ public:
     // Back up a restarted job, paused while the pendant sends it. Its lines
     // are in the buffer, from the first restart line on; the table can go
     // back as far as that line. Lines sent but not yet run are dropped.
+    // From the card copy, the scan's lines are still there: back up through
+    // them as at first, as far as the start of the file.
     void begin_rebackup() {
         int p    = (int)_pre.size();
         int done = _sent - p;  // file lines sent
-        _est     = _base + (done > 0 ? done - 1 : 0);
         fnc_realtime(Reset);  // ends the held run; position kept, torch off
         fnc_realtime(StatusReport);
         reset_window();
         _motion_prefix.clear();
-        _src_buf  = true;
-        build_bcheck();
+        if (_card) {
+            _est = _card_first + (done > 0 ? done - 1 : 0);
+            clear_lines();
+            _src_buf = false;
+        } else {
+            _est     = _base + (done > 0 ? done - 1 : 0);
+            _src_buf = true;
+            build_bcheck();
+        }
         _reset_ms = millis();
         _phase    = Phase::Resetting;
         _message  = "Ending the paused job...";
@@ -600,6 +821,30 @@ public:
             return;
         }
         clear_lines();
+        if (card_copy()) {
+            // Stream from the card copy; the scan stays for the display of
+            // a later back-up (runcode_keep() is still set)
+            _card       = true;
+            _card_size  = runcode_copy_size(runcode_path());
+            _card_pos   = runcode_copy_start(_sel);
+            _card_next  = _sel;
+            _card_first = _sel;
+            _buf_k0     = _sel;
+            _buf_s0     = s;
+            _buf_start_bytes = _sel > 0 ? runcode_end_pos(_sel - 1) : 0;
+            _sent_bytes = _buf_start_bytes;
+            _path       = runcode_path();
+            _file_size  = runcode_file_size();
+            build_preamble(s);
+            std::vector<GState>().swap(_cs);
+            _chunk = -1;
+            if (!card_refill()) {
+                stop("Could not read the SD card", false);
+                return;
+            }
+            begin_streaming();
+            return;
+        }
         _start_bytes     = _sel > 0 ? runcode_end_pos(_sel - 1) : 0;
         _buf_start_bytes = _start_bytes;
         _buf_s0          = s;
@@ -741,11 +986,15 @@ public:
         if (_outstanding && state == Idle && now - _last_ack > ACK_LOST_MS) {
             reset_window();  // the answers were lost
         }
+        if (_card && _phase == Phase::Streaming && !_card_eof && count() - _sent < CARD_LOW && !card_refill()) {
+            stop("Could not read the SD card", true);  // torch off
+            return;
+        }
         bool redraw = false;
         while (_phase == Phase::Streaming && _sent < count() && send_next()) {
             redraw = true;
         }
-        if (_phase == Phase::Streaming && _sent >= count()) {
+        if (_phase == Phase::Streaming && _sent >= count() && (!_card || _card_eof)) {
             _phase = Phase::Finishing;
         }
         if (_phase == Phase::Finishing && _outstanding == 0 && _idle_seen >= IDLE_REPORTS) {

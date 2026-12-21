@@ -51,6 +51,8 @@ bool               runcode_on_sd();
 uint32_t runcode_copy_size(const std::string& path);
 // Read n bytes of the copy from byte pos (made the card's one open file)
 bool runcode_copy_read(uint32_t pos, char* buf, size_t n);
+// Where code line i starts in the copy (0 if there is no copy)
+uint32_t runcode_copy_start(int i);
 
 // Index of the code line containing byte position pos (0-based), or -1
 int runcode_index_at(uint32_t pos);
