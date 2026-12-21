@@ -14,6 +14,11 @@
 // down to DRY_MIN_FREE; a file that does not fit is run in parts, with a
 // stop (wait for Idle) while the next part is read.
 //
+// When the Preview has put the file's code on the pendant's SD card
+// (RunCode.h, RUNCODE_COPY), the lines are read from the card instead: a
+// few at a time, topped up as they are sent, so there is no wait before
+// the start and no stop between parts, however long the file.
+//
 // Buttons: green (centre) Run; yellow (right) Pause / Resume (feed hold /
 // cycle start); purple Back, disabled while the dry run goes, except when
 // paused, where it is Stop (Reset). The dry run also stops at once on
@@ -24,6 +29,7 @@
 #include "FileParser.h"  // request_file_preview(), fileInfo
 #include "DryRun.h"
 #include "FluidNCModel.h"  // myFro (FluidNC's feed override)
+#include "RunCode.h"       // the file's copy on the pendant's SD card
 #include <deque>
 #include <string>
 #include <cctype>
@@ -100,6 +106,14 @@ class SimulateScene : public Scene {
     static constexpr int      RX_BYTES      = 200;    // bytes sent ahead of "ok" (FluidNC's serial RX holds 256)
     static constexpr int      IDLE_REPORTS  = 2;      // fresh Idle status reports before a part counts as done
     static constexpr uint32_t DRAW_MS       = 150;    // redraw at most this often while sending
+
+    // Reading from the card copy (see the top of the file)
+    static constexpr size_t   CARD_HOLD     = 3000;   // bytes of lines held
+    static constexpr int      CARD_LOW      = 24;     // top up when fewer lines than this are left to send
+    static constexpr int      KEEP_BEHIND   = 8;      // sent lines kept (shown; more than WINDOW: an error names one)
+    bool     _card      = false;  // this run reads the card copy
+    uint32_t _card_pos  = 0;      // next byte of the copy to read
+    uint32_t _card_size = 0;      // bytes in the copy
 
     std::string _file;            // the file to dry-run, as for $SD/Run
     int         _file_size = 0;   // bytes (for the progress bar)
@@ -247,6 +261,73 @@ public:
         }
     }
 
+    // Card: drop lines sent a while ago, then read lines from the copy until
+    // CARD_HOLD bytes are held or the copy ends. _raw_end holds positions in
+    // the copy (progress is through the copy). false if the card failed.
+    bool card_refill() {
+        int drop = _sent - KEEP_BEHIND;
+        if (drop > 0) {
+            uint32_t cut = _start[drop];
+            _text.erase(_text.begin(), _text.begin() + cut);
+            _start.erase(_start.begin(), _start.begin() + drop);
+            _raw_end.erase(_raw_end.begin(), _raw_end.begin() + drop);
+            for (auto& s : _start) {
+                s -= cut;
+            }
+            _sent -= drop;
+        }
+        char buf[512];
+        while (!_eof && _text.size() < CARD_HOLD) {
+            if (_card_pos >= _card_size) {
+                _eof = true;
+                break;
+            }
+            size_t n = _card_size - _card_pos < sizeof(buf) ? _card_size - _card_pos : sizeof(buf);
+            if (!runcode_copy_read(_card_pos, buf, n)) {
+                return false;
+            }
+            size_t from = 0;  // start of the next line in buf
+            for (size_t k = 0; k < n; k++) {
+                if (buf[k] != '\n') {
+                    continue;
+                }
+                std::string d = dry_line(std::string(buf + from, k - from));
+                if (!d.empty()) {
+                    _start.push_back((uint32_t)_text.size());
+                    _text.insert(_text.end(), d.begin(), d.end());
+                    _raw_end.push_back(_card_pos + k + 1);
+                }
+                ++_next_raw;
+                from = k + 1;
+            }
+            // A line longer than buf (never in the copy) or one with no
+            // line end is skipped
+            _card_pos += from ? from : n;
+        }
+        return true;
+    }
+
+    // Card: the next lines held, and sending (again)
+    void card_part() {
+        if (!card_refill()) {
+            stop("Could not read the SD card", false);
+            return;
+        }
+        if (count() == 0 && _eof) {
+            _phase = Phase::Done;
+            speed_reset();
+            if (_total_sent) {
+                _message.clear();
+                finished();  // the dry run ran to the end
+                return;
+            }
+            _message = "No G-code lines to run";
+            request_redisplay();
+            return;
+        }
+        begin_streaming();
+    }
+
     void onError(const char* errstr) override {
         if (_phase == Phase::Loading) {
             stop("Could not read the file", false);
@@ -348,6 +429,10 @@ public:
         if (_outstanding && state == Idle && now - _last_ack > ACK_LOST_MS) {
             reset_window();
         }
+        if (_card && _phase == Phase::Streaming && !_eof && count() - _sent < CARD_LOW && !card_refill()) {
+            stop("Could not read the SD card", true);
+            return;
+        }
         bool redraw = false;
         while (_phase == Phase::Streaming && _sent < count() && send_next()) {
             redraw = true;
@@ -369,7 +454,11 @@ public:
             } else {
                 // Part done and the machine stopped: read the next part
                 clear_lines();
-                _phase   = Phase::Loading;
+                _phase = Phase::Loading;
+                if (_card) {
+                    card_part();  // (only if the lines could not be topped up)
+                    return;
+                }
                 _message = "Reading the next part...";
                 request_chunk();
             }
@@ -394,6 +483,13 @@ public:
         _await_ok    = false;
         speed_reset();  // start at 100%
         _phase       = Phase::Loading;
+        _card_size   = runcode_copy_size(_file);
+        _card        = _card_size > 0;
+        _card_pos    = 0;
+        if (_card) {
+            card_part();
+            return;
+        }
         _message     = "Reading file...";
         request_chunk();
     }
@@ -524,10 +620,11 @@ public:
         if (_phase == Phase::Done) {
             return 100;
         }
-        if (!active() || _file_size <= 0) {
+        uint32_t total = _card ? _card_size : (uint32_t)_file_size;  // _sent_bytes counts through the copy, or the file
+        if (!active() || (int)total <= 0) {
             return 0;
         }
-        uint32_t p = (uint32_t)((uint64_t)_sent_bytes * 100 / (uint32_t)_file_size);
+        uint32_t p = (uint32_t)((uint64_t)_sent_bytes * 100 / total);
         return p > 100 ? 100 : (int)p;  // line ends may be CRLF: the count is approximate
     }
 
@@ -539,7 +636,7 @@ public:
 
         int mid = CODE_Y + 55;
         if (streaming() && count()) {
-            drawCodeRows(CODE_Y, _sent - 1, count(), line_text, _eof ? nullptr : "(next part follows)");
+            drawCodeRows(CODE_Y, _sent - 1, count(), line_text, (_eof || _card) ? nullptr : "(next part follows)");
         } else if (_phase == Phase::Loading) {
             centered_text(_message.c_str(), mid - 10, WHITE, SMALL);
             centered_text((std::to_string(_next_raw) + " lines").c_str(), mid + 14, LIGHTGREY, TINY);

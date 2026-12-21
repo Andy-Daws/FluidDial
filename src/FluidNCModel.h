@@ -65,6 +65,10 @@ extern uint32_t           mySelectedTool;
 int num_digits();
 
 void send_line(const char* s, int timeout = 2000);
+// Around the main loop's reading of FluidNC's replies: send_line() calls
+// made meanwhile are held, and sent by fnc_rx_end()
+void fnc_rx_begin();
+void fnc_rx_end();
 
 // A job is paused: feed hold, or parked by the safety-door command
 // (PlasmaSettings.h), ready to resume

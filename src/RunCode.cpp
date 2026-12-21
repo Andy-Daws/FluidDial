@@ -399,6 +399,13 @@ int                runcode_percent_read() {
     return p > 100 ? 100 : p;
 }
 int                runcode_file_size() { return _file_size; }
+uint32_t           runcode_copy_size(const std::string& path) {
+    return (_ready && _on_sd && path == _path) ? _copy_pos : 0;
+}
+bool runcode_copy_read(uint32_t pos, char* buf, size_t n) {
+    File* f = (_ready && _on_sd) ? sd_reader(SD_COPY) : nullptr;
+    return f && f->seek(pos) && f->read((uint8_t*)buf, n) == n;
+}
 int                runcode_start_free() { return (int)_start_free; }
 bool               runcode_on_sd() { return _on_sd; }
 

@@ -149,12 +149,14 @@ void loop() {
     //
     // Drain all pending data, but stop when RX is empty to avoid 
     // unnecessary Wi-Fi polling and reduce idle-loop jitter that can make small jog movements choppy.
+    fnc_rx_begin();  // lines sent by the replies' handlers wait for fnc_rx_end()
     for (int i = 0; i < 64; i++) {
         fnc_poll();
         if (!fnc_rx_waiting()) {
             break;
         }
     }
+    fnc_rx_end();
     mem_mark("FluidNC data");
     dispatch_events();  // Handle dial, touch, buttons
     mem_mark("buttons/touch");

@@ -46,6 +46,11 @@ int                runcode_start_free();  // free heap (bytes) when runcode_begi
 // scan as soon as it opens a file when there is a card.
 bool               runcode_on_sd();
 #define RUNCODE_COPY "/pendant/job.nc"
+// The card copy of path, once the scan is finished: its size in bytes, or 0
+// if there is none (no card, another file, or still being read)
+uint32_t runcode_copy_size(const std::string& path);
+// Read n bytes of the copy from byte pos (made the card's one open file)
+bool runcode_copy_read(uint32_t pos, char* buf, size_t n);
 
 // Index of the code line containing byte position pos (0-based), or -1
 int runcode_index_at(uint32_t pos);

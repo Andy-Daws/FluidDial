@@ -5,6 +5,8 @@
 #include "ConfigItem.h"
 #include "FileParser.h"  // init_file_list()
 #include <map>
+#include <deque>
+#include <string>
 #include <cstring>
 #include <cstdlib>
 #include "System.h"
@@ -299,9 +301,36 @@ extern "C" void show_dro(const pos_t* axes, const pos_t* wco, bool isMpos, bool*
 }
 #endif
 
+// Lines sent while FluidNC's replies are being parsed (from a scene's
+// onFileLines(), show_ok(), ...) wait here until the parse is over.
+// fnc_send_line() first waits for the "ok" to the line before, reading
+// bytes meanwhile; inside the parser those bytes are added to the end of
+// the line being parsed, so that "ok" is never recognised and every such
+// send waited out its whole timeout (2 s per $File/ShowSome chunk).
+// Replies read while fnc_send_line() waits are parsed too, so a line their
+// handlers send is held the same way and goes next.
+static bool                                     s_in_rx = false;
+static std::deque<std::pair<std::string, int>> s_deferred;
+
+void fnc_rx_begin() {
+    s_in_rx = true;
+}
+void fnc_rx_end() {
+    s_in_rx = true;
+    while (!s_deferred.empty()) {
+        std::pair<std::string, int> l = s_deferred.front();
+        s_deferred.pop_front();
+        fnc_send_line(l.first.c_str(), l.second);
+        dbg_println(l.first.c_str());
+    }
+    s_in_rx = false;
+}
+
 void send_line(const char* s, int timeout) {
-    fnc_send_line(s, timeout);
-    dbg_println(s);
+    s_deferred.emplace_back(s, timeout);
+    if (!s_in_rx) {
+        fnc_rx_end();
+    }
 }
 
 // Count of jog lines streamed over Telnet but not yet acked by "ok""" to prevent outrunning FluidNC planner.

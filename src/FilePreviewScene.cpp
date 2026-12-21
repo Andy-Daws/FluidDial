@@ -64,7 +64,7 @@ class FilePreviewScene : public Scene {
     //   _loading:  in the background, onto the SD card (Run greyed)
     //   _scanning: after Run without a card, into RAM ("Reading file"
     //              screen; Purple cancels); $SD/Run follows
-    static const int      SCAN_CHUNK      = 50;    // lines per request: each chunk is held in RAM while added
+    static const int      SCAN_CHUNK      = 75;     // lines per request: each chunk is held in RAM while added
     static const uint32_t REPLY_TIMEOUT   = 5000;  // no reply to a request
     static const int      SCAN_RETRIES    = 2;
     bool                  _loading        = false;
