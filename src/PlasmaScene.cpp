@@ -20,18 +20,45 @@ public:
     // A job is running (or held part way): the screen stays on Plasma
     bool jobRunning() { return myJobActive || state == Cycle || state == Hold || state == DoorOpen || state == DoorClosed; }
 
-    // Purple (left) button: back to the main menu, also when opened by Run
-    // on the file Preview (so not back to Files). Disabled (blanked, no
-    // legend) while a job runs: the operator watches the cut from here, and
-    // the menu would also be slow with the job's code lines held in RAM.
+    // Buttons: left Back (Backup while the job is paused), centre Abort
+    // (red, while there is something to stop; Setup when Idle), right
+    // Pause / Resume (yellow, as the physical yellow button).
+
+    // Left button: back to the main menu, also when opened by Run on the
+    // file Preview (so not back to Files). While the job is paused (held or
+    // parked) it is "Backup" (orange), opening the Backup screen (its Back
+    // returns here). Disabled (blanked, no legend) while a job runs
+    // otherwise: the operator watches the cut from here, and the menu would
+    // also be slow with the job's code lines held in RAM.
     void onPurpleButtonPress() override {
+        if (job_paused()) {
+            ackBeep();
+            push_scene(&backupScene);
+            return;
+        }
         if (jobRunning()) {
             return;
         }
         activate_at_top_level(&menuScene);
     }
 
-    // Right button, red "Abort": stop the running job.
+    // Right button, yellow "Pause" / "Resume": what the physical yellow
+    // button does (Scene.cpp). Pause with the safety-door command (FluidNC
+    // parks: Z to the pierce height, torch off); Cycle Start resumes.
+    bool can_pause() { return state == Cycle; }
+    void onGreenButtonPress() override {
+        if (can_pause()) {
+            ackBeep();
+            fnc_realtime(SafetyDoorEvent);
+            fnc_realtime(StatusReport);
+        } else if (job_paused()) {
+            ackBeep();
+            fnc_realtime(CycleStart);
+            fnc_realtime(StatusReport);
+        }
+    }
+
+    // Centre button, red "Abort": stop the running job.
     // A running cut is first feed-held so it decelerates under control and
     // FluidNC keeps its position, then a Reset (Ctrl-X) cancels the job (and
     // turns the torch off). Already held: reset at once. Jogging: jog cancel.
@@ -55,7 +82,7 @@ public:
         activate_at_top_level(&menuScene);  // after an abort: back to the main menu
     }
 
-    void onGreenButtonPress() override {
+    void doAbort() {
         switch (state) {
             case Cycle:
                 fnc_realtime(FeedHold);
@@ -161,24 +188,22 @@ public:
         }
     }
 
-    // Orange (centre): "Backup" while the job is paused (held or parked),
-    // opening the Backup screen; "Setup" when Idle (after SETUP_DELAY_MS),
-    // opening Plasma Setup;
-    // greyed otherwise. Both screens' Back return here.
+    // Centre: red "Abort" while there is something to stop (doAbort());
+    // orange "Setup" when Idle (after SETUP_DELAY_MS), opening Plasma Setup
+    // (its Back returns here); greyed otherwise.
     void onDialButtonPress() override {
-        if (job_paused()) {
-            ackBeep();
-            push_scene(&backupScene);
+        if (abort_shown()) {
+            doAbort();
         } else if (_setup_shown) {
             ackBeep();
-            push_scene(&plasmaSetupScene);  // its Back returns here
+            push_scene(&plasmaSetupScene);
         }
     }
 
 
     void onStateChange(state_t old_state) override { request_redisplay(); }
 
-    // Something for Abort to stop (see onGreenButtonPress())
+    // Something for Abort to stop (see doAbort())
     bool can_abort() {
         return state == Cycle || state == Hold || state == DoorOpen || state == DoorClosed || state == Homing || state == Jog;
     }
@@ -189,21 +214,17 @@ public:
         return can_abort() || (state == Idle && (jobRunning() || (_run_seen && !setup_ready())));
     }
 
-    // The right (Abort) button is drawn red (data/red_button.png) while there
-    // is something to abort, greyed with no legend otherwise (Idle, Alarm);
-    // the left (Back) one blanked while a job runs; the centre one greyed
-    // unless it is Backup (job paused) or Setup (Idle)
+    // Left: orange while it is Backup, blanked while a job runs otherwise.
+    // Centre: red while it is Abort, orange Setup, greyed otherwise.
+    // Right: yellow while there is a job to pause or resume, greyed otherwise.
     ButtonLook buttonLook(int i) override {
-        if (i == 2) {
-            return abort_shown() ? ButtonLook::Red : ButtonLook::Blanked;
+        if (i == 0) {
+            return job_paused() ? ButtonLook::Orange : jobRunning() ? ButtonLook::Blanked : ButtonLook::Normal;
         }
-        if (i == 1 && !job_paused() && !_setup_shown) {
-            return ButtonLook::Blanked;
+        if (i == 1) {
+            return abort_shown() ? ButtonLook::Red : _setup_shown ? ButtonLook::Normal : ButtonLook::Blanked;
         }
-        if (i == 0 && jobRunning()) {
-            return ButtonLook::Blanked;
-        }
-        return ButtonLook::Normal;
+        return (can_pause() || job_paused()) ? ButtonLook::Yellow : ButtonLook::Blanked;
     }
 
     // Status reports (job %) arrive here
@@ -218,7 +239,11 @@ public:
         drawStatus();
         drawProgressBar(66);  // job %, just below the status bar
         drawRunningCode(CODE_Y);
-        drawButtonLegends(jobRunning() ? "" : "Back", abort_shown() ? "Abort" : "", job_paused() ? "Backup" : _setup_shown ? "Setup" : "", ORANGE, RED);  // right legend in red
+        bool        paused = job_paused();
+        const char* left   = paused ? "Backup" : jobRunning() ? "" : "Back";
+        const char* centre = abort_shown() ? "Abort" : _setup_shown ? "Setup" : "";
+        const char* right  = can_pause() ? "Pause" : paused ? "Resume" : "";
+        drawButtonLegends(left, right, centre, abort_shown() ? RED : ORANGE, YELLOW, paused ? ORANGE : PURPLE);
         drawError();
         refreshDisplay();
         update_button_states();  // blank / restore Back as the job starts / ends, Backup as it pauses / resumes

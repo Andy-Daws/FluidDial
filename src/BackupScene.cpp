@@ -1026,18 +1026,29 @@ public:
         leave();
     }
 
-    // Yellow (centre) "Run": restart from the chosen line, as the physical
-    // yellow button does (and coloured to match); only once the table is at its start (greyed
-    // until then, see buttonLook())
+    // Right button, yellow, as the physical yellow button: "Run" restarts
+    // from the chosen line once the table is at its start; while the
+    // restarted job runs, "Pause" (safety door: FluidNC parks) and "Resume"
+    // (Cycle Start). Greyed otherwise (see buttonLook()).
     bool can_run() { return _phase == Phase::Ready && positioned(millis()); }
-    void onDialButtonPress() override {
+    bool can_pause() { return restarting() && state == Cycle; }
+    bool can_resume() { return restarting() && job_paused(); }
+    void onGreenButtonPress() override {
         if (can_run()) {
             ackBeep();
             begin_restart();
+        } else if (can_pause()) {
+            ackBeep();
+            fnc_realtime(SafetyDoorEvent);
+            fnc_realtime(StatusReport);
+        } else if (can_resume()) {
+            ackBeep();
+            fnc_realtime(CycleStart);
+            fnc_realtime(StatusReport);
         }
     }
 
-    // Right button, red "Abort", as on Plasma: stop whatever is running and
+    // Centre button, red "Abort", as on Plasma: stop whatever is running and
     // go to the main menu. A running cut (the restart) stops sending at once
     // and is feed-held so it decelerates under control, then reset (torch
     // off) once held, at most ABORT_TIMEOUT_MS after the press. Held (the
@@ -1057,7 +1068,7 @@ public:
         leave();  // the scan's lines go too, before the menu makes its icon copies
     }
 
-    void onGreenButtonPress() override {
+    void onDialButtonPress() override {
         if (_phase == Phase::Done || (_phase == Phase::Stopped && state != Cycle && !job_paused() && state != DoorOpen)) {
             return;  // nothing running
         }
@@ -1122,10 +1133,10 @@ public:
             return ButtonLook::Blanked;
         }
         if (i == 1) {
-            return can_run() ? ButtonLook::Yellow : ButtonLook::Blanked;  // Run
+            return ButtonLook::Red;  // Abort
         }
         if (i == 2) {
-            return ButtonLook::Red;  // Abort
+            return (can_run() || can_pause() || can_resume()) ? ButtonLook::Yellow : ButtonLook::Blanked;
         }
         return ButtonLook::Normal;
     }
@@ -1239,7 +1250,8 @@ public:
             centered_text(msg.c_str(), MSG_Y, _phase == Phase::Stopped ? RED : LIGHTGREY, TINY);
         }
 
-        drawButtonLegends(restarting() ? "" : "Back", "Abort", can_run() ? "Run" : "", YELLOW, RED);  // Run yellow, Abort red
+        const char* right = can_run() ? "Run" : can_pause() ? "Pause" : can_resume() ? "Resume" : "";
+        drawButtonLegends(restarting() ? "" : "Back", right, "Abort", RED, YELLOW);  // Abort red (centre), right yellow
         drawError();
         refreshDisplay();
         update_button_states();
