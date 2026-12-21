@@ -106,6 +106,10 @@ class FilePreviewScene : public Scene {
     }
     // FluidNC answers $File/ShowSome only when Idle or in Alarm
     bool can_read() { return state == Idle || state == Alarm; }
+    // Back works whenever nothing is moving: in Alarm too (a dry run
+    // stopped by a failed probe, ...), so the screen can be left and the
+    // alarm cleared
+    bool can_leave() { return state != Cycle && state != Hold && state != Homing && state != Jog && state != DoorOpen && state != DoorClosed; }
 
     // Start loading the file onto the card, if there is one
     void start_loading() {
@@ -305,7 +309,7 @@ public:
             pop_scene();
             return;
         }
-        if (state == Idle) {
+        if (can_leave()) {
             if (_loading || _loaded) {
                 scan_cancel();  // another file may be chosen; the card's memory back
             }
@@ -397,9 +401,15 @@ public:
                 grnLabel = "Run";
             }
             purpleLabel = "Back";
+        } else if (state == Alarm) {
+            centered_text("Alarm", 105, RED, SMALL);
+            centered_text("Clear it to preview", 145, WHITE, SMALL);
         } else {
             centered_text("Invalid State", 105, WHITE, SMALL);
             centered_text("File Preview", 145, WHITE, SMALL);
+        }
+        if (!_scanning && state != Idle && can_leave()) {
+            purpleLabel = "Back";
         }
 
         drawButtonLegends(purpleLabel, grnLabel, state == Idle ? "Simulate" : "", ORANGE, grnColor);

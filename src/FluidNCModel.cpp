@@ -27,6 +27,7 @@ extern Scene statusScene;
 const char*        my_state_string    = "N/C";
 state_t            state              = Disconnected;  // correct: we are disconnected until FluidNC responds
 bool               hold_complete      = false;
+int                myLineNum          = 0;
 int                n_axes             = 3;
 pos_t              myAxes[6]          = { 0 };
 bool               myLimitSwitches[6] = { false };
@@ -221,6 +222,14 @@ int observe_fnc_rx(int ch) {
 
     line[length] = '\0';
     length       = 0;
+
+    if (line[0] == '<') {
+        // A status report: the running line, read before the parser
+        // handles the report (end_status_report() -> onDROChange())
+        const char* ln = strstr(line, "|Ln:");
+        myLineNum      = ln ? atoi(ln + 4) : 0;
+        return ch;
+    }
 
     static constexpr char prefix[] = "[PRB:";
     if (strncmp(line, prefix, sizeof(prefix) - 1) != 0) {

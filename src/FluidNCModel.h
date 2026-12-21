@@ -76,6 +76,10 @@ inline bool job_paused() { return state == Hold || state == DoorClosed; }
 // In Hold, the machine has come to a stop ("Hold:0"; "Hold:1" while it
 // slows down). A reset then keeps the position: no alarm.
 extern bool hold_complete;
+// The N number of the line FluidNC is running, from the last status report
+// ("|Ln:"), or 0 if it gave none. (GrblParser reads the field but never
+// passes it on, so observe_fnc_rx() picks it out of the report.)
+extern int myLineNum;
 void send_jog_line(const char* s);  // nonblocking network jog send
 void send_linef(const char* fmt, ...);
 

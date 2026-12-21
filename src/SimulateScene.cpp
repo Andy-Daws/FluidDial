@@ -7,7 +7,9 @@
 //
 // The pendant streams the file to FluidNC itself, line by line, instead of
 // running it from the SD card, and leaves out every M3 / M4 (torch on) and
-// S word, so the file cannot fire the torch; motion and M5 are kept.
+// S word, so the file cannot fire the torch; motion and M5 are kept. With
+// Z Axis off on Plasma Setup (no powered Z), Z is left out too: probe
+// lines (G38.x) are dropped and Z words removed (see dry_line()).
 // Comments, spaces, '$' lines (FluidNC commands) and '%' lines are left out
 // too. FluidNC answers $File/ShowSome only when Idle or in Alarm, so the
 // lines are read (50 at a time) before they are sent, as many as fit in RAM
@@ -18,6 +20,15 @@
 // (RunCode.h, RUNCODE_COPY), the lines are read from the card instead: a
 // few at a time, topped up as they are sent, so there is no wait before
 // the start and no stop between parts, however long the file.
+//
+// Every line is sent with a line number (N1, N2, ...), counted over the
+// whole dry run. FluidNC takes lines well ahead of the motion (its "ok"
+// means queued, not done) and names the line it is running in its status
+// reports (Ln:), asked for every STATUS_MS; the code display and the
+// progress bar follow that line, not the last one sent. FluidNC reports
+// Ln only with its use_line_numbers setting on: Run turns it on first
+// ($/use_line_numbers=true, not saved to its config file). If it is
+// refused, the display follows the lines sent.
 //
 // Buttons: green (centre) Run; yellow (right) Pause / Resume (feed hold /
 // cycle start); purple Back, a red Stop while the dry run goes. Stop holds
@@ -31,17 +42,24 @@
 #include "DryRun.h"
 #include "FluidNCModel.h"  // myFro (FluidNC's feed override)
 #include "RunCode.h"       // the file's copy on the pendant's SD card
+#include "Settings.h"      // z_home_enable (Z Axis)
 #include <deque>
 #include <string>
 #include <cctype>
 #include <cstdlib>
+#include <cstring>
 #include <esp_system.h>
 
 extern "C" void fnc_putchar(uint8_t ch);
 
 // The file line with comments, spaces, M3 / M4 and S words removed, letters
 // upper case; empty if nothing is left to send ('$' and '%' lines included).
+// Without a powered Z (z_home_enable off): a probe line (G38.x) is dropped
+// and Z words removed; a line that had Z and no other axis word keeps only
+// its G0 / G1 and F words (the motion mode and feed for the lines after
+// it), or is dropped: G92, G10 and others are refused with no axis word.
 static std::string dry_line(const std::string& raw) {
+    bool no_z = !z_home_enable;
     // Code part: comments removed, no spaces, upper case
     std::string code;
     int         depth = 0;
@@ -72,6 +90,9 @@ static std::string dry_line(const std::string& raw) {
     }
     // Words: a letter and its number. Drop M3, M4 and S words.
     std::string out;
+    std::string keep;          // the G0 / G1 and F words (for a Z-only line)
+    bool        had_z  = false;
+    bool        axis   = false;  // an axis word other than Z
     size_t      i = 0;
     while (i < code.size()) {
         size_t start = i++;
@@ -83,6 +104,21 @@ static std::string dry_line(const std::string& raw) {
         if (letter == 'S') {
             continue;
         }
+        if (no_z) {
+            if (letter == 'Z') {
+                had_z = true;
+                continue;
+            }
+            if (letter == 'G' && strtof(word.c_str() + 1, nullptr) >= 38.0f && strtof(word.c_str() + 1, nullptr) < 39.0f) {
+                return "";  // probing: no Z to probe with
+            }
+            if (strchr("XYABCIJK", letter)) {
+                axis = true;
+            }
+            if (letter == 'F' || (letter == 'G' && (word == "G0" || word == "G00" || word == "G1" || word == "G01"))) {
+                keep += word;
+            }
+        }
         if (letter == 'M') {
             float v = strtof(word.c_str() + 1, nullptr);
             if (v == 3.0f || v == 4.0f) {
@@ -90,6 +126,9 @@ static std::string dry_line(const std::string& raw) {
             }
         }
         out += word;
+    }
+    if (had_z && !axis) {
+        return keep;  // Z only: the motion mode and feed, or nothing
     }
     // A line of only a G or M word is fine; a line left as nothing is not sent
     return out;
@@ -112,6 +151,9 @@ class SimulateScene : public Scene {
     static constexpr size_t   CARD_HOLD     = 3000;   // bytes of lines held
     static constexpr int      CARD_LOW      = 24;     // top up when fewer lines than this are left to send
     static constexpr int      KEEP_BEHIND   = 8;      // sent lines kept (shown; more than WINDOW: an error names one)
+    static constexpr int      RUN_BEHIND    = 4;      // lines kept before the running one (shown above it)
+    static constexpr size_t   CARD_MAX      = 4000;   // bytes held in all: past this, lines not yet run are dropped too
+    static constexpr uint32_t CARD_MIN_FREE = 18000;  // free heap below this: no more lines read (FluidNC queues far ahead)
     bool     _card      = false;  // this run reads the card copy
     uint32_t _card_pos  = 0;      // next byte of the copy to read
     uint32_t _card_size = 0;      // bytes in the copy
@@ -148,6 +190,22 @@ class SimulateScene : public Scene {
     int      _stop_reports = 0;     // status reports since Stop (the first may be from before the hold)
     static constexpr uint32_t STOP_TIMEOUT = 10000;  // not stopped by then: reset anyway
     static constexpr uint32_t STATUS_MS = 300;
+
+    // The running line (see the top of the file)
+    int  _n_base = 1;      // N number of held line 0
+    int  _run_n  = 0;      // N of the running line, from the last report that named one
+    bool _ln_seen = false; // FluidNC has named a running line this dry run
+    bool _await_setting = false;  // Run: waiting for the answer to $/use_line_numbers
+
+    // Held line shown as the current one: the running line once FluidNC
+    // names one, otherwise the last one sent
+    int shown_line() const {
+        if (_ln_seen) {
+            int i = _run_n - _n_base;
+            return i < 0 ? 0 : i >= count() ? count() - 1 : i;
+        }
+        return _sent - 1;
+    }
 
     // Speed: FluidNC's feed override, set with the hand wheel while the dry
     // run goes and shown in place of the centre button: 25% steps from 25%
@@ -274,6 +332,10 @@ public:
     // the copy (progress is through the copy). false if the card failed.
     bool card_refill() {
         int drop = _sent - KEEP_BEHIND;
+        if (_ln_seen && _text.size() < CARD_MAX) {
+            int run = _run_n - _n_base;  // keep the running line and a few before it
+            drop    = drop < run - RUN_BEHIND ? drop : run - RUN_BEHIND;
+        }
         if (drop > 0) {
             uint32_t cut = _start[drop];
             _text.erase(_text.begin(), _text.begin() + cut);
@@ -283,9 +345,13 @@ public:
                 s -= cut;
             }
             _sent -= drop;
+            _n_base += drop;
         }
         char buf[512];
-        while (!_eof && _text.size() < CARD_HOLD) {
+        // CARD_HOLD bytes of lines not yet sent (the ones sent and not yet
+        // run are kept too)
+        auto ahead = [this]() { return _sent < count() ? _text.size() - _start[_sent] : (size_t)0; };
+        while (!_eof && ahead() < CARD_HOLD && _text.size() < CARD_MAX + CARD_HOLD && esp_get_free_heap_size() >= CARD_MIN_FREE) {
             if (_card_pos >= _card_size) {
                 _eof = true;
                 break;
@@ -348,6 +414,7 @@ public:
         _await_ok = false;
         _phase    = Phase::Streaming;
         _sent     = 0;
+        _n_base   = _total_sent + 1;  // the held lines are numbered on from the last part
         reset_window();
         _last_ack = millis();
         _message.clear();
@@ -358,7 +425,7 @@ public:
     // Send the next line if FluidNC has room for it: at most WINDOW lines
     // and RX_BYTES bytes un-answered (one line always goes when none are)
     bool send_next() {
-        std::string s   = line_text(_sent);
+        std::string s   = "N" + std::to_string(_n_base + _sent) + line_text(_sent);
         int         len = (int)s.size() + 1;
         if (_outstanding && (_outstanding >= WINDOW || _out_bytes + len > RX_BYTES)) {
             return false;
@@ -378,6 +445,10 @@ public:
     }
 
     void ack(bool ok, int error) {
+        if (_phase == Phase::Loading && _await_setting) {
+            after_setting();  // refused or not, the dry run goes ahead
+            return;
+        }
         if (_phase == Phase::Loading && _await_ok) {
             if (ok) {
                 begin_streaming();  // the read is answered: the lines can go
@@ -422,6 +493,12 @@ public:
         }
         uint32_t now = millis();
         if (_phase == Phase::Loading) {
+            if (_await_setting) {
+                if (now - _req_ms > AWAIT_OK_MS) {
+                    after_setting();
+                }
+                return;
+            }
             if (_await_ok) {
                 if (now - _req_ms > AWAIT_OK_MS) {
                     begin_streaming();
@@ -486,10 +563,10 @@ public:
             reDisplay();
             return;
         }
-        // The last lines answered: ask for status reports, so the Idle ones
-        // that end the part come at once (FluidNC sends none of its own
-        // while Idle, and the regular ones are 4 s apart)
-        if ((_phase == Phase::Draining || _phase == Phase::Finishing) && _outstanding == 0 && now - _status_req >= STATUS_MS) {
+        // Status reports while the dry run goes: the running line, and the
+        // Idle ones that end the part come at once (FluidNC sends none of
+        // its own while Idle, and the regular ones are 4 s apart)
+        if (now - _status_req >= STATUS_MS) {  // (streaming: the running line too)
             _status_req = now;
             fnc_realtime(StatusReport);
         }
@@ -509,16 +586,28 @@ public:
         _sent_bytes  = 0;
         _bad_line.clear();
         _await_ok    = false;
+        _run_n       = 0;
+        _ln_seen     = false;
+        _n_base      = 1;
         speed_reset();  // start at 100%
         _phase       = Phase::Loading;
         _card_size   = runcode_copy_size(_file);
         _card        = _card_size > 0;
         _card_pos    = 0;
+        _message     = "Reading file...";
+        // FluidNC names the running line only with line numbers on; its
+        // answer is not one to a dry-run line (ack())
+        send_line("$/use_line_numbers=true");
+        _await_setting = true;
+        _req_ms        = millis();
+    }
+    // The setting is answered (or not, after AWAIT_OK_MS): the first lines
+    void after_setting() {
+        _await_setting = false;
         if (_card) {
             card_part();
             return;
         }
-        _message     = "Reading file...";
         request_chunk();
     }
 
@@ -648,6 +737,10 @@ public:
         if (_stopping) {
             ++_stop_reports;
         }
+        if (streaming() && myLineNum > 0) {
+            _run_n   = myLineNum;
+            _ln_seen = true;
+        }
         // FluidNC's own figure, once the wheel has been still a while
         if (active() && myFro != _speed && millis() - _speed_changed > SPEED_SYNC_MS) {
             _speed = myFro;
@@ -671,7 +764,9 @@ public:
         if (!active() || (int)total <= 0) {
             return 0;
         }
-        uint32_t p = (uint32_t)((uint64_t)_sent_bytes * 100 / total);
+        int      at    = shown_line();
+        uint32_t bytes = (_ln_seen && at >= 0 && at < count()) ? _raw_end[at] : _sent_bytes;
+        uint32_t p     = (uint32_t)((uint64_t)bytes * 100 / total);
         return p > 100 ? 100 : (int)p;  // line ends may be CRLF: the count is approximate
     }
 
@@ -683,7 +778,7 @@ public:
 
         int mid = CODE_Y + 55;
         if (streaming() && count()) {
-            drawCodeRows(CODE_Y, _sent - 1, count(), line_text, (_eof || _card) ? nullptr : "(next part follows)");
+            drawCodeRows(CODE_Y, shown_line(), count(), line_text, (_eof || _card) ? nullptr : "(next part follows)");
         } else if (_phase == Phase::Loading) {
             centered_text(_message.c_str(), mid - 10, WHITE, SMALL);
             centered_text((std::to_string(_next_raw) + " lines").c_str(), mid + 14, LIGHTGREY, TINY);
