@@ -20,8 +20,9 @@
 // the start and no stop between parts, however long the file.
 //
 // Buttons: green (centre) Run; yellow (right) Pause / Resume (feed hold /
-// cycle start); purple Back, disabled while the dry run goes, except when
-// paused, where it is Stop (Reset). The dry run also stops at once on
+// cycle start); purple Back, a red Stop while the dry run goes. Stop holds
+// first and resets once the machine has stopped (Hold:0): a reset during
+// motion would raise an alarm (Abort during cycle) and lose the position. The dry run also stops at once on
 // Alarm (a reset during motion), on the red Reset button, on an error reply
 // to a line, or on losing the connection.
 
@@ -141,6 +142,12 @@ class SimulateScene : public Scene {
     std::string _bad_line;           // the line FluidNC rejected (shown after an error stop)
     bool     _await_ok    = false;  // a part is read: start sending once the read's "ok" is in
     uint32_t _last_draw   = 0;
+    uint32_t _status_req  = 0;      // last status report asked for at the end of a part
+    bool     _stopping    = false;  // Stop pressed: holding, reset once the machine has stopped
+    uint32_t _stop_ms     = 0;
+    int      _stop_reports = 0;     // status reports since Stop (the first may be from before the hold)
+    static constexpr uint32_t STOP_TIMEOUT = 10000;  // not stopped by then: reset anyway
+    static constexpr uint32_t STATUS_MS = 300;
 
     // Speed: FluidNC's feed override, set with the hand wheel while the dry
     // run goes and shown in place of the centre button: 25% steps from 25%
@@ -195,6 +202,7 @@ public:
         clear_lines();
         reset_window();
         speed_reset();
+        _stopping    = false;
         _await_ok    = false;
         _phase       = Phase::Stopped;
         _message     = why;
@@ -397,11 +405,11 @@ public:
         }
     }
 
-    // The dry run ran to the end: back to the home screen. (A stop, an error
+    // The dry run ran to the end: back to the screen it was opened from (the
+    // file's Preview, or the home menu from the play icon). (A stop, an error
     // or an alarm stays here, with its message.)
     void finished() {
-        extern Scene menuScene;
-        activate_at_top_level(&menuScene);
+        pop_scene();
     }
 
     void onPoll() override {
@@ -422,6 +430,19 @@ public:
             }
             if (now - _req_ms > READ_TIMEOUT) {
                 stop("No reply reading the file", false);
+            }
+            return;
+        }
+        if (_stopping) {
+            // Stop: nothing more is sent; reset once the hold has brought
+            // the machine to a stop (or it had already finished)
+            if (now - _status_req >= STATUS_MS) {
+                _status_req = now;
+                fnc_realtime(StatusReport);
+            }
+            bool stopped = _stop_reports >= 2 && ((state == Hold && hold_complete) || state == Idle);
+            if (stopped || now - _stop_ms > STOP_TIMEOUT) {
+                stop("Stopped", true);
             }
             return;
         }
@@ -465,6 +486,13 @@ public:
             reDisplay();
             return;
         }
+        // The last lines answered: ask for status reports, so the Idle ones
+        // that end the part come at once (FluidNC sends none of its own
+        // while Idle, and the regular ones are 4 s apart)
+        if ((_phase == Phase::Draining || _phase == Phase::Finishing) && _outstanding == 0 && now - _status_req >= STATUS_MS) {
+            _status_req = now;
+            fnc_realtime(StatusReport);
+        }
         if (redraw && now - _last_draw >= DRAW_MS) {
             reDisplay();
         }
@@ -497,9 +525,25 @@ public:
     // Purple: Back; while the dry run goes it is a red Stop (a Reset
     // once lines are being sent: it halts the motion at once)
     void onPurpleButtonPress() override {
+        if (_stopping) {
+            return;  // already stopping
+        }
         if (active()) {
-            stop("Stopped", streaming());
             ackBeep();
+            if (!streaming()) {
+                stop("Stopped", false);  // reading between parts: the machine is stopped
+                return;
+            }
+            // Hold first: the reset follows once the machine has stopped
+            // (onPoll()), so it keeps its position and raises no alarm
+            fnc_realtime(FeedHold);
+            fnc_realtime(StatusReport);
+            _stopping     = true;
+            _stop_reports = 0;
+            _stop_ms      = millis();
+            _status_req = millis();
+            _message    = "Stopping...";
+            request_redisplay();
             return;
         }
         pop_scene();
@@ -517,7 +561,7 @@ public:
 
     // Right (yellow): Pause / Resume
     void onGreenButtonPress() override {
-        if (!streaming()) {
+        if (!streaming() || _stopping) {
             return;
         }
         if (job_paused()) {
@@ -601,6 +645,9 @@ public:
     // Status reports arrive here: count fresh Idle ones while the last lines
     // of a part run out (see onPoll())
     void onDROChange() override {
+        if (_stopping) {
+            ++_stop_reports;
+        }
         // FluidNC's own figure, once the wheel has been still a while
         if (active() && myFro != _speed && millis() - _speed_changed > SPEED_SYNC_MS) {
             _speed = myFro;
@@ -661,7 +708,7 @@ public:
 
         const char* back  = active() ? "Stop" : "Back";
         const char* run   = active() ? "Speed" : (state == Idle && !_file.empty()) ? "Run" : "";
-        const char* pause = streaming() ? (job_paused() ? "Resume" : "Pause") : "";
+        const char* pause = (streaming() && !_stopping) ? (job_paused() ? "Resume" : "Pause") : "";
         drawButtonLegends(back, pause, run, active() ? WHITE : GREEN, YELLOW, active() ? RED : PURPLE);
         drawError();
         refreshDisplay();

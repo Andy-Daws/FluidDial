@@ -73,6 +73,9 @@ void fnc_rx_end();
 // A job is paused: feed hold, or parked by the safety-door command
 // (PlasmaSettings.h), ready to resume
 inline bool job_paused() { return state == Hold || state == DoorClosed; }
+// In Hold, the machine has come to a stop ("Hold:0"; "Hold:1" while it
+// slows down). A reset then keeps the position: no alarm.
+extern bool hold_complete;
 void send_jog_line(const char* s);  // nonblocking network jog send
 void send_linef(const char* fmt, ...);
 
