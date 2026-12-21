@@ -220,8 +220,8 @@ void request_file_preview(const char* name, int firstline, int nlines) {
 }
 
 // ── Streaming JSON receiver ───────────────────────────────────────────────────
-// Large payloads can arrive split across TCP segments (the Telnet RX refill is
-// line-terminated) so GrblParserC delivers them as separate lines to
+// Large payloads can arrive split across ESP-NOW messages (each is ended with
+// a line end, PeerLink.cpp), so GrblParserC delivers them as separate lines to
 // handle_other(). Rather than accumulating the whole document into a std::string
 // (which fragments the heap for big file lists), feed each chunk into the
 // streaming JSON parser as it arrives and track outer-brace depth so we know

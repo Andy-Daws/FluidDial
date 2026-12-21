@@ -19,7 +19,7 @@
 #include "Backup.h"   // backup_ack()
 #include "PlasmaSettings.h"  // wco_mm, cut_height_mm
 
-#include "WiFiConnection.h"  // wifi_use_uart_mode()
+#include "Transport.h"  // transport_is_uart()
 
 extern Scene statusScene;
 
@@ -343,14 +343,14 @@ void send_line(const char* s, int timeout) {
     }
 }
 
-// Count of jog lines streamed over Telnet but not yet acked by "ok""" to prevent outrunning FluidNC planner.
+// Count of jog lines streamed (Window flow control, unused since Wi-Fi went) but not yet acked by "ok""" to prevent outrunning FluidNC planner.
 static int s_jog_window = 0;
 int        jog_window_outstanding() { return s_jog_window; }
 void       jog_window_reset() { s_jog_window = 0; }
 
 // Stream network jogs without blocking
 void send_jog_line(const char* s) {
-    if (!wifi_use_uart_mode()) {  // WiFi / Telnet / ESP-NOW: stream, no ack-gate
+    if (!transport_is_uart()) {  // ESP-NOW: stream, no ack-gate
         for (const char* p = s; *p; ++p) {
             fnc_putchar((uint8_t)*p);
         }
@@ -366,20 +366,11 @@ void send_jog_line(const char* s) {
 }
 
 JogFlowControl jog_flow_control() {
-    if (wifi_use_uart_mode()) {
-        return JogFlowControl::Blocking;
-    }
-    if (wifi_use_espnow_mode()) {
-        return JogFlowControl::Timed;
-    }
-    return JogFlowControl::Window;
+    // (Window was for the removed Wi-Fi link)
+    return transport_is_uart() ? JogFlowControl::Blocking : JogFlowControl::Timed;
 }
 
 void send_jog_cancel() {
-    if (!wifi_use_uart_mode() && !wifi_use_espnow_mode()) {
-        wifi_discard_pending_text();
-        jog_window_reset();
-    }
     fnc_realtime(JogCancel);
 }
 
@@ -673,13 +664,13 @@ bool pendant_wait_for_fluidnc_ready(uint32_t budget_ms) {
 // per disconnect_interval_ms with no RX.
 //   tick 1: drain stale RX and send XON + status request.
 //   tick 3: re-initialize the UART driver from scratch, then re-probe.
-//           UART re-init is a no-op when running in WiFi mode.
+//           (UART only: ESP-NOW reconnects by itself, PeerLink.cpp.)
 static void recover_link(int tick) {
     bootlog_printf("recover: tick=%d", tick);
     flush_fnc_rx(20);
     request_status_report();
     if (tick == 3) {
-        if (wifi_use_uart_mode()) {
+        if (transport_is_uart()) {
             bootlog_printf("recover: re-init uart");
             reinit_fnc_uart();
             request_status_report();

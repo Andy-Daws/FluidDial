@@ -10,11 +10,11 @@
 
 #include <Esp.h>  // ESP.restart()
 
-#include "WiFiConnection.h"
+#include "Transport.h"
 #include "PeerLink.h"
 
 // ── UART transport ─────────────────────────────────────────────────────────────
-// Always compiled so the pendant can operate over UART even in a WiFi build
+// The wired transport (Transport.h); ESP-NOW is in PeerLink.cpp
 // when the user has selected UART mode at runtime.
 #include <driver/uart.h>
 #include "hal/uart_hal.h"
@@ -60,38 +60,28 @@ static bool uart_rx_waiting() {
     return n > 0;
 }
 
+// The bytes to and from FluidNC go over the chosen transport (Transport.h)
 extern "C" void fnc_putchar(uint8_t c) {
-    if (wifi_use_uart_mode())   { uart_putchar_impl(c); return; }
-    if (wifi_use_espnow_mode()) { espnow_putchar(c);    return; }
-    ws_putchar(c);
+    if (transport_is_espnow()) {
+        espnow_putchar(c);
+    } else {
+        uart_putchar_impl(c);
+    }
 }
 extern "C" int fnc_getchar() {
-    int ch;
-    if (wifi_use_uart_mode()) {
-        ch = uart_getchar_impl();
-    } else if (wifi_use_espnow_mode()) {
-        ch = espnow_getchar();
-    } else {
-        ch = ws_getchar();
-    }
-    return observe_fnc_rx(ch);
+    return observe_fnc_rx(transport_is_espnow() ? espnow_getchar() : uart_getchar_impl());
 }
 // Whether another received byte is already buffered for the active transport
 extern "C" bool fnc_rx_waiting() {
-    if (wifi_use_uart_mode())   return uart_rx_waiting();
-    if (wifi_use_espnow_mode()) return espnow_rx_available();
-    return ws_rx_available();
+    return transport_is_espnow() ? espnow_rx_available() : uart_rx_waiting();
 }
 
-// poll_extra: called by fnc_poll() inside fnc_send_line()'s blocking wait loop.
-// In WiFi mode this MUST drive wifi_poll() so the Telnet socket refills _rx_buf
-// and the "ok" response from FluidNC can be observed — otherwise fnc_send_line()
-// blocks for the full 2000 ms timeout on every second jog command.
+// poll_extra: called by fnc_poll() inside fnc_send_line()'s blocking wait
+// loop. ESP-NOW must be polled there to move received packets into its
+// buffer, or the "ok" being waited for never arrives.
 extern "C" void poll_extra() {
-    if (wifi_use_espnow_mode()) {
+    if (transport_is_espnow()) {
         espnow_poll();
-    } else {
-        wifi_poll();
     }
 }
 
@@ -123,7 +113,7 @@ const char* mem_low_tag() {
 // Images are drawn from pre-converted .raw files (tools/png2raw.py), a few
 // rows at a time through a small static buffer. Decoding the PNG instead
 // takes one ~43 KB block of heap (LovyanGFX's pngle), which left only a few
-// KB free for Wi-Fi / ESP-NOW. Header: 'R' 'W', format (1 = RGB332,
+// KB free for ESP-NOW. Header: 'R' 'W', format (1 = RGB332,
 // 2 = RGB565, 3 = 16-colour palette), 0, width, height (16-bit
 // little-endian); format 3 then has 16 RGB palette entries (48 bytes) and
 // 4-bit indices, high nibble first, (width + 1) / 2 bytes per row; the
@@ -395,7 +385,7 @@ void init_system() {
     mem_mark("start-up");
 }
 void resetFlowControl() {
-    if (!wifi_use_uart_mode()) return;  // no-op over WiFi/Telnet
+    if (!transport_is_uart()) return;  // no-op over ESP-NOW
     fnc_putchar(0x11);
     uart_ll_force_xon(fnc_uart_port);
 }

@@ -26,14 +26,16 @@ pio device monitor                       # serial monitor, 115200 baud (with esp
 
 - `build_merged` is defined in `build_merged.py`. Build the firmware first with `pio run`. The target then builds the filesystem itself and merges bootloader, partitions, firmware (0x10000) and LittleFS (`custom_filesystem_start` 0x350000).
 - Flash layout is `partitions_cyd.csv`: two 1.625 MB OTA app slots (0x10000, 0x1B0000), 640 KB LittleFS at 0x350000, NVS at 0x9000.
-- Upload speed is set to 748800. Per-developer overrides (upload port, Wi-Fi credentials, extra flags) go in `platformio.local.ini`, which is gitignored and loaded through `extra_configs`.
+- Upload speed is set to 748800. Per-developer overrides (upload port, extra flags) go in `platformio.local.ini`, which is gitignored and loaded through `extra_configs`.
 - Do **not** enable `upload_flags = --no-stub`: ROM-loader uploads can erase the NVS next to the app.
-- Images: the firmware draws the icons and buttons from `data/*.raw`, not the PNGs. Decoding a PNG needs one ~43 KB block of heap, which starves Wi-Fi. After adding or changing a PNG in `data/`, run `python tools/png2raw.py` (standard library only; the PlatformIO penv Python works), then `uploadfs`. A missing `.raw` falls back to decoding the PNG. `fluid_dial.png` (start-up logo) stays a PNG.
+- Images: the firmware draws the icons and buttons from `data/*.raw`, not the PNGs. Decoding a PNG needs one ~43 KB block of heap, which starves the ESP-NOW radio. After adding or changing a PNG in `data/`, run `python tools/png2raw.py` (standard library only; the PlatformIO penv Python works), then `uploadfs`. A missing `.raw` falls back to decoding the PNG. `fluid_dial.png` (start-up logo) stays a PNG.
 - `git-version.py` injects version info at build time and generates `src/version.*` (gitignored).
 
 ### Environment
 
-`cyddial` is the only environment: CYD with resistive and capacitive touch (detected at runtime), `CYD_BUTTONS`, `CYD_BATTERY_ADC`, `USE_WIFI`, `USE_ESPNOW`, `USE_LOVYANGFX`.
+`cyddial` is the only environment: CYD with resistive and capacitive touch (detected at runtime), `CYD_BUTTONS`, `CYD_BATTERY_ADC`, `USE_ESPNOW`, `USE_LOVYANGFX`.
+
+Transports to FluidNC (`src/Transport.h`): wired UART (the default) or ESP-NOW, chosen on the first-boot screen or with Settings > Switch Mode. The Wi-Fi/WebSocket link, its access-point setup page and the Wi-Fi OTA update were removed (unreliable; as in dJOS1475/FluidDial-CYD v2.2.0). Firmware is updated over USB or with the web installer. The OTA partition layout is unchanged.
 
 Useful dev flag (commented out in `platformio.ini`): `-DDEV_SKIP_TO_SCENE=<sceneInstance>`. Others still in the code: `-DDEV_SKIP_TO_ESPNOW_PAIRING`, `-DDEV_SIMULATED_CONNECT`.
 
@@ -68,4 +70,4 @@ Buttons are active-low with `INPUT_PULLUP`. GPIOs 4/16/17 are the on-board RGB L
 
 ### FluidNC UART (`Hardware2432.hpp`)
 
-Pendant RX (FNC TX) on GPIO 1, pendant TX (FNC RX) on GPIO 3, UART0, so the USB serial port is taken and there is no debug output. The baud rate is `FNC_BAUD`, default 1000000 (`SystemArduino.cpp`). The UART is only initialised when the pendant is in UART connection mode. Otherwise it connects over Wi-Fi/WebSocket or ESP-NOW (see `docs/ESP-NOW.md`).
+Pendant RX (FNC TX) on GPIO 1, pendant TX (FNC RX) on GPIO 3, UART0, so the USB serial port is taken and there is no debug output. The baud rate is `FNC_BAUD`, default 1000000 (`SystemArduino.cpp`). The UART is only initialised when the pendant is in UART connection mode. Otherwise it connects over ESP-NOW (see `docs/ESP-NOW.md`).

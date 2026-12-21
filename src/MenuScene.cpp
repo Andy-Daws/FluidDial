@@ -1,7 +1,7 @@
 #include "Menu.h"
 #include "PieMenu.h"
 #include "System.h"
-#include "WiFiSetupScene.h"
+#include "ConnectionScene.h"
 
 void noop(void* arg) {}
 
@@ -59,9 +59,9 @@ IB simulateButton("Simulate", &simulateScene, "simulatetp.png");
 IB filesButton("Files", &fileSelectScene, "filestp.png");
 
 IB cameraButton("Camera", &cameraScene, "cameratp.png");
-// WiFi scene replaces About button; will reintroduce display orientation later
-extern WiFiSetupScene wifiSetupScene;
-IB setupButton("Settings", &wifiSetupScene, "abouttp.png");
+// The Connection Settings scene takes the About button's place
+extern ConnectionScene connectionScene;
+IB setupButton("Settings", &connectionScene, "abouttp.png");
 
 class MenuScene : public PieMenu {
 public:

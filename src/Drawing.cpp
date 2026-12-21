@@ -10,7 +10,7 @@
 #include <string>
 #include <cstring>
 #include <cctype>
-#include "WiFiConnection.h"
+#include "Transport.h"
 #include "PeerLink.h"
 
 void drawBackground(int color) {
@@ -125,34 +125,16 @@ void drawStatus(bool jog_as_idle) {
     static constexpr int width  = 140;
     static constexpr int height = 36;
 
-    if (state == Disconnected && !wifi_use_uart_mode()) {
-        // Not shown in UART mode — fall through to the standard N/C display.
-        int         bgColor;
-        const char* line1;
+    if (state == Disconnected && transport_is_espnow()) {
+        // ESP-NOW's link state (UART falls through to the standard N/C display)
+        int         bgColor = 0x1a001a;
+        const char* line1   = "ESP-NOW";
         const char* line2;
-        if (wifi_use_espnow_mode()) {
-            bgColor = 0x1a001a;
-            line1   = "ESP-NOW";
-            if (espnow_is_reconnecting()) {
-                static const char* rc[] = { "Searching", "Searching.", "Searching..", "Searching..." };
-                line2 = rc[(millis() / 400) % 4];
-            } else {
-                line2 = espnow_is_paired() ? "Lost Signal" : "Not Paired";
-            }
-        } else if (wifi_in_ap_mode()) {
-            bgColor = 0x8400;       // dark orange
-            line1   = "AP Setup";
-            line2   = "192.168.4.1";
-        } else if (wifi_is_connected()) {
-            bgColor = YELLOW;       // WiFi up, Telnet still connecting
-            line1   = "FluidNC";
-            static const char* nc_frames[] = { "Connecting", "Connecting.", "Connecting..", "Connecting..." };
-            line2   = nc_frames[(millis() / 400) % 4];
+        if (espnow_is_reconnecting()) {
+            static const char* rc[] = { "Searching", "Searching.", "Searching..", "Searching..." };
+            line2 = rc[(millis() / 400) % 4];
         } else {
-            bgColor = RED;
-            line1   = "WiFi";
-            static const char* wifi_frames[] = { "Scanning", "Scanning.", "Scanning..", "Scanning..." };
-            line2   = wifi_frames[(millis() / 400) % 4];
+            line2 = espnow_is_paired() ? "Lost Signal" : "Not Paired";
         }
         canvas.fillRoundRect((display_short_side() - width) / 2, y, width, height, 5, bgColor);
         centered_text(line1, y + height / 2 - 4, BLACK, SMALL);
@@ -317,36 +299,22 @@ static void box_text(LGFX_Sprite& dst, const char* msg, int x, int y, int color,
     dst.drawString(msg, x, y);
 }
 
-// Draws the machine-state box (or the Wi-Fi / ESP-NOW connection state when
+// Draws the machine-state box (or the ESP-NOW link state when
 // disconnected) into any sprite: x,y = top-left of the box. stateFont is used
 // for the state name, linkFont for the smaller connection labels.
 void drawStatusBox(LGFX_Sprite& dst, int x, int y, int width, int height, fontnum_t stateFont, fontnum_t linkFont) {
     int cx    = x + width / 2;
     int ytext = y + height / 2 + (height * 3 + 12) / 25;  // +3 px at the original 25 px height
 
-    if (state == Disconnected && !wifi_use_uart_mode()) {
-        // Not shown in UART mode — fall through to the standard N/C display.
-        int         bgColor;
+    if (state == Disconnected && transport_is_espnow()) {
+        // ESP-NOW's link state (UART falls through to the standard N/C display)
+        int         bgColor = 0x1a001a;
         const char* label;
-        if (wifi_use_espnow_mode()) {
-            bgColor = 0x1a001a;
-            if (espnow_is_reconnecting()) {
-                static const char* rc[] = { "Searching", "Search.", "Search..", "Search..." };
-                label = rc[(millis() / 400) % 4];
-            } else {
-                label = espnow_is_paired() ? "ESP-NOW" : "Unpaired";
-            }
-        } else if (wifi_in_ap_mode()) {
-            bgColor = 0x8400;    // dark orange
-            label   = "AP Mode";
-        } else if (wifi_is_connected()) {
-            bgColor = YELLOW;   // WiFi up, Telnet still connecting
-            static const char* nc_frames[] = { "FluidNC", "FluidNC.", "FluidNC..", "FluidNC..." };
-            label   = nc_frames[(millis() / 400) % 4];
+        if (espnow_is_reconnecting()) {
+            static const char* rc[] = { "Searching", "Search.", "Search..", "Search..." };
+            label = rc[(millis() / 400) % 4];
         } else {
-            bgColor = RED;
-            static const char* wifi_frames[] = { "WiFi", "WiFi.", "WiFi..", "WiFi..." };
-            label   = wifi_frames[(millis() / 400) % 4];
+            label = espnow_is_paired() ? "ESP-NOW" : "Unpaired";
         }
         dst.fillRoundRect(x, y, width, height, 5, bgColor);
         box_text(dst, label, cx, ytext, BLACK, linkFont);
@@ -558,7 +526,7 @@ void LED::draw(bool highlighted) {
 }
 
 // Scene title at the top of the screen, in capitals. A title that would be
-// too wide in capitals for the gap between the WiFi bars (left) and the
+// too wide in capitals for the gap between the signal bars (left) and the
 // battery icon (right), about 178 px centred, keeps its normal case.
 void drawMenuTitle(const char* name) {
     static constexpr int max_w = 178;
@@ -571,18 +539,15 @@ void drawMenuTitle(const char* name) {
     centered_text(canvas.textWidth(upper.c_str()) <= max_w ? upper.c_str() : name, 12);
 }
 
-void drawWiFiSignalBars(int x0, int y_bot) {
-    int bars;
-    int bar_color;
-
-    if (wifi_use_espnow_mode()) {
-        bars      = espnow_signal_bars();
-        bar_color = 0xcc66ff;
-        if (bars == 0) return;
-    } else {
-        if (!wifi_is_connected()) return;
-        bars      = wifi_signal_bars();
-        bar_color = GREEN;
+// ESP-NOW signal strength, 4 bars (nothing over UART)
+void drawSignalBars(int x0, int y_bot) {
+    if (!transport_is_espnow()) {
+        return;
+    }
+    int bars      = espnow_signal_bars();
+    int bar_color = 0xcc66ff;
+    if (bars == 0) {
+        return;
     }
 
     static constexpr int W   = 3;
@@ -647,13 +612,13 @@ static void drawBatteryLevelOverlay() {
     drawBatteryLevel(display_short_side() - 29, 20);
 }
 
-static void drawWiFiSignalOverlay() {
-    if (round_display) return;   // M5 Dial: WiFi indicator only shown in menu scene
-    drawWiFiSignalBars(5, 20);
+static void drawSignalOverlay() {
+    if (round_display) return;   // M5 Dial: signal indicator only shown in menu scene
+    drawSignalBars(5, 20);
 }
 
 void refreshDisplay() {
-    drawWiFiSignalOverlay();
+    drawSignalOverlay();
     drawBatteryLevelOverlay();
     display.startWrite();
     canvas.pushSprite(sprite_offset.x, sprite_offset.y);

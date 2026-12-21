@@ -1,8 +1,10 @@
 // 2026 - Figamore
+// Connection Settings (Settings icon): the transport in use, UART or
+// ESP-NOW (Transport.h), with Switch Mode, and ESP-NOW pairing / machines.
 
 
-#include "WiFiSetupScene.h"
-#include "WiFiConnection.h"
+#include "ConnectionScene.h"
+#include "Transport.h"
 #include "PeerLink.h"
 #include "ESPNowPairingScene.h"
 #include "ESPNowMachineScene.h"
@@ -42,108 +44,44 @@ static void drawCardAuto(int y, const char* label, const char* value, int val_co
     auto_text(std::string(value), CX + CW - CI, mid, VALUE_W, val_color, SMALL, middle_right);
 }
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
-static const char* signal_str(int bars) {
-    switch (bars) {
-        case 4:  return "Excellent";
-        case 3:  return "Good";
-        case 2:  return "Fair";
-        case 1:  return "Weak";
-        default: return "None";
-    }
-}
-
 // ─── Event handlers ───────────────────────────────────────────────────────────
 
-void WiFiSetupScene::onEntry(void* arg)    { reDisplay(); }
-void WiFiSetupScene::onStateChange(state_t){ reDisplay(); }
+void ConnectionScene::onEntry(void* arg)    { reDisplay(); }
+void ConnectionScene::onStateChange(state_t){ reDisplay(); }
 
-void WiFiSetupScene::onModeSwitchButtonPress() {
-    if (wifi_in_ap_mode()) {
-        wifi_stop_ap_and_restart();
-    } else {
-        push_scene(&transportScene);
-    }
+void ConnectionScene::onModeSwitchButtonPress() {
+    push_scene(&transportScene);
 }
 
-void WiFiSetupScene::onPurpleButtonPress() {
-    if (wifi_in_ap_mode()) {
-        wifi_stop_ap();
-        reDisplay();
-    } else {
-        activate_scene(&menuScene);
-    }
+void ConnectionScene::onPurpleButtonPress() {
+    activate_scene(&menuScene);
 }
 
-void WiFiSetupScene::onGreenButtonPress() {
-    if (wifi_in_ap_mode()) {
-        ESP.restart();
-    } else if (wifi_use_espnow_mode()) {
+// Green: ESP-NOW's machines (or pairing, with none yet); in UART mode, Restart
+void ConnectionScene::onGreenButtonPress() {
+    if (transport_is_espnow()) {
         if (espnow_profile_count() > 0) {
             push_scene(&espnowMachineScene);
         } else {
             push_scene(&espnowPairingScene);
         }
-    } else if (!wifi_use_uart_mode()) {
-        wifi_start_ap_setup();
-        reDisplay();
     } else {
         ESP.restart();
     }
 }
 
-void WiFiSetupScene::onDialButtonPress() {
-    if (!wifi_in_ap_mode()) {
-        activate_scene(&systemScene);
-    }
+void ConnectionScene::onDialButtonPress() {
+    activate_scene(&systemScene);
 }
 
-void WiFiSetupScene::onTouchClick() {
+void ConnectionScene::onTouchClick() {
     modeSwitchBtn.handleTouch(touchX, touchY);
 }
 
 // ─── Drawing ──────────────────────────────────────────────────────────────────
 
-void WiFiSetupScene::drawApView() {
-    // ── Status badge ──────────────────────────────────────────────────────────
-    int by = round_display ? BY + 5 : BY - 3;
-    int bx = round_display ? 55 : BX;
-    int bw = round_display ? 130 : BW;
-    int bh = round_display ? 24 : BH;
-    int ty = round_display ? BY + bh / 2 + 10 : BY + bh / 2 + 3;
-    drawOutlinedRect(bx - 5, by, bw + 10, bh + 6, 0x8400, 0x8400);  // dark orange
-    centered_text("AP Mode", ty, WHITE, SMALL);
-
-    // ── AP Info ────────────────────────────────────────────────────────────────
-    int y = CARD_Y0 + 14;
-    int line_height = 24;
-
-    // SSID section
-    centered_text("Connect to SSID:", y, LIGHTGREY, TINY);
-    y += line_height;
-    centered_text(wifi_ap_ssid(), y, CYAN, SMALL);
-
-    y += line_height;
-    drawRect(40, y - 2, 160, 1, 0, DARKGREY);  // divider
-
-    // IP section
-    y += line_height + 4;
-    centered_text("Open Browser To:", y, LIGHTGREY, TINY);
-    y += line_height;
-    centered_text("192.168.4.1", y, GREEN, SMALL);
-
-    // ── Button legends ────────────────────────────────────────────────────────
-    drawButtonLegends("Exit", "Restart", "");
-}
-
-void WiFiSetupScene::drawSettingsView() {
-    TransportMode transport  = wifi_get_transport();
-    bool          uart_mode  = (transport == TransportMode::UART);
-    bool          espnow_mode = (transport == TransportMode::ESPNOW);
-    WiFiConfig    cfg        = wifi_active_config();
-    bool          ws_ok      = websocket_is_connected();
-    bool          wf_ok      = wifi_is_connected();
+void ConnectionScene::drawSettingsView() {
+    bool uart_mode = transport_is_uart();
 
     // ── Status badge ──────────────────────────────────────────────────────────
     int         badge_fill;
@@ -156,7 +94,7 @@ void WiFiSetupScene::drawSettingsView() {
         badge_outline = 0x4da6ff;
         badge_label   = "UART Mode";
         badge_text    = 0x4da6ff;
-    } else if (espnow_mode) {
+    } else {
         if (espnow_is_connected()) {
             badge_fill    = 0x003300;
             badge_outline = 0xcc66ff;
@@ -179,33 +117,6 @@ void WiFiSetupScene::drawSettingsView() {
             badge_label   = "ESP-NOW";
             badge_text    = 0xcc66ff;
         }
-    } else if (!cfg.valid) {
-        badge_fill    = 0x4d0000;
-        badge_outline = 0xe02b2b;
-        badge_label   = "Not Configured";
-        badge_text    = 0xe02b2b;
-    } else if (ws_ok) {
-        badge_fill    = 0x003300;
-        badge_outline = 0x66ff66;
-        badge_label   = "Ready";
-        badge_text    = 0x66ff66;
-    } else if (wf_ok) {
-        static const char* nc_frames[] = {"FluidNC", "FluidNC.", "FluidNC..", "FluidNC..."};
-        badge_fill    = 0x332200;
-        badge_outline = YELLOW;
-        badge_label   = nc_frames[(millis() / 400) % 4];
-        badge_text    = YELLOW;
-    } else if (wifi_last_error()) {
-        badge_fill    = 0x4d0000;
-        badge_outline = RED;
-        badge_label   = "WiFi Error";
-        badge_text    = WHITE;
-    } else {
-        static const char* wifi_frames[] = {"WiFi", "WiFi.", "WiFi..", "WiFi..."};
-        badge_fill    = 0x2a0000;
-        badge_outline = 0xe02b2b;
-        badge_label   = wifi_frames[(millis() / 400) % 4];
-        badge_text    = WHITE;
     }
 
     int bx = round_display ? 55 : BX;
@@ -224,7 +135,7 @@ void WiFiSetupScene::drawSettingsView() {
         centered_text("1 Mbaud", y, 0xe02b2b, SMALL);
         y += 20;
         centered_text("Wired UART", y, WHITE, TINY);
-    } else if (espnow_mode) {
+    } else {
         y += (round_display ? 8 : 14);
         if (!espnow_is_paired()) {
             centered_text("Not yet paired", y, DARKGREY, TINY);
@@ -259,33 +170,6 @@ void WiFiSetupScene::drawSettingsView() {
                 centered_text(espnow_status_str(), y, DARKGREY, SMALL);
             }
         }
-    } else if (!cfg.valid) {
-        y += 14;
-        centered_text("Press green button", y, 0xe02b2b, TINY);
-        y += 18;
-        centered_text("to setup WiFi", y, 0xe02b2b, TINY);
-    } else {
-        y += (round_display ? 8 : 10);
-        centered_text("Network", y, DARKGREY, TINY);
-        y += 20;
-        centered_text(cfg.ssid, y, WHITE, SMALL);
-        y += (round_display ? 14 : 20);
-        drawRect(40, y, 160, 1, 0, DARKGREY);
-        y += 14;
-
-        if (wifi_last_error()) {
-            centered_text("WiFi Error", y, DARKGREY, TINY);
-            y += 20;
-            centered_text(wifi_last_error(), y, RED, SMALL);
-            y += 20;
-            centered_text("Retrying...", y, 0x888888, TINY);
-        } else {
-            centered_text("FluidNC Address", y, DARKGREY, TINY);
-            y += 20;
-            int ip_color = ws_ok ? GREEN : wf_ok ? YELLOW : LIGHTGREY;
-            centered_text(cfg.fluidnc_ip, y, ip_color, SMALL);
-            y += 22;
-        }
     }
 
     {
@@ -299,40 +183,14 @@ void WiFiSetupScene::drawSettingsView() {
     }
 
     // ── Button legends ────────────────────────────────────────────────────────
-    const char* green_label;
-    if (uart_mode)   green_label = "Restart";
-    else if (espnow_mode) green_label = espnow_profile_count() > 0 ? "Machines" : "Pair";
-    else             green_label = "Setup";
+    const char* green_label = uart_mode ? "Restart" : espnow_profile_count() > 0 ? "Machines" : "Pair";
     drawButtonLegends("Back", green_label, "More");
 }
 
-void WiFiSetupScene::reDisplay() {
+void ConnectionScene::reDisplay() {
     background();
 
-    const char* title;
-    if (wifi_use_espnow_mode()) {
-        title = round_display ? "ESP-NOW" : "Connection Settings";
-    } else if (round_display) {
-        if (wifi_in_ap_mode() || wifi_use_uart_mode() || !wifi_active_config().valid) {
-            title = "WiFi Setup";
-        } else if (websocket_is_connected()) {
-            title = "Connected";
-        } else if (wifi_is_connected()) {
-            title = "Connecting";
-        } else {
-            title = "WiFi Setup";
-        }
-    } else {
-        if (wifi_in_ap_mode() || wifi_use_uart_mode() || !wifi_active_config().valid) {
-            title = "Connection Settings";
-        } else if (websocket_is_connected()) {
-            title = " Connected to FluidNC";
-        } else if (wifi_is_connected()) {
-            title = " Connecting to FluidNC";
-        } else {
-            title = "Connecting to WiFi";
-        }
-    }
+    const char* title = (round_display && transport_is_espnow()) ? "ESP-NOW" : "Connection Settings";
     if (round_display) {
         centered_text(title, 18);
         drawRect(70, 28, 100, 1, 0, DARKGREY);
@@ -341,15 +199,11 @@ void WiFiSetupScene::reDisplay() {
         drawRect(55, 22, 130, 1, 0, DARKGREY);
     }
 
-    if (wifi_in_ap_mode()) {
-        drawApView();
-    } else {
-        drawSettingsView();
-    }
+    drawSettingsView();
 
     drawError();
     refreshDisplay();
 }
 
-WiFiSetupScene wifiSetupScene;
+ConnectionScene connectionScene;
 

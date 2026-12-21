@@ -108,7 +108,7 @@ void drawMenuTitle(const char* name);
 void drawPngFile(const char* filename, Point xy);
 void drawPngBackground(const char* filename);
 
-void drawWiFiSignalBars(int x0, int y_bot);
+void drawSignalBars(int x0, int y_bot);
 
 void drawBatteryLevel(int x0, int y_bot);
 

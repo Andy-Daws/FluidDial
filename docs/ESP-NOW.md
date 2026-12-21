@@ -14,7 +14,7 @@ Pairing uses P-256 elliptic-curve key exchange and authenticated messages to est
 - [Pairing multiple machines](#pairing-multiple-machines)
 - [Encryption and security](#encryption-and-security-overview)
 - [Note on Pairing and WiFi mode](#esp-now-pairing-and-wifi-mode)
-- [WiFi vs ESP-NOW](#wifi-vs-esp-now---which-should-i-choose)
+- [Wired or ESP-NOW](#wired-or-esp-now---which-should-i-choose)
 
 ---
 
@@ -92,22 +92,15 @@ ESP-NOW pairings are tied to the WiFi mode used during pairing because AP and ST
 
 ---
 
-## WiFi vs ESP-NOW - which should I choose?
+## Wired or ESP-NOW - which should I choose?
 
-| | WiFi | ESP-NOW |
-|---|---|---|
-| **Router required** | Yes | No |
-| **Range** | Limited by your network | ~100 m line-of-sight (ESP32 radio) |
-| **Setup complexity** | Moderate (captive portal) | Low (one-command or FigUI pairing) |
-| **Network interference** | Shares band with other devices | Dedicated peer channel |
-| **Power consumption** | Higher (full WiFi stack) | Potentially lower, but not by much |
+This pendant connects to FluidNC by wired UART or by ESP-NOW. The Wi-Fi (WebSocket) link was removed: it was the least dependable way to reach the controller (the CYD's small antenna, and FluidNC serving its web UI on the same port).
 
-**Choose WiFi if:**
-- You already have a reliable network in your shop and want the pendant on it alongside other devices.
-- You use FluidNC's built-in web UI or other networked tools alongside the pendant.
+**Choose wired (UART) if:**
+- The pendant is on a cable to the controller anyway, and you want the fastest link.
 
 **Choose ESP-NOW if:**
-- You have no router near your machine, or want to avoid network setup entirely.
-- You are running the pendant on battery and want to explore lower power consumption.
-- You want the simplest possible wireless setup with minimal configuration.
+- You want the pendant wireless, with no router or network setup.
 - You want to control multiple machines with a single pendant.
+
+Switch between them on Settings > Switch Mode (the pendant restarts).

@@ -2,7 +2,7 @@
 
 
 #include "TransportScene.h"
-#include "WiFiConnection.h"
+#include "Transport.h"
 #include "Drawing.h"
 #include "System.h"
 
@@ -14,11 +14,10 @@ struct TransportItem {
     int           outline;
 };
 
-static constexpr int N_TRANSPORT = 3;
+static constexpr int N_TRANSPORT = 2;
 
 static const TransportItem kItems[N_TRANSPORT] = {
     { "Wired",    "UART serial cable",  TransportMode::UART,   0x001a4d, 0x4da6ff },
-    { "WiFi",     "TCP",     TransportMode::WIFI,   0x003300, 0x66ff66 },
     { "ESP-NOW",  "No router needed",   TransportMode::ESPNOW, 0x1a001a, 0xcc66ff },
 };
 
@@ -37,7 +36,7 @@ static int modeIndex(TransportMode m) {
 
 
 void TransportScene::onEntry(void* /*arg*/) {
-    _selected = modeIndex(wifi_get_transport());
+    _selected = modeIndex(transport_get());
     reDisplay();
 }
 
@@ -48,10 +47,8 @@ void TransportScene::onEncoder(int delta) {
 
 void TransportScene::confirmSelection() {
     TransportMode chosen = kItems[_selected].mode;
-    if (chosen != wifi_get_transport()) {
-        // Gracefully close any live WiFi/Telnet connection (FIN) before the reboot
-        wifi_shutdown();
-        wifi_set_transport(chosen);
+    if (chosen != transport_get()) {
+        transport_set(chosen);
         ESP.restart();
     } else {
         pop_scene();
@@ -89,7 +86,7 @@ void TransportScene::reDisplay() {
         drawRect(55, 22, 130, 1, 0, DARKGREY);
     }
 
-    TransportMode cur     = wifi_get_transport();
+    TransportMode cur     = transport_get();
     int           start_y = round_display ? START_Y_ROUND : START_Y_CYD;
     int           bx      = round_display ? 28 : 18;
     int           bw      = round_display ? 184 : 204;

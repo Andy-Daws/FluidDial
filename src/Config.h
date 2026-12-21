@@ -19,6 +19,6 @@
 
 // Trace incoming bytes from FluidNC (ok / error:N / [rx-other] / JSON
 // chunk sizes + brace depth) via dbg_printf.
-// Useful when diagnosing wire-protocol issues over Telnet vs UART.
+// Useful when diagnosing wire-protocol issues over ESP-NOW vs UART.
 // Uncomment to enable; zero runtime cost when commented out.
 // #define FNC_RX_TRACE

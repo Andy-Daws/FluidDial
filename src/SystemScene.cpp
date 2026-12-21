@@ -5,12 +5,10 @@
 #include "SystemScene.h"
 #include "DisplaySettingsScene.h"
 #include "BrightnessScene.h"
-#include "WiFiSetupScene.h"
-#include "WiFiConnection.h"   // wifi_request_ota_reboot()
+#include "ConnectionScene.h"
 #include "Drawing.h"
 #include "System.h"
 #include "FluidNCModel.h"
-#include <esp_heap_caps.h>
 
 struct SysItem {
     const char* label;
@@ -21,17 +19,13 @@ static const SysItem items[] = {
     { "Restart",    ""                   },
     { "Orientation",    "" },
     { "Brightness", ""     },
-    { "OTA Update", ""  },
 };
 static const int N_ITEMS = (int)(sizeof(items) / sizeof(items[0]));
 
 static constexpr int ITEM_H_ROUND     = 38;
 static constexpr int ITEM_PITCH_ROUND = 38;
-static constexpr int ITEM_H_CYD       = 34;  // smaller than before, to make room for
-static constexpr int ITEM_PITCH_CYD   = 36;  // the memory readout under the list
-static constexpr int MEM_Y_CYD        = 194; // memory readout lines (legends are at 228)
-static constexpr int MEM_Y2_CYD       = 210;
-static constexpr uint32_t MEM_REFRESH_MS = 1000;
+static constexpr int ITEM_H_CYD       = 40;
+static constexpr int ITEM_PITCH_CYD   = 42;
 static constexpr int START_Y_ROUND    = 38;
 static constexpr int START_Y_CYD      = 46;
 
@@ -40,13 +34,6 @@ int SystemScene::itemCount() { return N_ITEMS; }
 void SystemScene::onEntry(void* arg) {
     _selected = 0;
     reDisplay();
-}
-
-// Keep the memory readout current while this screen is open
-void SystemScene::onPoll() {
-    if (millis() - _mem_drawn >= MEM_REFRESH_MS) {
-        reDisplay();
-    }
 }
 
 void SystemScene::onEncoder(int delta) {
@@ -67,9 +54,6 @@ void SystemScene::activateSelected() {
         case 2:
             activate_scene(&brightnessScene);
             break;
-        case 3:
-            wifi_request_ota_reboot();
-            break;
     }
 }
 
@@ -77,7 +61,7 @@ void SystemScene::activateSelected() {
 extern Scene buttonTestScene;
 void SystemScene::onDialButtonPress()  { push_scene(&buttonTestScene); }
 void SystemScene::onGreenButtonPress() { activateSelected(); }
-void SystemScene::onPurpleButtonPress()   { activate_scene(&wifiSetupScene); }
+void SystemScene::onPurpleButtonPress()   { activate_scene(&connectionScene); }
 
 void SystemScene::onTouchClick() {
     int item_h    = round_display ? ITEM_H_ROUND    : ITEM_H_CYD;
@@ -127,21 +111,7 @@ void SystemScene::reDisplay() {
             snprintf(buf, sizeof(buf), "%d.%02d V", mv / 1000, (mv % 1000) / 10);
             centered_text(buf, 36, DARKGREY, TINY);
         }
-
-        // Memory (heap) in KB: free now and the largest single block that
-        // could be allocated; then the lowest it has been since start-up
-        // and what was running when it got there (mem_mark())
-        char mem[48];
-        snprintf(mem,
-                 sizeof(mem),
-                 "RAM free %uK  blk %uK",
-                 (unsigned)(esp_get_free_heap_size() / 1024),
-                 (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) / 1024));
-        centered_text(mem, MEM_Y_CYD, LIGHTGREY, TINY);
-        snprintf(mem, sizeof(mem), "low %uK at %s", (unsigned)(esp_get_minimum_free_heap_size() / 1024), mem_low_tag());
-        centered_text(mem, MEM_Y2_CYD, LIGHTGREY, TINY);
     }
-    _mem_drawn = millis();
 
     drawButtonLegends("Back", "Select", "More");
     refreshDisplay();

@@ -3,7 +3,7 @@
 
 #include "ESPNowPairingScene.h"
 #include "PeerLink.h"
-#include "WiFiConnection.h"
+#include "Transport.h"
 #include "Drawing.h"
 #include "System.h"
 #include "Scene.h"

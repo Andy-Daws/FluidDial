@@ -45,7 +45,7 @@ namespace {
     // Stop keeping lines when the free heap, measured before each line, is
     // below this. It is measured while the chunk of lines being added (from
     // $File/ShowSome) is still in memory, so the scan cannot take the heap
-    // lower than this; Wi-Fi / ESP-NOW and the screens keep the rest.
+    // lower than this; ESP-NOW and the screens keep the rest.
     const uint32_t MIN_FREE_HEAP = 28000;
 
     // The file's header is read for the pierce height (GcodeState.h)

@@ -79,8 +79,8 @@ void PieMenu::menuBackground() {
         drawStatusSmall(round_display ? 95 : 90);
     }
     if (round_display) {
-        constexpr int wifi_w = 18, batt_w = 24, gap = 5;
-        drawWiFiSignalBars((display_short_side() - wifi_w) / 2, 87);
+        constexpr int sig_w = 18, batt_w = 24, gap = 5;
+        drawSignalBars((display_short_side() - sig_w) / 2, 87);
     }
 }
 

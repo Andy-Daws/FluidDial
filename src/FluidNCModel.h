@@ -24,7 +24,7 @@ enum state_t {
 enum class JogFlowControl : uint8_t {
     Blocking,  // UART: send_jog_line() waits for the response itself
     Timed,     // Lossy networked (ESP-NOW): bound queued motion by estimated execution time
-    Window,    // Reliable networked (Telnet): bound un-acked $J lines (ok-counting)
+    Window,    // (unused: was for the removed Wi-Fi link) bound un-acked $J lines
 };
 
 // Variables and functions to model the state of the FluidNC controller

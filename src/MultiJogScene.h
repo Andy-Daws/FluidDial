@@ -13,7 +13,7 @@
 #include "Settings.h"  // z_home_enable
 
 //   Jog tracing — enable with -DJOG_TRACE
-//   flow: 0=Blocking(UART) 1=Timed(ESP-NOW horizon) 2=Window(Telnet ok-count)
+//   flow: 0=Blocking(UART) 1=Timed(ESP-NOW horizon) 2=Window (unused)
 //   o=<outstanding queue ms, Timed>  w=<un-acked $J lines, Window>
 //   J s  send   t=<ms> a=<accum> dt=<ms since last send> f=<feed mm/min>
 //               e=<estimated exec ms> o=<...> w=<...> b=<send block ms>

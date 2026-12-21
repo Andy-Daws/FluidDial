@@ -5,7 +5,7 @@
 #include "ESPNowPairingScene.h"
 #include "ConfirmScene.h"
 #include "PeerLink.h"
-#include "WiFiSetupScene.h"
+#include "ConnectionScene.h"
 #include "Drawing.h"
 #include "System.h"
 
@@ -131,7 +131,7 @@ void ESPNowMachineScene::onPurpleButtonPress() {
     if (parent_scene()) {
         pop_scene();
     } else {
-        activate_scene(&wifiSetupScene);
+        activate_scene(&connectionScene);
     }
 }
 

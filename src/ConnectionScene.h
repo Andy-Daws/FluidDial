@@ -4,13 +4,13 @@
 #include "Scene.h"
 #include "Button.h"
 
-class WiFiSetupScene : public Scene {
+class ConnectionScene : public Scene {
 public:
-    WiFiSetupScene() : Scene("Settings") {}
+    ConnectionScene() : Scene("Settings") {}
 
     void onEntry(void* arg = nullptr) override;
-    void onPurpleButtonPress() override;    // Switch transport (or stop AP)
-    void onGreenButtonPress() override;  // AP Setup / Restart
+    void onPurpleButtonPress() override;    // Back to the home menu
+    void onGreenButtonPress() override;  // ESP-NOW machines / pairing, or Restart (UART)
     void onDialButtonPress() override;   // Display settings
     void onTouchClick() override;        // Interactive button
     void onStateChange(state_t) override;
@@ -19,9 +19,8 @@ public:
 private:
     void onModeSwitchButtonPress();
     void drawSettingsView();
-    void drawApView();
     Button modeSwitchBtn;
 };
 
-extern WiFiSetupScene wifiSetupScene;
+extern ConnectionScene connectionScene;
 

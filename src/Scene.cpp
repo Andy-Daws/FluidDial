@@ -4,7 +4,6 @@
 #include "Scene.h"
 #include "ConfigItem.h"
 #include "System.h"
-#include "WiFiConnection.h"
 #include "PauseHome.h"
 #include "DryRun.h"  // dryrun_abort()
 #include "Backup.h"  // backup_abort()
@@ -498,7 +497,6 @@ void dispatch_events() {
     if (!fnc_is_connected()) {
         if (state != Disconnected) {
             set_disconnected_state();
-            wifi_force_ws_reconnect();
             extern Scene menuScene;
             activate_at_top_level(&menuScene);
             fnc_realtime(StatusReport);

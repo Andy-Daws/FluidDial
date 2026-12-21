@@ -125,7 +125,7 @@ public:
         drawCentreChoiceLegend("mm", "in", inInches);  // current units boxed
 
         if (round_display) {
-            drawWiFiSignalBars(70, 20);
+            drawSignalBars(70, 20);
         }
         refreshDisplay();
     }

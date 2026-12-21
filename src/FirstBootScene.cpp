@@ -1,15 +1,15 @@
 // 2026 - Figamore
 // FirstBootScene.cpp — one-time setup wizard shown on first boot.
 //
-// Asks the user to choose a transport (WiFi/Telnet or wired UART; ESP-NOW too
-// when built with -DUSE_ESPNOW). The choice is saved to NVS, then transitions
-// directly to the appropriate scene.
+// Asks the user to choose a transport: wired UART or ESP-NOW (Transport.h).
+// The choice is saved to NVS, then transitions directly to the appropriate
+// scene. Also shown once to a pendant that had the removed Wi-Fi link saved.
 
 
 #include "Scene.h"
 #include "Drawing.h"
 #include "Button.h"
-#include "WiFiConnection.h"
+#include "Transport.h"
 #include "ESPNowPairingScene.h"
 
 extern void first_boot_complete();
@@ -20,29 +20,27 @@ static constexpr int BTN_W = 160;
 static constexpr int BTN_H = 40;
 static constexpr int BTN_X = (240 - BTN_W) / 2;
 
-static constexpr int UART_BTN_Y    = 60;
-static constexpr int WIFI_BTN_Y    = 112;
-static constexpr int ESPNOW_BTN_Y  = 164;
+static constexpr int UART_BTN_Y    = 80;
+static constexpr int ESPNOW_BTN_Y  = 140;
 
 class FirstBootScene : public Scene {
     uint32_t _entry_ms = 0;
-    int      _selected = 0;  // 0=Wired, 1=WiFi, 2=ESP-NOW
-    Button   wifiBtn, uartBtn, espnowBtn;
+    int      _selected = 0;  // 0=Wired, 1=ESP-NOW
+    Button   uartBtn, espnowBtn;
 
     bool selectable() { return (millis() - _entry_ms) >= 800; }
 
     int numChoices() {
-        return 3;
+        return 2;
     }
 
     void confirmSelection() {
         if (!selectable()) return;
         static const TransportMode modes[] = {
             TransportMode::UART,
-            TransportMode::WIFI,
             TransportMode::ESPNOW,
         };
-        wifi_set_transport(modes[_selected]);
+        transport_set(modes[_selected]);
         first_boot_complete();
     }
 
@@ -80,7 +78,6 @@ public:
         }
 
         int uart_y   = round_display ? UART_BTN_Y   + 4  : UART_BTN_Y;
-        int wifi_y   = round_display ? WIFI_BTN_Y   - 4  : WIFI_BTN_Y;
         int espnow_y = round_display ? ESPNOW_BTN_Y - 12 : ESPNOW_BTN_Y;
 
         constexpr int SEL_EXPAND = 8;   // extra px on each side when selected
@@ -94,18 +91,12 @@ public:
                     0x001a4d, 0x4da6ff, 0x4da6ff,
                     [this]() { _selected = 0; confirmSelection(); });
 
-        wifiBtn.set(btnX(1), wifi_y, btnW(1), BTN_H, "WiFi",
-                    0x003300, 0x66ff66, 0x66ff66,
-                    [this]() { _selected = 1; confirmSelection(); });
-
-        espnowBtn.set(btnX(2), espnow_y, btnW(2), BTN_H, "ESP-NOW",
+        espnowBtn.set(btnX(1), espnow_y, btnW(1), BTN_H, "ESP-NOW",
                       0x1a0033, 0xcc66ff, 0xcc66ff,
-                      [this]() { _selected = 2; confirmSelection(); });
+                      [this]() { _selected = 1; confirmSelection(); });
 
         // Dot indicator to the left of the selected button
-        int sel_ys[] = { uart_y, wifi_y
-            , espnow_y
-        };
+        int sel_ys[] = { uart_y, espnow_y };
         int dot_x = (BTN_X - SEL_EXPAND) - DOT_OFFSET;
         int dot_y = sel_ys[_selected] + BTN_H / 2;
         canvas.fillCircle(dot_x, dot_y, DOT_R, WHITE);
@@ -120,7 +111,6 @@ public:
 
     void onTouchClick() override {
         uartBtn.handleTouch(touchX, touchY);
-        wifiBtn.handleTouch(touchX, touchY);
         espnowBtn.handleTouch(touchX, touchY);
     }
 };
