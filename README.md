@@ -223,19 +223,21 @@ Opened by the plasma logo in the centre of the main menu, or by Run on a file's 
 **Running code.** FluidNC reports how far through the file it has *read*, so the line shown during Run is the one FluidNC has read. This can be a little ahead of the line being cut.
 
 **Buttons**
-- **Purple: Back** goes to the main menu. While a job is running or held, Back is blanked: the screen stays on Plasma until the job ends or is aborted. At the end of a job the pendant returns to the main menu.
+- **Purple: Back** (left) goes to the main menu. While a job is running, Back is blanked: the screen stays on Plasma until the job ends or is aborted. At the end of a job the pendant returns to the main menu. While the job is paused, this button is an orange **Backup**, which opens the Backup screen.
 - **Orange: Setup** (centre), in Idle, opens **Plasma Setup**. It does not flash during a job's short Idle moments.
-- **Red: Abort** (right) stops a running job:
+- **Red: Abort** (centre, in place of Setup while there is something to stop) stops a running job:
   1. A feed hold, so the machine decelerates and keeps its position.
   2. A Reset (Ctrl-X) about 0.3 s after the hold, at most 2 s after the press.
   3. Back to the main menu.
 
   If the job is already held or homing, Abort resets at once. While jogging, it sends a jog cancel. Abort stays enabled during a job's Idle moments.
 
-**Pause.** The physical yellow button pauses a cut using FluidNC's parking:
+- **Yellow: Pause / Resume** (right) does what the physical yellow button does. It is greyed when there is no job to pause or resume.
+
+**Pause.** Pause, on screen or the physical yellow button, pauses a cut using FluidNC's parking:
 - Motion stops, Z lifts to the pierce height and the torch goes off.
-- Yellow again resumes: Z goes back to the pierce height, the torch is relit, the pendant waits for the torch delay, then Z goes down to the cut height and the job carries on.
-- While paused, the centre button becomes **Backup**.
+- Resume (or yellow again): Z goes back to the pierce height, the torch is relit, the pendant waits for the torch delay, then Z goes down to the cut height and the job carries on.
+- While paused, the left button becomes **Backup**.
 
 <img src="docs/images/plasmaScene.png" width="240" alt="Plasma screen running Test.gcode: progress bar, running code and Abort">
 
@@ -284,27 +286,37 @@ Steps a paused job back through its G-code and restarts it from an earlier line.
    - The first click goes to the start of the line that was cutting, found by matching the table's position.
    - With Z Axis enabled, Z first moves to the pierce height.
    - Probe sequences are skipped: the wheel never stops between a G38.x line and the next torch-on (M3 / M4), so a restart doesn't probe again there.
-3. **Press Run** (yellow, centre) **or the physical yellow button** to restart from that line:
+3. **Press Run** (yellow, right) **or the physical yellow button** to restart from that line:
    - The pendant sends the G-code state at that line: units, plane, coordinate system, G90/G91, feed and motion mode.
    - If the torch was on at that line, the pendant lights it and waits for the torch delay. It does not do this on a rapid between cuts.
    - It then streams the rest of the lines, as Simulate does.
      - With a card in the pendant's SD slot, the lines come from the card copy made on the Preview, so a job of any length can be restarted, and the restart starts at once.
      - Without a card, the rest of the file is read from FluidNC first and must fit in the pendant's memory (about 40 KB of code).
 
-   Yellow pauses and resumes the restarted job, and the red button stops it. Turning the wheel while a restarted job is paused backs up again; with a card, as far back as the start of the file.
+   Pause / Resume (yellow, right) or the physical yellow button pauses and resumes the restarted job, and Abort stops it. Turning the wheel while a restarted job is paused backs up again; with a card, as far back as the start of the file.
 
 **Buttons**
 - **Purple: Back.** After the wheel has been turned, Back goes to the main menu, because the paused job has ended. It is disabled while the restart runs.
-- **Red: Abort** (right) works as on the Plasma screen:
+- **Red: Abort** (centre) works as on the Plasma screen:
   - A running restart stops sending, is feed-held, then reset (torch off).
   - A paused job or homing is reset at once.
   - A stepping move is cancelled.
   - Then the pendant goes to the main menu.
-- **Yellow: Run** (centre) restarts from the chosen line, as the physical yellow button does. It is greyed until the table is at the start of that line.
+- **Yellow** (right), as the physical yellow button: **Run** restarts from the chosen line once the table is at its start; while the restarted job runs, **Pause** and **Resume**. Greyed otherwise.
 
-### Framing, Camera and G-Code
+### G-Code
 
-Opened by the frame, camera and G-Code icons on the main menu. All three are placeholders for now, with Back on purple.
+Opened by the G-Code icon on the main menu: a list of G-code tools, laid out like the Plasma Setup list (the hand wheel moves the highlight, **Select** opens one, **Back** returns to the menu).
+
+- **Strip 'Z' Code** opens a file list from FluidNC's SD card, browsed like Files (**Up..** / **Down..** for folders); the yellow **Next** (centre) steps to the next file, wrapping round, as a click of the hand wheel does. **Open** on a file asks "Strip Z code from file?" with **Yes** and **No**. Yes reads the file from FluidNC (Idle only) and writes a copy without its Z moves to the **pendant's** SD card, as `/pendant/noz/<file name>`. It needs a card in the pendant. **Cancel** stops it and removes the half-written copy.
+  - Z words are removed; the rest of each line (comments, torch commands, feeds) is kept.
+  - Probe lines (G38.x) are left out.
+  - A line left with no axis word is left out if it needs one (G92, G10, G28, G30, G53), keeping its F word if it had one. A line that was only a Z move is left out.
+  - The screen shows the lines read, the Z words removed and the lines left out.
+
+### Framing and Camera
+
+Opened by the frame and camera icons on the main menu. Both are placeholders for now, with Back on purple.
 
 <img src="docs/images/framingScene.png" width="240" alt="Framing placeholder scene"> <img src="docs/images/cameraScene.png" width="240" alt="Camera placeholder scene">
 
