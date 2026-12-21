@@ -117,16 +117,20 @@ void save_plasma_setting(PlasmaSetting s) {
     }
 }
 
-void plasma_config_for_run() {
+int plasma_config_for_run() {
+    int n = 1;
     // Parking: only with a powered Z
     send_linef("$/parking/enable=%s", z_home_enable ? "true" : "false");
     if (z_home_enable) {
         send_linef("$/parking/target_mpos_mm=%.3f", wco_mm[2] + pierce_height_mm);
         send_linef("$/parking/pullout_distance_mm=%.0f", PULLOUT_ALL_MM);
+        n += 2;
     }
     // Torch delay: a fixed wait for the switched types; PlasmaSpindle waits
     // for its arc-OK input instead
     if (torch_spindle != TorchSpindle::PlasmaSpindle) {
         send_linef("$/%s/spinup_ms=%d", torch_spindle_name(), (int)(torch_delay_s * 1000.0f + 0.5f));
+        ++n;
     }
+    return n;
 }

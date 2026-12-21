@@ -9,17 +9,26 @@
 // The file is read with $File/ShowSome in chunks (FluidNC answers only when
 // Idle), each line is changed by strip_z_line() and appended to the copy.
 // Comments, the torch commands and everything else are kept as they are.
+//
+// The stripped lines are also scanned as a loaded file is (RunCode.h, with
+// the copy's path), so the Simulate screen can stream them from the card.
+// When done: orange Simulate (a dry run, torch off) and green Run (a real
+// run, torch on, streamed from the pendant: FluidNC cannot run a file on
+// the pendant's card). Both return here.
 
 #include "Scene.h"
 #include "FileParser.h"  // request_file_preview()
 #include "PendantSD.h"
-#include "RunCode.h"     // runcode_clear()
+#include "RunCode.h"     // the scan of the stripped lines (for Simulate / Run)
+#include "DryRun.h"      // dryrun_set_live()
 #include <SD.h>
 #include <string>
 #include <vector>
 #include <cctype>
 #include <cmath>
 #include <cstring>
+
+extern Scene simulateScene;
 
 // The line without its Z words. false: the line is left out:
 //   a probe (G38.x): there is no Z to probe with
@@ -150,12 +159,15 @@ class StripScene : public Scene {
     void stop(const char* why) {
         _phase   = Phase::Stopped;
         _message = why;
-        if (!_out.empty()) {
+        if (!_out.empty() && psd_ready()) {
             SD.remove(_out.c_str());  // no half-written copy left
         }
-        psd_release();
+        runcode_clear();  // the scan goes too, and the card's memory
         reDisplay();
     }
+
+    // Done, and the stripped copy can be streamed (Simulate / Run)
+    bool can_stream() { return _phase == Phase::Done && state == Idle && runcode_copy_size(_out) > 0; }
 
     void request() {
         _req_ms = millis();
@@ -180,15 +192,17 @@ public:
             stop("FluidNC must be Idle to read the file");
             return;
         }
-        // The card holds one open file at a time: give back the scan of a
-        // file loaded earlier (it is read again when the file is loaded)
-        runcode_clear();
-        if (!psd_mount()) {
+        // A scan of the stripped lines, kept on the card for Simulate / Run.
+        // (It replaces the scan of a file loaded earlier, read again when
+        // that file is loaded.) It mounts the card.
+        _out = std::string(OUT_DIR) + "/" + _name;
+        runcode_begin(_out, 0);
+        if (!runcode_on_sd()) {
+            _out.clear();
             stop("No SD card in the pendant");
             return;
         }
         SD.mkdir(OUT_DIR);
-        _out    = std::string(OUT_DIR) + "/" + _name;
         File f  = SD.open(_out.c_str(), FILE_WRITE);  // empty it
         bool ok = (bool)f;
         f.close();
@@ -211,6 +225,7 @@ public:
             if (strip_z_line(raw, line, _z_words)) {
                 buf += line;
                 buf += '\n';
+                runcode_add_line(line);
             } else {
                 ++_dropped;
             }
@@ -226,8 +241,11 @@ public:
         _next += lines.size();
         _retries = 0;
         if ((int)lines.size() < CHUNK) {
+            runcode_finish();
             _phase = Phase::Done;
-            psd_release();
+            if (!runcode_on_sd()) {
+                _message = "The copy is saved, but cannot be run";  // the card failed in the scan
+            }
             reDisplay();
             return;
         }
@@ -254,12 +272,40 @@ public:
     }
 
     // Purple (left): Cancel while reading (the half-written copy is
-    // removed), Back after; both back to the file list
+    // removed), Back after; both back to the file list. The scan is given
+    // back (the card's memory with it); the copy stays on the card.
     void onPurpleButtonPress() override {
         if (_phase == Phase::Reading) {
             stop("Cancelled");
         }
+        runcode_clear();
         pop_scene();
+    }
+
+    // Centre (orange): Simulate the stripped copy, a dry run
+    void onDialButtonPress() override {
+        if (can_stream()) {
+            ackBeep();
+            dryrun_set_live(false);
+            push_scene(&simulateScene, (void*)_out.c_str());
+        }
+    }
+
+    // Right (green): Run the stripped copy for real, torch on, streamed
+    // from the pendant (the Simulate screen, titled Run)
+    void onGreenButtonPress() override {
+        if (can_stream()) {
+            ackBeep();
+            dryrun_set_live(true);
+            push_scene(&simulateScene, (void*)_out.c_str());
+        }
+    }
+
+    ButtonLook buttonLook(int i) override {
+        if (i == 0) {
+            return ButtonLook::Normal;
+        }
+        return can_stream() ? ButtonLook::Normal : ButtonLook::Blanked;
     }
 
     void onStateChange(state_t old_state) override { request_redisplay(); }
@@ -282,12 +328,16 @@ public:
                 centered_text(buf, 168, LIGHTGREY, TINY);
                 snprintf(buf, sizeof(buf), "%d lines left out", _dropped);
                 centered_text(buf, 188, LIGHTGREY, TINY);
+                if (!_message.empty()) {
+                    centered_text(_message.c_str(), 208, RED, TINY);
+                }
                 break;
             case Phase::Stopped:
                 centered_text(_message.c_str(), 140, RED, TINY);
                 break;
         }
-        drawButtonLegends(_phase == Phase::Reading ? "Cancel" : "Back", "", "");
+        bool go = can_stream();
+        drawButtonLegends(_phase == Phase::Reading ? "Cancel" : "Back", go ? "Run" : "", go ? "Simulate" : "");
         drawError();
         refreshDisplay();
         _drawn_ms = millis();

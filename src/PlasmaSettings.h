@@ -79,7 +79,7 @@ void use_saved_plasma_settings();           // the saved values back into use
 
 // Write the parking and torch-delay settings to FluidNC. Call when Idle,
 // just before a job is started.
-void plasma_config_for_run();
+int plasma_config_for_run();  // the number of lines sent (each answered ok / error)
 
 // FluidNC's work offset (WCO), mm, from the status reports: machine
 // position = work position + WCO

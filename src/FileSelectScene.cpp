@@ -113,12 +113,12 @@ public:
         schedule_action(open_strip);
     }
 
-    // Strip Z Code list: the centre is a yellow "Next", stepping to the next
+    // Strip Z Code list: the centre is an orange "Next", stepping to the next
     // file (wrapping round, as the hand wheel); there is no Delete there
     bool next_shown() { return _strip && fileVector.size() > 1; }
     ButtonLook buttonLook(int i) override {
         if (_strip && i == 1) {
-            return next_shown() ? ButtonLook::Yellow : ButtonLook::Blanked;
+            return next_shown() ? ButtonLook::Normal : ButtonLook::Blanked;
         }
         return ButtonLook::Normal;
     }
@@ -231,7 +231,7 @@ public:
             dialLabel = "Next";  // in any state: it only moves the highlight
         }
 
-        drawButtonLegends(purpleLabel, grnLabel, dialLabel, _strip ? YELLOW : ORANGE);
+        drawButtonLegends(purpleLabel, grnLabel, dialLabel);
     }
 
     // The number of filenames that can be displayed at once.

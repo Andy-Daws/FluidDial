@@ -30,6 +30,13 @@
 // ($/use_line_numbers=true, not saved to its config file). If it is
 // refused, the display follows the lines sent.
 //
+// Live run (dryrun_set_live(), from Strip Z: a copy of a file on the
+// pendant's SD card, which FluidNC cannot run itself): the same streaming,
+// titled "Run", with the torch commands kept, the plasma settings sent
+// first (plasma_config_for_run(), as before a Run from FluidNC's card) and
+// Pause by the safety-door command (parking) as the physical yellow button.
+// From Strip Z (Simulate or Run) it starts at once: no Run press here.
+//
 // Buttons: green (centre) Run; yellow (right) Pause / Resume (feed hold /
 // cycle start); purple Back, a red Stop while the dry run goes. Stop holds
 // first and resets once the machine has stopped (Hold:0): a reset during
@@ -43,6 +50,7 @@
 #include "FluidNCModel.h"  // myFro (FluidNC's feed override)
 #include "RunCode.h"       // the file's copy on the pendant's SD card
 #include "Settings.h"      // z_home_enable (Z Axis)
+#include "PlasmaSettings.h"  // plasma_config_for_run()
 #include <deque>
 #include <string>
 #include <cctype>
@@ -58,7 +66,8 @@ extern "C" void fnc_putchar(uint8_t ch);
 // and Z words removed; a line that had Z and no other axis word keeps only
 // its G0 / G1 and F words (the motion mode and feed for the lines after
 // it), or is dropped: G92, G10 and others are refused with no axis word.
-static std::string dry_line(const std::string& raw) {
+// live (a real run): M3, M4 and S are kept.
+static std::string dry_line(const std::string& raw, bool live = false) {
     bool no_z = !z_home_enable;
     // Code part: comments removed, no spaces, upper case
     std::string code;
@@ -101,7 +110,7 @@ static std::string dry_line(const std::string& raw) {
         }
         char        letter = code[start];
         std::string word   = code.substr(start, i - start);
-        if (letter == 'S') {
+        if (letter == 'S' && !live) {
             continue;
         }
         if (no_z) {
@@ -121,7 +130,7 @@ static std::string dry_line(const std::string& raw) {
         }
         if (letter == 'M') {
             float v = strtof(word.c_str() + 1, nullptr);
-            if (v == 3.0f || v == 4.0f) {
+            if ((v == 3.0f || v == 4.0f) && !live) {
                 continue;  // torch on: never sent in a dry run
             }
         }
@@ -135,6 +144,11 @@ static std::string dry_line(const std::string& raw) {
 }
 
 class SimulateScene : public Scene {
+public:
+    static bool s_next_live;   // dryrun_set_live(): the next file opened runs live
+    static bool s_next_start;  // dryrun_set_live(): ... and starts on entry
+
+private:
     enum class Phase { Ready, Loading, Streaming, Draining, Finishing, Done, Stopped };
 
     static constexpr int      CHUNK         = 50;     // lines per $File/ShowSome
@@ -195,7 +209,8 @@ class SimulateScene : public Scene {
     int  _n_base = 1;      // N number of held line 0
     int  _run_n  = 0;      // N of the running line, from the last report that named one
     bool _ln_seen = false; // FluidNC has named a running line this dry run
-    bool _await_setting = false;  // Run: waiting for the answer to $/use_line_numbers
+    int  _await_setting = 0;      // Run: answers still due to the settings sent first
+    bool _live          = false;  // a real run, torch on (dryrun_set_live())
 
     // Held line shown as the current one: the running line once FluidNC
     // names one, otherwise the last one sent
@@ -279,7 +294,7 @@ public:
         }
         bool full = false;
         for (auto const& raw : lines) {
-            std::string d    = dry_line(raw);
+            std::string d    = dry_line(raw, _live);
             size_t      used = _start.size() * 2 * sizeof(uint32_t) + _text.size();
             if (!d.empty() && (used + d.size() + 8 > MAX_BYTES || esp_get_free_heap_size() < DRY_MIN_FREE + 512)) {
                 full = true;  // this line starts the next part
@@ -365,7 +380,7 @@ public:
                 if (buf[k] != '\n') {
                     continue;
                 }
-                std::string d = dry_line(std::string(buf + from, k - from));
+                std::string d = dry_line(std::string(buf + from, k - from), _live);
                 if (!d.empty()) {
                     _start.push_back((uint32_t)_text.size());
                     _text.insert(_text.end(), d.begin(), d.end());
@@ -445,8 +460,10 @@ public:
     }
 
     void ack(bool ok, int error) {
-        if (_phase == Phase::Loading && _await_setting) {
-            after_setting();  // refused or not, the dry run goes ahead
+        if (_phase == Phase::Loading && _await_setting > 0) {
+            if (--_await_setting == 0) {
+                after_setting();  // refused or not, the run goes ahead
+            }
             return;
         }
         if (_phase == Phase::Loading && _await_ok) {
@@ -596,14 +613,16 @@ public:
         _card_pos    = 0;
         _message     = "Reading file...";
         // FluidNC names the running line only with line numbers on; its
-        // answer is not one to a dry-run line (ack())
+        // answer is not one to a dry-run line (ack()). A live run sends the
+        // plasma settings first (parking, torch delay), answered the same way.
+        _await_setting = _live ? plasma_config_for_run() : 0;
         send_line("$/use_line_numbers=true");
-        _await_setting = true;
+        _await_setting += 1;
         _req_ms        = millis();
     }
     // The setting is answered (or not, after AWAIT_OK_MS): the first lines
     void after_setting() {
-        _await_setting = false;
+        _await_setting = 0;
         if (_card) {
             card_part();
             return;
@@ -656,7 +675,8 @@ public:
         if (job_paused()) {
             fnc_realtime(CycleStart);
         } else if (state == Cycle) {
-            fnc_realtime(FeedHold);
+            // A live run parks (Z up, torch off) as the physical yellow button
+            fnc_realtime(_live ? SafetyDoorEvent : FeedHold);
         } else {
             return;
         }
@@ -717,10 +737,17 @@ public:
 
     void onEntry(void* arg) override {
         if (arg && !active()) {
+            _live      = s_next_live;  // set just before (Strip Z's Run)
+            s_next_live = false;
+            bool go    = s_next_start;  // Strip Z: no second Run press
+            s_next_start = false;
             _file      = (const char*)arg;  // from the Preview
             _file_size = fileInfo.fileSize > 0 ? fileInfo.fileSize : 0;
             _phase     = Phase::Ready;
             _message.clear();
+            if (go && state == Idle && !_file.empty()) {
+                start();
+            }
         }
     }
 
@@ -772,7 +799,7 @@ public:
 
     void reDisplay() override {
         background();
-        drawMenuTitle(current_scene->name());
+        drawMenuTitle(_live ? "Run" : current_scene->name());
         drawStatus();
         drawProgressBar(BAR_Y, percent());
 
@@ -813,6 +840,13 @@ public:
 };
 
 SimulateScene* SimulateScene::_self = nullptr;
+bool           SimulateScene::s_next_live = false;
+bool           SimulateScene::s_next_start = false;
+
+void dryrun_set_live(bool live) {
+    SimulateScene::s_next_live  = live;
+    SimulateScene::s_next_start = true;  // Strip Z: start on entry
+}
 
 SimulateScene simulateScene;
 

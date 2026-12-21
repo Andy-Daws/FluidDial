@@ -16,3 +16,9 @@ bool dryrun_active();
 
 // The pendant sent FluidNC a Reset (the red button): stop sending at once.
 void dryrun_abort();
+
+// The next file passed to the Simulate screen is run for real ("Run": the
+// torch commands are sent, and the plasma settings first), not dry. Used by
+// Strip Z to run its copy from the pendant's SD card. Either way the
+// next entry starts at once, with no Run press on the Simulate screen.
+void dryrun_set_live(bool live);
