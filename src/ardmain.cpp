@@ -55,7 +55,7 @@ void setup() {
     display.setBrightness(brightnessScene.getBrightness());
 
     show_logo();
-    delay_ms(1000);  // view the logo and wait for the debug port to connect
+    delay_ms(2500);  // view the logo (and the SD card check) and wait for the debug port to connect
 
     base_display();
     mem_mark("start-up display");

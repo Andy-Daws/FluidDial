@@ -7,7 +7,8 @@
 // report only carries how far through the file it has read, as a percentage
 // of the file's bytes ("SD:37.52,/sd/part.nc"). So before a job is started
 // from the file Preview, the pendant reads the whole file once ($File/ShowSome
-// in chunks) and keeps, for every line that holds G-code, its text (comments
+// in chunks) and keeps (in RAM, or on the pendant's SD card when one is
+// fitted), for every line that holds G-code, its text (comments
 // removed) and the byte offset where it ends. Blank lines and lines that are
 // only comments are left out. While the job runs, the reported byte position
 // picks the line FluidNC read last, and the Plasma scene shows the code
@@ -36,8 +37,15 @@ const std::string& runcode_path();        // the file it is for
 int                runcode_count();       // code lines held
 bool               runcode_truncated();   // file too big: only its start is held
 int                runcode_lines_read();  // raw lines added so far (scan progress)
+int                runcode_percent_read();  // about how much of the file is read, 0..100
 int                runcode_file_size();   // bytes, as given to runcode_begin()
 int                runcode_start_free();  // free heap (bytes) when runcode_begin() ran
+// The scan is kept on the pendant's SD card (PendantSD.h) instead of RAM:
+// no size limit, and a copy of the file's code is at RUNCODE_COPY (one
+// gcode_clean() line per G-code line, LF line ends). Preview starts the
+// scan as soon as it opens a file when there is a card.
+bool               runcode_on_sd();
+#define RUNCODE_COPY "/pendant/job.nc"
 
 // Index of the code line containing byte position pos (0-based), or -1
 int runcode_index_at(uint32_t pos);
@@ -49,7 +57,8 @@ std::string runcode_text(int i);
 // RUNCODE_CHECK_LINES raw lines: the state at the start of raw line
 // c * RUNCODE_CHECK_LINES.
 static const int RUNCODE_CHECK_LINES = 50;
-bool     runcode_checkpoint(int c, GState& s);  // false if there is none
+// false if there is none; copy_pos: where that line starts in RUNCODE_COPY
+bool     runcode_checkpoint(int c, GState& s, uint32_t* copy_pos = nullptr);
 uint32_t runcode_raw(int i);                    // raw (file) line number of code line i
 uint32_t runcode_end_pos(int i);                // byte offset where code line i ends
 // Keep the lines after the job ends (Backup restarts it from the pendant)

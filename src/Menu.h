@@ -104,6 +104,7 @@ private:
     int         _radius;
     color_t     _outline_color;
     LGFX_Sprite* _img_cache = nullptr;  // kept while the menu is open, see show()
+    bool         _no_copy   = false;    // no memory for a copy this visit: don't try on every redraw
     static constexpr int ICON_WH = 60;  // icon images are 60x60
 
 public:

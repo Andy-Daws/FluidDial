@@ -191,6 +191,11 @@ bool drawRawFile(LovyanGFX* dst, const char* pngname, int x, int y, bool centre,
         y -= h / 2;
     }
     int per = sizeof(raw_buf) / row;  // rows per read
+    if (fmt == RAW_PAL4) {
+        // Many rows per read (a read costs ~1.5 ms on LittleFS): the packed
+        // rows go after the expanded ones in raw_buf
+        per = sizeof(raw_buf) / (row + (w + 1) / 2);
+    }
     lgfx::rgb332_t tr332;
     lgfx::rgb565_t tr565;
     tr332.raw = 0;  // black
@@ -198,20 +203,19 @@ bool drawRawFile(LovyanGFX* dst, const char* pngname, int x, int y, bool centre,
     for (int r = 0; r < h; r += per) {
         int n = (h - r < per) ? h - r : per;
         if (fmt == RAW_PAL4) {
-            // Expand each packed row into RGB332
-            int     stride = (w + 1) / 2;
-            uint8_t packed[RAW_MAX_W / 2];
-            bool    ok = true;
-            for (int k = 0; k < n && ok; k++) {
-                ok          = f.read(packed, stride) == (size_t)stride;
-                uint8_t* px = raw_buf + k * w;
+            // Read n packed rows at once, then expand each into RGB332
+            int      stride = (w + 1) / 2;
+            uint8_t* pk     = raw_buf + n * w;
+            if (f.read(pk, n * stride) != (size_t)(n * stride)) {
+                break;
+            }
+            for (int k = 0; k < n; k++) {
+                const uint8_t* packed = pk + k * stride;
+                uint8_t*       px     = raw_buf + k * w;
                 for (int i = 0; i < w; i++) {
                     uint8_t v = packed[i / 2];
                     px[i]     = pal332[(i & 1) ? (v & 0x0F) : (v >> 4)];
                 }
-            }
-            if (!ok) {
-                break;
             }
         } else if (f.read(raw_buf, n * row) != (size_t)(n * row)) {
             break;  // short file: draw what was read
@@ -240,14 +244,18 @@ bool drawRawFile(LovyanGFX* dst, const char* pngname, int x, int y, bool centre,
 // the caller draws from the file (slower). With a large job's running-code
 // lines held, the menu then reads its icons from LittleFS instead of
 // taking the heap down to a few KB.
-static constexpr uint32_t COPY_MIN_FREE = 24000;
+static constexpr uint32_t COPY_MIN_FREE = 20000;
 
-static bool copy_fits(uint32_t bytes) {
-    return esp_get_free_heap_size() >= COPY_MIN_FREE + bytes + 64;  // + sprite object
+// free: the heap measured before the image file was opened (an open
+// LittleFS file holds ~4 KB until it is closed, which made the menu's last
+// icons fail this test on every redraw and be read from the file instead)
+static bool copy_fits(uint32_t free, uint32_t bytes) {
+    return free >= COPY_MIN_FREE + bytes + 64;  // + sprite object
 }
 
 LGFX_Sprite* loadImageSprite(const char* pngname, int w, int h) {
-    File    f;
+    uint32_t free = esp_get_free_heap_size();
+    File     f;
     int     fmt, rw, rh;
     uint8_t pal[48];
     bool    have_raw = raw_open(pngname, f, fmt, rw, rh, pal);
@@ -257,7 +265,7 @@ LGFX_Sprite* loadImageSprite(const char* pngname, int w, int h) {
     }
     bool     pal4  = have_raw && fmt == RAW_PAL4;
     uint32_t bytes = pal4 ? ((w + 1) / 2) * h + 16 * 3 : w * h;  // the canvas is 8-bit (init_system())
-    if (!copy_fits(bytes)) {
+    if (!copy_fits(free, bytes)) {
         if (have_raw) {
             f.close();
         }
@@ -275,16 +283,24 @@ LGFX_Sprite* loadImageSprite(const char* pngname, int w, int h) {
         for (int i = 0; i < 16; i++) {
             s->setPaletteColor(i, pal[3 * i], pal[3 * i + 1], pal[3 * i + 2]);
         }
-        int     stride = (rw + 1) / 2;
-        uint8_t packed[RAW_MAX_W / 2];
-        for (int y = 0; y < rh; y++) {
-            if (f.read(packed, stride) != (size_t)stride) {
-                break;
-            }
-            for (int x = 0; x < rw; x++) {
-                uint8_t v = packed[x / 2];
-                // For a palette sprite the colour value is the palette index
-                s->drawPixel(x, y, (uint32_t)((x & 1) ? (v & 0x0F) : (v >> 4)));
+        // The sprite's buffer has the file's layout (4-bit, high nibble
+        // first, rows padded to a byte), so the data is read straight into
+        // it, in one read (a read per row costs ~1.5 ms each on LittleFS)
+        int      stride = (rw + 1) / 2;
+        uint8_t* buf    = (uint8_t*)s->getBuffer();
+        if (buf == nullptr || f.read(buf, stride * rh) != (size_t)(stride * rh)) {
+            // fall back to the slow way when the layout cannot be used
+            f.seek(8 + 48);
+            uint8_t packed[RAW_MAX_W / 2];
+            for (int y = 0; y < rh; y++) {
+                if (f.read(packed, stride) != (size_t)stride) {
+                    break;
+                }
+                for (int x = 0; x < rw; x++) {
+                    uint8_t v = packed[x / 2];
+                    // For a palette sprite the colour value is the palette index
+                    s->drawPixel(x, y, (uint32_t)((x & 1) ? (v & 0x0F) : (v >> 4)));
+                }
             }
         }
         f.close();

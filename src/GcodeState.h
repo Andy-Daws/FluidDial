@@ -53,3 +53,6 @@ extern float pierce_height_mm;
 void header_begin();
 void header_line(const std::string& raw);
 void header_end();
+// Saved settings, then the header read by the last header_end() again: at
+// Run, when the file was read earlier (on opening its Preview)
+void header_apply();

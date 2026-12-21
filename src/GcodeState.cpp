@@ -202,6 +202,11 @@ void header_line(const std::string& raw) {
     }
 }
 
+void header_apply() {
+    use_saved_plasma_settings();
+    header_end();
+}
+
 void header_end() {
     float scale = h_inches ? 25.4f : 1.0f;
     if (h_pierce.found) {

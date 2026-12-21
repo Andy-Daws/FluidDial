@@ -37,8 +37,9 @@ void ImageButton::show(const Point& where) {
     // (tools/png2raw.py), which needs no PNG decoder, as a 16-colour sprite
     // (1.8 KB). Black is transparent.
     if (_img_cache == nullptr) {
-        _img_cache = loadImageSprite(_filename, ICON_WH, ICON_WH);
+        _img_cache = _no_copy ? nullptr : loadImageSprite(_filename, ICON_WH, ICON_WH);
         if (_img_cache == nullptr) {
+            _no_copy = true;  // tried again on the next visit (release())
             // Not enough memory for a copy: draw from the file this time
             drawPngFile(_filename, where);
             return;
@@ -49,6 +50,7 @@ void ImageButton::show(const Point& where) {
 }
 
 void ImageButton::release() {
+    _no_copy = false;
     if (_img_cache != nullptr) {
         delete _img_cache;  // frees the sprite buffer too
         _img_cache = nullptr;

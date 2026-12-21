@@ -9,6 +9,9 @@
 #include <LovyanGFX.hpp>
 #include <driver/i2c.h>
 #include <driver/rtc_io.h>  // red-button wake from deep sleep
+#include <vector>
+#include <SD.h>             // start-up SD card check
+#include "PendantSD.h"
 
 #include "Hardware2432.hpp"
 #include "Drawing.h"
@@ -583,6 +586,78 @@ bool drawStatusInButtonStrip() {
 
 extern const char* git_info;
 
+// SD card check at start-up: mount the pendant's own card (PendantSD.h)
+// and report its type, size and the files in its root on the start-up logo
+// (and the debug port), then release it (PendantSD.h: mounted only while in use).
+static void sd_card_test() {
+    static constexpr int MAX_NAMES = 5;  // file names listed on screen
+
+    std::vector<std::string> lines;  // one item per line; the first in color
+    int                      color = TFT_RED;
+    char                     buf[48];
+    if (!psd_mount()) {
+        lines.push_back("SD: no card");
+        dbg_println("SD: no card, or it cannot be mounted");
+    } else {
+        uint8_t     type = SD.cardType();
+        const char* tn   = type == CARD_MMC ? "MMC" : type == CARD_SD ? "SD" : type == CARD_SDHC ? "SDHC" : "?";
+        snprintf(buf, sizeof(buf), "SD: %s %.1f GB", tn, SD.cardSize() / 1e9);
+        lines.push_back(buf);
+        dbg_printf("%s, %.1f MB used\n", buf, SD.usedBytes() / 1e6);
+
+        std::vector<std::string> names;
+        int                      nfiles = 0, ndirs = 0;
+        File                     root   = SD.open("/");
+        if (root) {
+            for (File f = root.openNextFile(); f; f = root.openNextFile()) {
+                if (f.isDirectory()) {
+                    ++ndirs;
+                    dbg_printf("  %s/\n", f.name());
+                } else {
+                    ++nfiles;
+                    dbg_printf("  %s  %u\n", f.name(), (unsigned)f.size());
+                    if (nfiles <= MAX_NAMES) {
+                        names.push_back(f.name());
+                    }
+                }
+                f.close();
+            }
+            root.close();
+        }
+        snprintf(buf, sizeof(buf), "%d file%s", nfiles, nfiles == 1 ? "" : "s");
+        lines.push_back(buf);
+        if (ndirs) {
+            snprintf(buf, sizeof(buf), "%d folder%s", ndirs, ndirs == 1 ? "" : "s");
+            lines.push_back(buf);
+        }
+        for (auto& n : names) {
+            lines.push_back(n);
+        }
+        if (nfiles > MAX_NAMES) {
+            lines.push_back("...");
+        }
+        color = TFT_GREEN;
+        psd_release();
+    }
+
+    display.setFont(&fonts::FreeSans9pt7b);
+    display.setTextDatum(datum_t::middle_center);
+    const int max_w = display.width() - 8;
+    int       y     = 12;
+    for (size_t i = 0; i < lines.size(); ++i) {
+        std::string t = lines[i];
+        if (display.textWidth(t.c_str()) > max_w) {  // shorten a long name to fit
+            while (t.size() > 1 && display.textWidth((t + "...").c_str()) > max_w) {
+                t.pop_back();
+            }
+            t += "...";
+        }
+        display.setTextColor(i == 0 ? color : TFT_WHITE, TFT_BLACK);
+        display.drawString(t.c_str(), display.width() / 2, y);
+        y += 20;
+    }
+}
+
 void show_logo() {
     display.clear();
     display.drawPngFile(
@@ -592,6 +667,7 @@ void show_logo() {
     display.setTextDatum(datum_t::middle_center);
     display.setTextColor(TFT_DARKGREY);
     display.drawString(git_info, sprite_offset.x + sprite_wh / 2, sprite_offset.y + sprite_wh - 20);
+    sd_card_test();
 }
 
 void base_display() {
