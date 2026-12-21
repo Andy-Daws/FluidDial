@@ -32,6 +32,12 @@ enum class JogFlowControl : uint8_t {
 extern state_t     state;
 extern state_t     previous_state;
 extern const char* my_state_string;
+// my_state_string as shown on screen (the Door:n states of a pause show as
+// Paused / Parking / Resuming)
+const char* state_label();
+// Set by Simulate while it draws its status: Hold:0 shows as "Paused",
+// Hold:1 as "Stopped"
+extern bool hold_labels;
 
 extern int                n_axes;
 extern pos_t              myAxes[6];

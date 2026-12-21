@@ -233,7 +233,7 @@ public:
             }
             if (fileVector.size()) {
                 bool dir  = fileVector[_selected_file].isDir();
-                grnLabel  = dir ? "Down.." : (_strip || _frame) ? "Open" : "Load";
+                grnLabel  = dir ? "Down.." : _strip ? "Open" : "Load";
                 dialLabel = (_strip || _frame) ? "" : dir ? "" : "Delete";
             }
         }
@@ -246,12 +246,13 @@ public:
 
     // The number of filenames that can be displayed at once.
     // It should be odd.
-    static const int N_DISPLAYED_FILENAMES = 3;
+    static const int N_DISPLAYED_FILENAMES = 7;
 
-    // Height of the highlight box for the selected file.
-    // This must be large enough for the big filename
-    // font size plus the two info font sizes.
-    static const int big_height = 80;
+    // Height of the highlight box for the selected file: just larger than
+    // the 12 pt name
+    static const int big_height = 26;
+    static const int ROW_PITCH  = 23;   // between names
+    static const int LIST_Y     = -10;  // the selected name, Point y (screen y 130): clear of the status box and legends
 
     // Y position of file type info above the big filename
     // This depends on the font sizes of the big filename and
@@ -303,120 +304,60 @@ public:
         drawMenuTitle(current_scene->name());
         std::string fName;
 
-        int fdIter = _selected_file - 1;  // first file in display list
+        extern const GFXfont* font[];  // Text.cpp
+        int n      = (int)fileVector.size();
+        int middle = (N_DISPLAYED_FILENAMES - 1) / 2;
+        // Wrapped neighbours only when the list is long enough not to show a
+        // file twice (the knob wraps round in any case)
+        bool wrap = n >= N_DISPLAYED_FILENAMES;
 
-        for (int display_slot = 0; display_slot < N_DISPLAYED_FILENAMES; display_slot++, fdIter++) {
-            auto fnlayout = fnlayouts[display_slot];
+        // Scroll indicator showing the position of the displayed files in
+        // the larger list. If all fit, there is none.
+        if (n > N_DISPLAYED_FILENAMES) {
+            int width        = 8;
+            int radius       = width / 2;
+            int x            = display_short_side() - width;
+            int height       = display_short_side() - 30;
+            int inner_height = height - width;
+            int y            = width + inner_height * _selected_file / (n - 1);
+            drawRect(x - radius, radius, width + 2, height, radius, DARKGREY);
+            drawFilledCircle(x, y, radius + 1, LIGHTGREY);
+        }
 
-#ifdef WRAP_FILE_LIST
-            if (fileVector.size() > 2) {
-                if (fdIter < 0) {
-                    // last file first in list
-                    fdIter = fileVector.size() - 1;
-                } else if (fdIter > fileVector.size() - 1) {
-                    // first file last in list
-                    fdIter = 0;
-                }
-            }
-#endif
-            if (fdIter < 0) {
-                continue;
-            }
-
-            fName = "< no files >";
-            if (fileVector.size()) {
-                fName = fileVector[fdIter].fileName;
-            }
-            int middle_slot = (N_DISPLAYED_FILENAMES - 1) / 2;
-            int offset      = middle_slot - display_slot;
-            if (offset == 0) {
-                int tcolor = BLACK;
-                drawRect(Point(x_offset, 0), big_width, big_height, big_height * 45 / 100, LIGHTGREY);
-
-                std::string fInfoT = "";  // file info top line
-                std::string fInfoB = "";  // File info bottom line
-                int         ext    = fName.rfind('.');
-                if (fileVector.size()) {
-                    if (fileVector[_selected_file].isDir()) {
-                        fInfoB = "Folder";
-                        tcolor = BLUE;
-                    } else {
-                        if (ext > 0) {
-                            fInfoT = fName.substr(ext, fName.length());
-                            fInfoT += " file";
-                            fName.erase(ext);
-                        }
-                        fInfoB = format_size(fileVector[_selected_file].fileSize);
-                    }
-                }
-
-                // Scroll indicator showing the position of the displayed files
-                // in the larger list of files.
-                // If there are at most three files, all are displayed, without
-                // a scroll indicator.
-                if (fileVector.size() > 3) {
-                    int width  = 8;
-                    int radius = width / 2;
-                    if (round_display) {
-                        for (int i = 0; i < width; i++) {
-                            canvas.drawArc(120, 120, 119 - i, 115 - i, -50, 50, DARKGREY);
-                        }
-
-                        int x, y;
-                        int arc_degrees = 100;
-                        int divisor     = fileVector.size() - 1;
-                        int increment   = arc_degrees / divisor;
-                        int start_angle = (arc_degrees / 2);
-                        int angle       = start_angle - (_selected_file * arc_degrees) / divisor;
-                        r_degrees_to_xy(114, angle, &x, &y);
-                        drawFilledCircle(Point(x - 1, y), radius + 2, LIGHTGREY);
-                    } else {
-                        int x            = display_short_side() - width;
-                        int height       = display_short_side() - 30;
-                        int inner_height = height - width;
-                        int middle       = inner_height / 2;
-                        int divisor      = fileVector.size() - 1;
-                        int y            = width + inner_height * _selected_file / divisor;
-                        drawRect(x - radius, radius, width + 2, height, radius, DARKGREY);
-                        drawFilledCircle(x, y, radius + 1, LIGHTGREY);
-                    }
-                }
-
-                text(fInfoT.c_str(), Point(x_offset, type_offset), BLUE, SMALL, middle_center);
-                text(fInfoB.c_str(), Point(x_offset, size_offset), BLACK, TINY, middle_center);
-
-                auto_text(fName, Point(x_offset, 0), fnlayout._w, tcolor, MEDIUM, middle_center);
-
-#ifdef WRAP_FILE_LIST
-                if (fileVector.size() >= N_DISPLAYED_FILENAMES) {
+        for (int k = -middle; k <= middle; ++k) {
+            int i = _selected_file + k;
+            if (n == 0) {
+                if (k != 0) {
                     continue;
                 }
-#endif
-                if (fdIter >= (int)(fileVector.size() - 1)) {
-                    break;
-                }
-            } else {
-                int y_offset = offset * y_inc;
-                y_offset += (offset > 0) ? y_distance : -y_distance;
-                // printf("y_offset %d\n", y_offset);
-                int width = big_width;
-                if (round_display) {
-                    // If the display is round, we need to reduce the width available
-                    // for filename display when we are off-center.
-                    // This is a one-term approximation for
-                    //   delta_width = 2 * half_width * (1 - cos(arcsin(y_offset/half_width)))
-                    // The first term of arcsin(x) is x and the first term of cos(x) is 1-x*x/2
-                    // so 2*h*(1 - cos(arcsin(y/h))
-                    // ~= 2*h**(1 - (1 - y*y/2*h*h))
-                    // = 2*h*(y*y/2*h*h)
-                    // = y*y/h
-                    int half_width  = width / 2;
-                    int delta_width = y_offset * y_offset / half_width;
-                    width -= delta_width;
-                }
-                auto_text(fName, Point(x_offset, y_offset), width, WHITE, SMALL, middle_center);
+            } else if (wrap) {
+                i = ((i % n) + n) % n;
+            } else if (i < 0 || i >= n) {
+                continue;
             }
-        }  // for(display_slot)
+            fName = "< no files >";
+            bool dir = false;
+            if (n) {
+                fName = fileVector[i].fileName;
+                dir   = fileVector[i].isDir();
+                // Files are listed without their extension (".gcode", ...)
+                size_t ext = fName.rfind('.');
+                if (!dir && ext != std::string::npos && ext > 0) {
+                    fName.erase(ext);
+                }
+            }
+            int y = LIST_Y - k * ROW_PITCH;  // Point coordinates: y up
+            canvas.setFont(font[SMALL]);     // auto_text() measures " ..." with the current font
+            if (k == 0) {
+                // The selected one: a box just larger than the text, the
+                // name a fixed 12 pt (cut with " ..." if long, not shrunk);
+                // a folder's name in blue
+                drawRect(Point(x_offset, y), big_width, big_height, big_height / 2, LIGHTGREY);
+                auto_text(fName, Point(x_offset, y), big_width - 12, dir ? BLUE : BLACK, SMALL, middle_center, false);
+            } else {
+                auto_text(fName, Point(x_offset, y), big_width - 12, WHITE, SMALL, middle_center, false);
+            }
+        }
         buttonLegends();
         drawStatusSmall(21);
         refreshDisplay();

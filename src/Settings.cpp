@@ -26,7 +26,7 @@ void load_global_settings() {
 
     v = z_jog_enable ? 1 : 0;
     nvs_get_i32(settings_nvs, "zJogEnable", &v);
-    z_jog_enable = v != 0;
+    z_jog_enable = v != 0 && z_home_enable;  // no Z jog without the Z axis
 
     v = inInches ? 1 : 0;
     nvs_get_i32(settings_nvs, "unitsInches", &v);
@@ -38,6 +38,9 @@ void set_z_home_enable(bool enable) {
     if (open_settings()) {
         nvs_set_i32(settings_nvs, "zHomeEnable", enable ? 1 : 0);
         nvs_commit(settings_nvs);
+    }
+    if (!enable && z_jog_enable) {
+        set_z_jog_enable(false);  // no Z jog without the Z axis (re-enabling Z Axis leaves it off)
     }
 }
 

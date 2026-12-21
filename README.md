@@ -21,7 +21,7 @@ Wi-Fi (WebSocket), its captive-portal setup and Wi-Fi OTA updates were removed b
 - **Framing:** traces the outline of a part (its box, or its outer cut) with the torch off and Z left where it is, to check it fits the sheet.
 - **G-Code tools:** **Strip 'Z' Code** writes a copy of a file without its Z moves to the pendant's SD card, then simulates or runs it.
 - **Plasma:**
-  - a job screen with the running code and Abort;
+  - a job screen with the toolpath, Abort, Speed and Pause;
   - pause with a Z lift and torch relight;
   - **Backup**, which restarts a paused cut from an earlier line.
 - **Plasma Setup:** pierce height, torch delay, torch mode, cut height, Z Axis and Z Jog. These are saved on the pendant, and a program's header can override them for that job.
@@ -175,15 +175,15 @@ Browse and load G-code files. The list is read from FluidNC each time Files is o
 - **Green:** Load, or Down.. on a folder.
 - **Orange: Delete** (files only) asks "Delete file?". On Yes it removes the file from FluidNC's SD card (`$SD/Delete`) and reads the list again.
 
-**Preview.** Load opens a Preview of the file, and the hand wheel scrolls its lines. The pendant starts reading the file at once, for the running-code display:
-- With a card in the pendant's SD slot, the code is copied to the card, with comments and blank lines left out.
-- Without a card, it is held in RAM, which limits how much of a large file is kept.
-- While the file is read, **Run** is greyed and shows the progress.
+**Preview.** Load opens a Preview of the file. It shows the file's name and a loading bar (no code lines). The pendant reads the whole file for the toolpath and the running-code display:
+- With a card in the pendant's SD slot, reading starts at once and the code is copied to the card, with comments and blank lines left out. While it is read, **Run** and **Simulate** are greyed; the bar shows the percentage and the lines read, then "Loaded".
+- Without a card, the file is read into RAM when Run is pressed (the bar shows the progress, and Cancel stops it), which limits how much of a large file is kept.
+- **Z check:** if **Z Axis** is Disabled on Plasma Setup and the file has a Z move, reading stops at the first one and asks "Z code found, but Z Axis is disabled. Load it anyway?" with its line number. **Yes** reads on (no more questions for that file); **No** drops the file and goes back to Files. To make a copy without the Z moves, use G-Code > Strip 'Z' Code.
 
 The Preview's buttons:
 - **Purple:** Back.
 - **Green: Run** starts the job on FluidNC's SD card (`$SD/Run`). The Plasma screen then takes over.
-- **Orange: Simulate** opens the Simulate screen for this file. It can be used while the file is still being read.
+- **Orange: Simulate** opens the Simulate screen for this file, once the file is loaded.
 
 If the machine is in Alarm, the Preview says so ("Clear it to preview"), and Back still works.
 
@@ -191,7 +191,7 @@ If the machine is in Alarm, the Preview says so ("Clear it to preview"), and Bac
 
 ### Simulate
 
-A **dry run** of a G-code file with the torch kept off. Open it with orange Simulate on a file's Preview.
+A **dry run** of a G-code file with the torch kept off. Open it with orange Simulate on a file's Preview: it starts at once.
 
 **What is sent.** The pendant streams the file to FluidNC itself, line by line, instead of running it from FluidNC's SD card.
 - **Torch:** every **M3 / M4** (torch on) and **S** word is left out, so the file cannot fire the torch.
@@ -203,13 +203,13 @@ A **dry run** of a G-code file with the torch kept off. Open it with orange Simu
 - With the pendant's SD card, Simulate reads the card copy made on the Preview. Lines are read ahead as the run goes, so file size is not limited.
 - Without a card, the lines are read from FluidNC in parts. A large file stops briefly while each part is read.
 
-**What it shows.** Each line is sent with a line number, and FluidNC's status reports give the line that is running (`$/use_line_numbers` is turned on for this). The progress bar and the code display follow the machine, not the lines sent ahead.
+**What it shows.** Each line is sent with a line number, and FluidNC's status reports give the line that is running (`$/use_line_numbers` is turned on for this), so the progress bar follows the machine, not the lines sent ahead. Below it is the job's toolpath, drawn as on the Framing screen: the cutting moves to scale (rapids left out), with a green dot that follows the torch. Without a card, the toolpath grows as each part of the file is read. A long file is drawn more coarsely (at most 1500 points are kept). Paused, the status shows **Paused** (Hold:0), or **Stopped** (Hold:1) while the machine is still slowing down.
 
 **Buttons**
-- **Green: Run.** While the dry run goes, Run is replaced by **Speed**: FluidNC's feed override, 25% to 200% in 25% steps with the hand wheel. It returns to 100% when the run ends.
+- **No Run button:** the dry run starts as soon as Simulate opens (FluidNC must be Idle). While it goes, the centre shows **Speed**: FluidNC's feed override, 25% to 200% in 25% steps with the hand wheel. It returns to 100% when the run ends. To run it again, go Back and press Simulate.
 - **Yellow: Pause**, then **Resume**.
-- **Purple: Back.** While the dry run goes, it becomes a red **Stop**.
-  - Stop holds the machine first and resets only once the hold is complete, so it does not raise an "Abort during cycle" alarm.
+- **Purple: Back.** While the dry run goes, it becomes a red **Abort**.
+  - Abort holds the machine first and resets only once the hold is complete, so it does not raise an "Abort during cycle" alarm.
   - "Stopping..." shows meanwhile.
 
 The dry run also stops on Alarm, on the red Reset button, on an error reply to a line, or if the connection drops. At the end of the run the pendant returns to the Preview.
@@ -220,28 +220,28 @@ A dry run is only as safe as the file: a torch fired any other way, such as a di
 
 ### Plasma
 
-Opened by the plasma logo in the centre of the main menu, or by Run on a file's Preview. The job progress bar sits just below the status bar, and the running code is shown below it.
+Opened by the plasma logo in the centre of the main menu, or by Run on a file's Preview. The job progress bar sits just below the status bar, and the job's toolpath below it: the cutting moves to scale, as on the Framing screen, with a green dot that follows the torch. The toolpath is built when the file is read before Run.
 
-**Running code.** FluidNC reports how far through the file it has *read*, so the line shown during Run is the one FluidNC has read. This can be a little ahead of the line being cut.
+**Running code.** Once Backup has been opened during a pause, the running code lines are shown instead of the toolpath until the job is resumed. They are also shown for a job that was not started from the pendant's Preview. FluidNC reports how far through the file it has *read*, so the line shown is the one FluidNC has read. This can be a little ahead of the line being cut.
 
-**Buttons**
-- **Purple: Back** (left) goes to the main menu. While a job is running, Back is blanked: the screen stays on Plasma until the job ends or is aborted. At the end of a job the pendant returns to the main menu. While the job is paused, this button is an orange **Backup**, which opens the Backup screen.
-- **Orange: Setup** (centre), in Idle, opens **Plasma Setup**. It does not flash during a job's short Idle moments.
-- **Red: Abort** (centre, in place of Setup while there is something to stop) stops a running job:
+While a pause parks the torch, the status shows **Parking**, then **Paused**, then **Resuming** (FluidNC's Door:2, Door:0 / Door:1, Door:3).
+
+**Buttons** (as on the Simulate screen)
+- **Left: Back** goes to the main menu. While there is something to stop it is a red **Abort**:
   1. A feed hold, so the machine decelerates and keeps its position.
   2. A Reset (Ctrl-X) about 0.3 s after the hold, at most 2 s after the press.
   3. Back to the main menu.
 
-  If the job is already held or homing, Abort resets at once. While jogging, it sends a jog cancel. Abort stays enabled during a job's Idle moments.
-
-- **Yellow: Pause / Resume** (right) does what the physical yellow button does. It is greyed when there is no job to pause or resume.
+  If the job is already held or homing, Abort resets at once. While jogging, it sends a jog cancel. Abort stays enabled during a job's Idle moments. At the end of a job the pendant returns to the main menu.
+- **Centre: Speed** while a job runs: FluidNC's feed override, 25% to 200% in 5% steps with the hand wheel, shown in place of the button. It returns to 100% when the job ends or is stopped. While the job is paused, the centre is an orange **Backup**, which opens the Backup screen. In Idle it is an orange **Setup**, which opens **Plasma Setup** (it does not flash during a job's short Idle moments).
+- **Right: Pause / Resume** (yellow) does what the physical yellow button does, and like it is always enabled: it pauses a running cut, resumes a paused one, and otherwise does nothing.
 
 **Pause.** Pause, on screen or the physical yellow button, pauses a cut using FluidNC's parking:
 - Motion stops, Z lifts to the pierce height and the torch goes off.
 - Resume (or yellow again): Z goes back to the pierce height, the torch is relit, the pendant waits for the torch delay, then Z goes down to the cut height and the job carries on.
-- While paused, the left button becomes **Backup**.
+- While paused, the centre button becomes **Backup**.
 
-<img src="docs/images/plasmaScene.png" width="240" alt="Plasma screen running Test.gcode: progress bar, running code and Abort">
+<img src="docs/images/plasmaScene.png" width="240" alt="Plasma screen running Test.gcode: progress bar, toolpath, Abort, Speed and Pause">
 
 ### Plasma Setup
 
@@ -258,7 +258,7 @@ Opened by Setup on the Plasma screen in Idle. It lists the plasma settings.
 | Torch Mode | Relay, On / Off, PWM, Plasma Spindle | The FluidNC spindle type that drives the torch |
 | Cut Height | 0.01 mm to 5 mm, 0.01 mm a click | Default 1.5 mm. Also measured while the torch cuts with Z Axis enabled, if in range |
 | Z Axis | Enabled / Disabled | A powered Z: Homing, parking, Backup and Simulate follow it |
-| Z Jog | Enabled / Disabled | Shows or hides Z on the Jog screen |
+| Z Jog | Enabled / Disabled | Shows or hides Z on the Jog screen. Needs Z Axis: disabling Z Axis also disables Z Jog, and Z Jog is greyed (and skipped) on the list until Z Axis is enabled again; it then stays Disabled until you enable it |
 
 <img src="docs/images/plasmaSetupScene.png" width="240" alt="Plasma Setup list of settings with Back, Next and Select">
 
@@ -278,7 +278,7 @@ When a program is loaded, any of these settings that the program's header gives 
 
 ### Backup
 
-Steps a paused job back through its G-code and restarts it from an earlier line. Opened by the Backup button on the Plasma screen while the job is paused. Shows the progress bar and the code, with the chosen line highlighted.
+Steps a paused job back through its G-code and restarts it from an earlier line. Opened by the Backup button (centre) on the Plasma screen while the job is paused. Shows the progress bar and the code, with the chosen line highlighted.
 
 1. **Turn the hand wheel** to start backing up.
    - The first click ends the paused job with a Reset; FluidNC keeps its position and turns the torch off. This is needed because FluidNC accepts no moves while a job is held and cannot start a file part-way, so the rest of the job is run from the pendant.
@@ -288,7 +288,7 @@ Steps a paused job back through its G-code and restarts it from an earlier line.
    - The first click goes to the start of the line that was cutting, found by matching the table's position.
    - With Z Axis enabled, Z first moves to the pierce height.
    - Probe sequences are skipped: the wheel never stops between a G38.x line and the next torch-on (M3 / M4), so a restart doesn't probe again there.
-3. **Press Run** (yellow, right) **or the physical yellow button** to restart from that line:
+3. **Press Run** (green, right) **or the physical yellow button** to restart from that line:
    - The pendant sends the G-code state at that line: units, plane, coordinate system, G90/G91, feed and motion mode.
    - If the torch was on at that line, the pendant lights it and waits for the torch delay. It does not do this on a rapid between cuts.
    - It then streams the rest of the lines, as Simulate does.
@@ -299,12 +299,12 @@ Steps a paused job back through its G-code and restarts it from an earlier line.
 
 **Buttons**
 - **Purple: Back.** After the wheel has been turned, Back goes to the main menu, because the paused job has ended. It is disabled while the restart runs.
-- **Red: Abort** (centre) works as on the Plasma screen:
+- **Red: Abort** (centre) works as Abort does on the Plasma screen:
   - A running restart stops sending, is feed-held, then reset (torch off).
   - A paused job or homing is reset at once.
   - A stepping move is cancelled.
   - Then the pendant goes to the main menu.
-- **Yellow** (right), as the physical yellow button: **Run** restarts from the chosen line once the table is at its start; while the restarted job runs, **Pause** and **Resume**. Greyed otherwise.
+- **Right**, as the physical yellow button: a green **Run** restarts from the chosen line once the table is at its start; while the restarted job runs, a yellow **Pause** and **Resume**. Greyed otherwise.
 
 ### G-Code
 
@@ -314,10 +314,10 @@ Opened by the G-Code icon on the main menu: a list of G-code tools, laid out lik
   - Z words are removed; the rest of each line (comments, torch commands, feeds) is kept.
   - Probe lines (G38.x) are left out.
   - A line left with no axis word is left out if it needs one (G92, G10, G28, G30, G53), keeping its F word if it had one. A line that was only a Z move is left out.
-  - The screen shows the lines read, the Z words removed and the lines left out.
+  - The screen shows the file name and a loading bar, as on the Preview, with the lines read, then "Loaded". **Simulate** and **Run** are always labelled, and greyed until the copy is ready.
   - When it is done (and FluidNC is Idle), **Simulate** (orange, centre) and **Run** (green, right) use the stripped copy. FluidNC can't run a file on the pendant's card, so the pendant streams it line by line on the Simulate screen:
     - **Simulate** is the usual dry run, torch off.
-    - **Run** is titled Run and is a real cut: the torch commands are sent, the plasma settings (parking, torch delay) are sent first as for a normal Run, and Pause parks (Z up, torch off) as the physical yellow button does. Stop holds, then resets (torch off).
+    - **Run** is titled Run and is a real cut: the torch commands are sent, the plasma settings (parking, torch delay) are sent first as for a normal Run, and Pause parks (Z up, torch off) as the physical yellow button does. Abort holds, then resets (torch off).
     - If the link to FluidNC drops during a streamed Run, the pendant can't stop the machine: FluidNC finishes the few lines it already has and stays where it is, **with the torch still on** until it is reset. Keep the physical E-stop in reach.
   - Back gives the card's memory back; the copy stays on the card.
 
@@ -325,19 +325,20 @@ Opened by the G-Code icon on the main menu: a list of G-code tools, laid out lik
 
 Traces the outline of a part with the torch off, so you can check it fits the sheet before cutting. Opened by the frame icon on the main menu. Based on the Frame button of [FigUI](https://github.com/figamore/FigUI) (see Credits).
 
-**Choosing a part.** The icon opens a file list from FluidNC's SD card, browsed like Files (**Up..** / **Down..** for folders, the hand wheel or the orange **Next** to step through the files). **Open** reads the file (FluidNC must be Idle; a 2,300-line file takes about 15 s, with a line count shown) and shows the Framing screen. **Back** there returns to the list, to try another part. The file is not loaded and no pendant SD card is needed.
+**Choosing a part.** The icon opens a file list from FluidNC's SD card, browsed like Files (**Up..** / **Down..** for folders, the hand wheel or the orange **Next** to step through the files). **Load** reads the file (FluidNC must be Idle; a 2,300-line file takes about 15 s; the file name, a loading bar and the line count are shown) and shows the Framing screen. **Back** there returns to the list, to try another part. This does not load the file for a job (as Files does), and no pendant SD card is needed.
 
-**The Framing screen** shows a to-scale preview of the frame (a green dot marks where it starts and ends), the file name, the part's size, and the frame feed.
+**The Framing screen** shows a to-scale preview of the frame (a green dot marks where it starts and ends, and follows the torch while the frame is traced), as large as the screen allows, and the part's size. A message (Stopped, or FluidNC refusing a move) shows in place of the size until the next Run. Paused, the status shows **Paused** (Hold:0), or **Stopped** (Hold:1) while the machine is still slowing down, as on Simulate.
 
 - Only **cutting moves** count: G1, G2 and G3 moves in X or Y, with arcs followed every 1.5 mm. Rapids (G0) and Z-only moves are left out.
-- **Centre: Rect / Cont** (the boxed one is used):
-  - **Rect** traces the box round all the cutting moves.
-  - **Cont** (contour) traces the part's outer cut (the cut whose box is the whole part's, lead-in included). If there is no such cut, it traces the outline round all the cuts (the convex hull), and the size shows "(hull)".
-- **Hand wheel:** the frame feed, 100 to 10,000 mm/min in 50 mm/min steps (default 1000). The feed and the Rect / Cont choice are saved.
-- **Green: Frame** (FluidNC Idle, no job running) traces the frame. Every move is a G1 at the frame feed, in the file's units and work coordinate system (for example `G20 G90 G94 G54` first for an inch file), ending back at the first point. **Z never moves** and no torch command is sent: the frame runs at the torch's present height, so raise the torch clear of the sheet first.
-- While tracing:
-  - **Yellow: Pause / Resume** (and the physical yellow button) is a plain feed hold, not the plasma pause, which would lift Z.
-  - **Red: Stop** holds the motion, then resets once the table has stopped, so there is no alarm. The physical red button resets at once, as everywhere.
+- **Centre: Rect / Cont** (the boxed one is used; a press swaps them, and the choice is saved):
+  - **RECTangle** traces the box round all the cutting moves.
+  - **CONTour** traces the part's outer cut (the cut whose box is the whole part's, lead-in included). If there is no such cut, it traces the outline round all the cuts (the convex hull), and the size shows "(hull)".
+- **Frame feed:** the highest feed (F) of the file's cutting moves, or 1000 mm/min if the file gives none. The hand wheel does nothing here until the frame is running.
+- **Green: Run** (FluidNC Idle, no job running) traces the frame. Every move is a G1 at the frame feed, in the file's units and work coordinate system (for example `G20 G90 G94 G54` first for an inch file), ending back at the first point. **Z never moves** and no torch command is sent: the frame runs at the torch's present height, so raise the torch clear of the sheet first.
+- While tracing, the buttons and the hand wheel work as on the Simulate screen:
+  - **Red: Abort** (left) holds the motion, then resets once the table has stopped, so there is no alarm. The physical red button resets at once, as everywhere.
+  - **Speed** (centre) shows the feed override, 25% to 200% of the frame feed, set with the hand wheel in 25% steps. It starts at 100% (the file's highest cutting feed) and goes back to 100% when the frame ends.
+  - **Yellow: Pause / Resume** (right, and the physical yellow button) is a plain feed hold, not the plasma pause, which would lift Z.
 - A file that cuts with relative moves (G91), or that has no cutting moves, is not framed; the screen says why.
 
 ### Camera
@@ -354,7 +355,7 @@ This firmware is licensed under the GNU GPL v3 (see [LICENSE](LICENSE)). It buil
 
 - [FluidDial](https://github.com/bdring/FluidDial) by Barton Dring (bdring) and contributors: the pendant firmware this is a fork of (GPLv3).
 - Figamore: the ESP-NOW link, pairing and connection screens, and the display and brightness settings (files marked "2026 - Figamore" in `src/`).
-- [FigUI](https://github.com/figamore/FigUI) by Figamore (GPLv3): the Framing screen follows its Frame feature (`src/lib/gcodeOutline.ts`): cutting moves only, sampled arcs, and Rect / Contour with a convex-hull fallback. The pendant code is a new implementation for the ESP32 (`src/FramingScene.cpp`).
+- [FigUI](https://github.com/figamore/FigUI) by Figamore (GPLv3): the Framing screen follows its Frame feature (`src/lib/gcodeOutline.ts`): cutting moves only, sampled arcs, and RECTangle / CONTour with a convex-hull fallback. The pendant code is a new implementation for the ESP32 (`src/FramingScene.cpp`).
 - [dJOS1475/FluidDial-CYD](https://github.com/dJOS1475/FluidDial-CYD): the red-button power off (deep sleep) was ported from it, and the Wi-Fi removal followed its v2.2.0.
 - [LovyanGFX](https://github.com/lovyan03/LovyanGFX) for the display and touch drivers, and [ESP Web Tools](https://esphome.github.io/esp-web-tools/) for the web installer.
 - G-Code icon (`data/gcodetp.png`): [G-code icon vector image](https://www.freepik.com/premium-vector/g-code-icon-vector-image-can-be-used-3d-printing_229407047.htm) from Freepik, resized for the pendant.

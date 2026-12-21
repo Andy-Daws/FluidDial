@@ -11,19 +11,22 @@
 //
 // Only cutting moves count (G1 / G2 / G3 that move X or Y; arcs sampled
 // every 1.5 mm); rapids and Z-only moves are left out.
-//   Rect     the box round all the cutting moves
-//   Contour  the outer cut (the run of cutting moves whose box is the whole
-//            job's, lead-in included); if there is none, the convex hull of
-//            all the cutting moves
+//   RECTangle  the box round all the cutting moves
+//   CONTour    the outer cut (the run of cutting moves whose box is the whole
+//              job's, lead-in included); if there is none, the convex hull of
+//              all the cutting moves
 // Z never moves: the frame is traced at the torch's present height. Every
-// move is a G1 at the frame feed (set with the hand wheel, saved), in the
-// file's units and work coordinate system, ending back at the first point.
+// move is a G1 at the frame feed, the highest feed (F) of the file's cutting
+// moves (1000 mm/min if it gives none), in the file's units and work
+// coordinate system, ending back at the first point.
 // No torch command is sent.
 //
-// Buttons: purple Back (Cancel while reading; a red Stop while tracing:
-// feed hold, then a reset once stopped, so no alarm); centre Rect /
-// Contour; green Frame (a yellow Pause / Resume while tracing, as is the
-// physical yellow button here).
+// Buttons: purple Back (Cancel while reading); centre Rect / Cont (saved);
+// green Run (traces the frame). While tracing they work as on the Simulate screen: a red Stop
+// (feed hold, then a reset once stopped, so no alarm), the speed (feed
+// override, 25% to 200% of the frame feed) in place of the centre button,
+// set with the hand wheel, and a yellow Pause / Resume (as is the physical
+// yellow button here).
 
 #include "Scene.h"
 #include "Drawing.h"
@@ -31,6 +34,7 @@
 #include "FluidNCModel.h"
 #include "FileParser.h"  // request_file_preview()
 #include "GcodeState.h"
+#include "GcodeGeom.h"
 #include "Framing.h"
 #include "NVS.h"
 #include <vector>
@@ -41,134 +45,11 @@
 #include <cstdio>
 
 namespace {
-    struct Pt {
-        float x, y;
-    };
+    using namespace geom;
 
-    constexpr float TWO_PI_F    = 6.28318531f;
-    constexpr float MOVE_TOL    = 0.001f;  // mm: smaller XY moves are not cuts
-    constexpr float ARC_STEP_MM = 1.5f;    // arc sampling (as FigUI)
-    constexpr int   ARC_MAX     = 96;
     constexpr int   HULL_DIRS   = 96;      // hull support directions (0.1 mm off on a 200 mm radius)
     constexpr float COVER_TOL   = 1.0f;    // mm: the outer cut's box may miss the job's by this
     constexpr int   RUN_PTS_MAX    = 600;     // points kept for a run of cuts (thinned past this)
-
-    // The words a frame needs that GState does not keep
-    struct Words {
-        bool  xy = false, arc = false, r = false, g53 = false;
-        float i = 0, j = 0, rv = 0;
-    };
-    Words line_words(const std::string& code) {
-        Words       w;
-        const char* p = code.c_str();
-        while (*p) {
-            char c = *p++;
-            if (!isalpha((unsigned char)c)) {
-                continue;
-            }
-            char* e;
-            float v = strtof(p, &e);
-            if (e == p) {
-                continue;
-            }
-            p = e;
-            switch (c) {
-                case 'X':
-                case 'Y': w.xy = true; break;
-                case 'I': w.arc = true; w.i = v; break;
-                case 'J': w.arc = true; w.j = v; break;
-                case 'R': w.r = true; w.rv = v; break;
-                case 'G':
-                    if ((int)(v * 10 + 0.5f) == 530) {
-                        w.g53 = true;
-                    }
-                    break;
-                default: break;
-            }
-        }
-        return w;
-    }
-
-    // If the line from state a to state b is a cutting move, add the points
-    // along it (after a's) and return true
-    template <class F>
-    bool cut_points(const GState& a, const GState& b, const Words& w, F add) {
-        if (w.g53 || b.motion == 0) {
-            return false;
-        }
-        float dx = b.x - a.x, dy = b.y - a.y;
-        bool  same = fabsf(dx) < MOVE_TOL && fabsf(dy) < MOVE_TOL;
-        if (b.motion == 1 || b.plane != 17) {  // a line (or an arc off the XY plane: its end only)
-            if (!w.xy || same) {
-                return false;
-            }
-            add(Pt { b.x, b.y });
-            return true;
-        }
-        if (!w.xy && !w.arc && !w.r) {
-            return false;  // G2 / G3 modal with nothing on the line
-        }
-        float sc = b.inches ? 25.4f : 1.0f;
-        float cx, cy;
-        if (w.r) {
-            if (same) {
-                return false;  // an R arc cannot be a full circle
-            }
-            float r = w.rv * sc;
-            float h = 4 * r * r - dx * dx - dy * dy;
-            h       = h > 0 ? -sqrtf(h) / hypotf(dx, dy) : 0;
-            if (b.motion == 3) {
-                h = -h;
-            }
-            if (r < 0) {
-                h = -h;
-            }
-            cx = a.x + 0.5f * (dx - dy * h);
-            cy = a.y + 0.5f * (dy + dx * h);
-        } else {
-            cx = a.x + w.i * sc;
-            cy = a.y + w.j * sc;
-        }
-        float rad = hypotf(a.x - cx, a.y - cy);
-        float a0  = atan2f(a.y - cy, a.x - cx);
-        float a1  = atan2f(b.y - cy, b.x - cx);
-        float sweep;
-        if (same) {
-            sweep = TWO_PI_F;  // full circle
-        } else {
-            sweep = b.motion == 2 ? a0 - a1 : a1 - a0;  // G2 clockwise, G3 anticlockwise
-            while (sweep <= 0) {
-                sweep += TWO_PI_F;
-            }
-        }
-        int n = (int)ceilf(rad * sweep / ARC_STEP_MM);
-        n     = n < 1 ? 1 : n > ARC_MAX ? ARC_MAX : n;
-        float dir = b.motion == 2 ? -1.0f : 1.0f;
-        for (int k = 1; k < n; ++k) {
-            float ang = a0 + dir * sweep * k / n;
-            add(Pt { cx + rad * cosf(ang), cy + rad * sinf(ang) });
-        }
-        add(Pt { b.x, b.y });
-        return true;
-    }
-
-    struct Box {
-        float minx = 0, miny = 0, maxx = 0, maxy = 0;
-        bool  any  = false;
-        void  add(const Pt& p) {
-            if (!any) {
-                minx = maxx = p.x;
-                miny = maxy = p.y;
-                any         = true;
-                return;
-            }
-            minx = p.x < minx ? p.x : minx;
-            maxx = p.x > maxx ? p.x : maxx;
-            miny = p.y < miny ? p.y : miny;
-            maxy = p.y > maxy ? p.y : maxy;
-        }
-        float area() const { return any ? (maxx - minx) * (maxy - miny) : -1; }
-    };
 
     // The points of a run of cuts, thinned to at most RUN_PTS_MAX
     struct Path {
@@ -203,6 +84,8 @@ namespace {
     nvs_handle_t s_nvs = 0;
 }
 
+extern const GFXfont* font[];  // Text.cpp
+
 class FramingScene : public Scene {
     enum class Phase { NoFile, Reading, Ready, Tracing, Failed };
 
@@ -213,6 +96,8 @@ class FramingScene : public Scene {
     std::string _path;
     std::string _name;
     int         _next    = 0;  // next raw line to ask for
+    uint32_t    _bytes   = 0;  // file bytes read (lines + 1 per line end), for the bar
+    uint32_t    _size    = 0;  // the file's size (from the file list), 0 if not known
     uint32_t    _req_ms  = 0;
     int         _retries = 0;
     uint32_t    _drawn_ms = 0;
@@ -241,8 +126,11 @@ class FramingScene : public Scene {
 
     // Settings, saved
     bool _contour_mode = false;
-    int  _feed_mm      = 1000;  // mm/min
     bool _dirty        = false;
+
+    // The frame feed (100%): the file's highest cutting feed
+    static constexpr float DEFAULT_FEED_MM = 1000;  // mm/min, if the file gives none
+    float                  _max_feed_mm    = 0;     // mm/min, 0: none found
 
     // Tracing
     std::vector<Pt> _trace;
@@ -263,7 +151,14 @@ class FramingScene : public Scene {
     static constexpr uint32_t STATUS_MS    = 300;
     static constexpr uint32_t ACK_LOST_MS  = 5000;
     static constexpr uint32_t STOP_WAIT_MS = 3000;
-    static constexpr int      FEED_MIN = 100, FEED_MAX = 10000, FEED_STEP = 50;
+
+    // Speed (FluidNC's feed override) while tracing, as on the Simulate screen
+    static constexpr int      SPEED_STEP    = 25;
+    static constexpr int      SPEED_MIN     = 25;
+    static constexpr int      SPEED_MAX     = 200;
+    static constexpr uint32_t SPEED_SYNC_MS = 1500;  // after a wheel change, trust our figure this long
+    int                       _speed         = 100;
+    uint32_t                  _speed_changed = 0;
 
 public:
     FramingScene() : Scene("Framing", 4) {}
@@ -278,9 +173,6 @@ private:
         }
         if (s_nvs) {
             int32_t v;
-            if (nvs_get_i32(s_nvs, "feedMm", &v) == ESP_OK && v >= FEED_MIN && v <= FEED_MAX) {
-                _feed_mm = v;
-            }
             if (nvs_get_i32(s_nvs, "contour", &v) == ESP_OK) {
                 _contour_mode = v != 0;
             }
@@ -288,7 +180,6 @@ private:
     }
     void save_settings() {
         if (_dirty && s_nvs) {
-            nvs_set_i32(s_nvs, "feedMm", _feed_mm);
             nvs_set_i32(s_nvs, "contour", _contour_mode ? 1 : 0);
             nvs_commit(s_nvs);
         }
@@ -301,12 +192,15 @@ private:
         size_t s = _path.rfind('/');
         _name    = s == std::string::npos ? _path : _path.substr(s + 1);
         _next = _retries = 0;
+        _bytes           = 0;
+        _size            = fileInfo.fileSize > 0 ? (uint32_t)fileInfo.fileSize : 0;  // the file chosen on the list
         _g               = GState();
         _box             = Box();
         for (int k = 0; k < HULL_DIRS; ++k) {
             _hull_d[k] = -1e30f;
         }
         _relative = _any_cut = _in_path = false;
+        _max_feed_mm                    = 0;
         _path_now.clear();
         _path_best.clear();
         _rect.clear();
@@ -341,6 +235,7 @@ private:
             return;
         }
         for (auto const& raw : lines) {
+            _bytes += raw.size() + 1;
             line(raw);
         }
         _next += lines.size();
@@ -370,7 +265,7 @@ private:
         }
         Words  w = line_words(code);
         GState a = _g;
-        gstate_line(_g, code);
+        gstate_line_clean(_g, code);  // (already cleaned)
         Pt   pts[ARC_MAX + 1];
         int  n   = 0;
         bool cut = cut_points(a, _g, w, [&](const Pt& p) {
@@ -386,6 +281,10 @@ private:
         }
         if (!_g.absolute) {
             _relative = true;
+        }
+        float feed_mm = _g.feed * (_g.inches ? 25.4f : 1.0f);  // F is in the line's units per minute
+        if (feed_mm > _max_feed_mm) {
+            _max_feed_mm = feed_mm;
         }
         if (!_any_cut) {
             _any_cut = true;
@@ -494,6 +393,7 @@ private:
         _phase       = Phase::Tracing;
         _message.clear();
         save_settings();
+        speed_reset();  // start at 100%
         send_some();
     }
 
@@ -507,7 +407,7 @@ private:
         float     sc = _inches ? 1 / 25.4f : 1.0f;
         int       dp = _inches ? 4 : 3;
         if (i == 1) {
-            snprintf(buf, sizeof(buf), "G1 X%.*f Y%.*f F%.1f", dp, p.x * sc, dp, p.y * sc, _feed_mm * sc);
+            snprintf(buf, sizeof(buf), "G1 X%.*f Y%.*f F%.1f", dp, p.x * sc, dp, p.y * sc, frame_feed_mm() * sc);
         } else {
             snprintf(buf, sizeof(buf), "G1 X%.*f Y%.*f", dp, p.x * sc, dp, p.y * sc);
         }
@@ -531,11 +431,42 @@ private:
 
     // Stop sending; the message says why
     void finish(const char* why) {
+        speed_reset();  // so a later job is not left at the frame's speed
         _phase       = Phase::Ready;
         _message     = why;
         _outstanding = 0;
         _out_bytes   = 0;
         _stopping    = false;
+        request_redisplay();
+    }
+
+    // Back to 100%
+    void speed_reset() {
+        fnc_realtime(FeedOvrReset);
+        _speed         = 100;
+        _speed_changed = millis();
+    }
+
+    // The hand wheel sets the speed while tracing (as on the Simulate screen)
+    void change_speed(int delta) {
+        int target = _speed + delta * SPEED_STEP;
+        target     = target < SPEED_MIN ? SPEED_MIN : target > SPEED_MAX ? SPEED_MAX : target;
+        if (target == _speed) {
+            return;  // at the end of the range: no effect
+        }
+        int change = target - _speed;
+        int sign   = change < 0 ? -1 : 1;
+        int coarse = (change * sign) / 10;
+        int fine   = (change * sign) % 10;
+        for (int i = 0; i < coarse; ++i) {
+            fnc_realtime(sign > 0 ? FeedOvrCoarsePlus : FeedOvrCoarseMinus);
+        }
+        for (int i = 0; i < fine; ++i) {
+            fnc_realtime(sign > 0 ? FeedOvrFinePlus : FeedOvrFineMinus);
+        }
+        _speed         = target;
+        _speed_changed = millis();
+        update_button_states();  // the figure in place of the centre button
         request_redisplay();
     }
 
@@ -601,13 +532,18 @@ private:
             send_some();
         }
         if (_send >= _total && _outstanding == 0 && _idle_seen >= 2) {
-            finish("Frame done");
+            finish("");  // done: the feed line again
         }
     }
 
     void onDROChange() override {
         if (tracing() && _send >= _total && _outstanding == 0) {
             _idle_seen = state == Idle ? _idle_seen + 1 : 0;
+        }
+        // FluidNC's own figure, once the wheel has been still a while
+        if (tracing() && myFro != _speed && millis() - _speed_changed > SPEED_SYNC_MS) {
+            _speed = myFro;
+            update_button_states();
         }
         request_redisplay();
     }
@@ -636,7 +572,7 @@ private:
         pop_scene();
     }
 
-    // Centre: Rect / Contour
+    // Centre: Rect / Cont
     void onDialButtonPress() override {
         if (_phase == Phase::Ready) {
             ackBeep();
@@ -685,17 +621,10 @@ private:
         return true;
     }
 
-    // The hand wheel sets the frame feed
+    // The hand wheel sets the speed while tracing (nothing otherwise)
     void onEncoder(int delta) override {
         if (tracing()) {
-            return;
-        }
-        int f = _feed_mm + delta * FEED_STEP;
-        f     = f < FEED_MIN ? FEED_MIN : f > FEED_MAX ? FEED_MAX : f;
-        if (f != _feed_mm) {
-            _feed_mm = f;
-            _dirty   = true;
-            request_redisplay();
+            change_speed(delta);
         }
     }
 
@@ -703,11 +632,17 @@ private:
         if (i == 0 && tracing()) {
             return ButtonLook::Red;
         }
+        if (i == 1 && tracing()) {
+            return ButtonLook::Hidden;  // the speed in its place
+        }
         if (i == 2 && tracing()) {
             return ButtonLook::Yellow;
         }
         return ButtonLook::Normal;
     }
+
+    // Shown in place of the centre button while it is Hidden
+    std::string buttonValue(int i) override { return i == 1 ? std::to_string(_speed) + "%" : ""; }
 
     // arg: the file chosen on the Framing file list (read it); none when
     // coming back from another screen
@@ -737,7 +672,7 @@ private:
     }
 
     // ── Display ─────────────────────────────────────────────────────────────
-    static constexpr int BOX_X = 20, BOX_Y = 64, BOX_W = 200, BOX_H = 96;
+    static constexpr int BOX_X = 8, BOX_Y = 64, BOX_W = 224, BOX_H = 132;  // down to the size line
 
     std::string length(float mm) {
         char buf[16];
@@ -749,15 +684,9 @@ private:
         return buf;
     }
 
-    std::string feed_text() {
-        char buf[32];
-        if (inInches) {
-            snprintf(buf, sizeof(buf), "Feed %.1f\"/min (wheel)", _feed_mm / 25.4f);
-        } else {
-            snprintf(buf, sizeof(buf), "Feed %dmm/min (wheel)", _feed_mm);
-        }
-        return buf;
-    }
+    // The frame feed (100%), mm/min
+    float frame_feed_mm() { return _max_feed_mm > 0 ? _max_feed_mm : DEFAULT_FEED_MM; }
+
 
     // The frame drawn in the box, the job's shape to scale
     void draw_preview() {
@@ -783,7 +712,22 @@ private:
             const Pt& b = f[(k + 1) % f.size()];
             canvas.drawLine(X(a), Y(a), X(b), Y(b), colour);
         }
-        canvas.fillCircle(X(f[0]), Y(f[0]), 3, GREEN);  // where the frame starts and ends
+        if (!tracing()) {
+            canvas.fillCircle(X(f[0]), Y(f[0]), 3, GREEN);  // where the frame starts and ends
+            return;
+        }
+        // While tracing the dot follows the torch: the work position from
+        // the status reports (myAxes: e4, in the pendant's units), kept
+        // inside the box
+        Pt  at { myAxes[0] / 10000.0f, myAxes[1] / 10000.0f };
+        if (inInches) {
+            at.x *= 25.4f;
+            at.y *= 25.4f;
+        }
+        int dx = X(at), dy = Y(at);
+        dx     = dx < BOX_X + 4 ? BOX_X + 4 : dx > BOX_X + BOX_W - 5 ? BOX_X + BOX_W - 5 : dx;
+        dy     = dy < BOX_Y + 4 ? BOX_Y + 4 : dy > BOX_Y + BOX_H - 5 ? BOX_Y + BOX_H - 5 : dy;
+        canvas.fillCircle(dx, dy, 3, GREEN);
     }
 
     void two_lines(const std::string& m, int y, int colour) {
@@ -799,50 +743,48 @@ private:
     void reDisplay() override {
         background();
         drawMenuTitle(current_scene->name());
+        hold_labels = true;  // Hold:0 "Paused", Hold:1 "Stopped" (as Simulate)
         drawStatus();
+        hold_labels = false;
         int mid  = BOX_Y + BOX_H / 2;
-        int row1 = BOX_Y + BOX_H + 12, row2 = row1 + 17, row3 = row2 + 17;
+        int row2 = BOX_Y + BOX_H + 11;  // the size (or a message: Stopped, ...)
         switch (_phase) {
             case Phase::NoFile:
                 centered_text("No file chosen", mid, LIGHTGREY, SMALL);
                 break;
             case Phase::Reading: {
-                centered_text("Reading the file...", mid - 10, WHITE, TINY);
-                centered_text((std::to_string(_next) + " lines").c_str(), mid + 12, LIGHTGREY, TINY);
-                centered_text(_name.c_str(), row1, LIGHTGREY, TINY);
+                // The loading bar, as on the Preview
+                canvas.setFont(font[SMALL]);
+                auto_text(_name, 120, 96, 224, WHITE, SMALL, middle_center);
+                uint32_t pct = _size ? (uint32_t)((uint64_t)_bytes * 100 / _size) : 0;
+                drawProgressBar(118, pct > 100 ? 100 : (int)pct);
+                centered_text(("Loading: " + std::to_string(_next) + " lines").c_str(), 152, LIGHTGREY, TINY);
                 break;
             }
             case Phase::Failed:
                 two_lines(_message, mid, RED);
-                centered_text(_name.c_str(), row1, LIGHTGREY, TINY);
                 break;
             default: {
                 draw_preview();
-                centered_text(_name.c_str(), row1, WHITE, TINY);
                 std::string size = length(_box.maxx - _box.minx) + " x " + length(_box.maxy - _box.miny);
                 if (_contour_mode && !_contour_is_cut) {
                     size += " (hull)";
                 }
-                centered_text(size.c_str(), row2, WHITE, TINY);
-                std::string m;
-                if (tracing()) {
-                    int done = _acked > 1 ? _acked - 1 : 0;
-                    int n    = _total - 1;
-                    m        = std::string(_stopping ? "Stopping" : job_paused() ? "Paused" : "Framing") + " " +
-                        std::to_string(done > n ? n : done) + "/" + std::to_string(n);
+                if (!tracing() && !_message.empty()) {
+                    centered_text(_message.c_str(), row2, LIGHTGREY, TINY);  // until the next Frame
                 } else {
-                    m = _message.empty() ? feed_text() : _message;
+                    centered_text(size.c_str(), row2, WHITE, TINY);
                 }
-                centered_text(m.c_str(), row3, LIGHTGREY, TINY);
                 break;
             }
         }
 
-        const char* left  = tracing() ? "Stop" : _phase == Phase::Reading ? "Cancel" : "Back";
-        const char* right = tracing() ? (_stopping ? "" : job_paused() ? "Resume" : "Pause") : can_frame() ? "Frame" : "";
-        drawButtonLegends(left, right, "", ORANGE, tracing() ? YELLOW : GREEN, tracing() ? RED : PURPLE);
+        const char* left  = tracing() ? "Abort" : _phase == Phase::Reading ? "Cancel" : "Back";
+        const char* right = tracing() ? (_stopping ? "" : job_paused() ? "Resume" : "Pause") : can_frame() ? "Run" : "";
+        drawButtonLegends(left, right, tracing() ? "Speed" : "", tracing() ? WHITE : ORANGE, tracing() ? YELLOW : GREEN,
+                          tracing() ? RED : PURPLE);
         if (_phase == Phase::Ready) {
-            drawCentreChoiceLegend("Rect", "Cont", _contour_mode);
+            drawCentreChoiceLegend("Rect", "Cont", _contour_mode);  // the chosen one boxed
         }
         drawError();
         refreshDisplay();

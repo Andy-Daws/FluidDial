@@ -176,7 +176,7 @@ void drawStatus(bool jog_as_idle) {
         text(line1.c_str(), cx, top + caps1 - 1, fgColor, SMALL, baseline_center);
         text(line2.c_str(), cx, top + caps1 + gap + caps2 - 1, fgColor, TINY, baseline_center);
     } else {
-        centered_text(as_idle ? "Idle" : my_state_string, y + height / 2 + 3, fgColor, MEDIUM);
+        centered_text(as_idle ? "Idle" : state_label(), y + height / 2 + 3, fgColor, MEDIUM);
     }
 }
 
@@ -188,7 +188,7 @@ void drawStatusTiny(int y) {
     if (bgColor != 1) {
         canvas.fillRoundRect((display_short_side() - width) / 2, y, width, height, 5, bgColor);
     }
-    centered_text(my_state_string, y + height / 2 + 3, stateFGColors[state], TINY);
+    centered_text(state_label(), y + height / 2 + 3, stateFGColors[state], TINY);
 }
 
 extern const GFXfont* font[];  // Text.cpp
@@ -325,7 +325,7 @@ void drawStatusBox(LGFX_Sprite& dst, int x, int y, int width, int height, fontnu
     if (bgColor != 1) {
         dst.fillRoundRect(x, y, width, height, 5, bgColor);
     }
-    box_text(dst, my_state_string, cx, ytext, stateFGColors[state], stateFont);
+    box_text(dst, state_label(), cx, ytext, stateFGColors[state], stateFont);
 }
 
 void drawStatusSmall(int y) {
@@ -402,25 +402,42 @@ void drawButtonLegends(const char* purple, const char* green, const char* orange
     s_legend_set[1] = orange && *orange;
     s_legend_set[2] = green && *green;
 
-    text(purple, round_display ? 50 : 10, side_button_line(), purpleColor, TINY, middle_left);
+    // Left and right legends centred over their buttons (the three 80-px
+    // buttons under the 240-px canvas: centres at x 40, 120 and 200), moved
+    // in only as far as needed to keep a wide legend on the screen
+    extern const GFXfont* font[];  // Text.cpp
+    canvas.setFont(font[TINY]);
+    int  W        = display_short_side();
+    auto over_btn = [&](int cx, int w) {
+        static constexpr int margin = 2;
+        if (cx - w / 2 < margin) {
+            cx = margin + w / 2;
+        }
+        if (cx + (w + 1) / 2 > W - margin) {
+            cx = W - margin - (w + 1) / 2;
+        }
+        return cx;
+    };
+    int left_cx  = round_display ? 50 + 30 : W / 6;      // 40 on the CYD
+    int right_cx = round_display ? W - 80 : W * 5 / 6;   // 200 on the CYD
 
-    // Green (right): one line right-aligned, or two lines (with '\n')
-    // centred on each other, the wider line right-aligned
-    int         right  = display_short_side() - (round_display ? 50 : 10);
+    text(purple, over_btn(left_cx, canvas.textWidth(purple)), side_button_line(), purpleColor, TINY, middle_center);
+
+    // Green (right): one line, or two lines (with '\n') centred on each other
     const char* grn_nl = strchr(green, '\n');
     if (grn_nl) {
-        extern const GFXfont* font[];  // Text.cpp
-        std::string           l1(green, grn_nl - green);
+        std::string l1(green, grn_nl - green);
         canvas.setFont(font[TINY]);
         int w1 = canvas.textWidth(l1.c_str());
         int w2 = canvas.textWidth(grn_nl + 1);
-        int cx = right - (w1 > w2 ? w1 : w2) / 2;
+        int cx = over_btn(right_cx, w1 > w2 ? w1 : w2);
         int y1, y2;
         two_line_ys(y1, y2);
         text(l1.c_str(), cx, y1, greenColor, TINY, middle_center);
         text(grn_nl + 1, cx, y2, greenColor, TINY, middle_center);
     } else {
-        text(green, right, side_button_line(), greenColor, TINY, middle_right);
+        canvas.setFont(font[TINY]);
+        text(green, over_btn(right_cx, canvas.textWidth(green)), side_button_line(), greenColor, TINY, middle_center);
     }
 
     // Centre: one line, or two centred lines (with '\n')

@@ -7,6 +7,7 @@
 
 #include "Scene.h"
 #include "RunCode.h"
+#include "Toolpath.h"
 #include <string>
 
 extern Scene menuScene;
@@ -20,20 +21,18 @@ public:
     // A job is running (or held part way): the screen stays on Plasma
     bool jobRunning() { return myJobActive || state == Cycle || state == Hold || state == DoorOpen || state == DoorClosed; }
 
-    // Buttons: left Back (Backup while the job is paused), centre Abort
-    // (red, while there is something to stop; Setup when Idle), right
-    // Pause / Resume (yellow, as the physical yellow button).
+    // Buttons, as on the Simulate screen: left a red Stop while there is
+    // something to stop (Back otherwise), centre the speed (feed override,
+    // set with the hand wheel) while a job runs, orange Backup while it is
+    // paused, Setup when Idle; right Pause / Resume (yellow, as the physical
+    // yellow button).
 
-    // Left button: back to the main menu, also when opened by Run on the
-    // file Preview (so not back to Files). While the job is paused (held or
-    // parked) it is "Backup" (orange), opening the Backup screen (its Back
-    // returns here). Disabled (blanked, no legend) while a job runs
-    // otherwise: the operator watches the cut from here, and the menu would
-    // also be slow with the job's code lines held in RAM.
+    // Left button: red "Stop" while there is something to stop (doAbort()).
+    // Otherwise Back to the main menu, also when opened by Run on the file
+    // Preview (so not back to Files).
     void onPurpleButtonPress() override {
-        if (job_paused()) {
-            ackBeep();
-            push_scene(&backupScene);
+        if (abort_shown()) {
+            doAbort();
             return;
         }
         if (jobRunning()) {
@@ -42,20 +41,67 @@ public:
         activate_at_top_level(&menuScene);
     }
 
+    // Speed: FluidNC's feed override, set with the hand wheel while a job
+    // runs and shown in place of the centre button: 5% steps from 25% to
+    // 200%. FluidNC steps by 10% and 1%: a 5%
+    // step is 5 x 1%. Back to 100% when the job ends or is stopped.
+    static constexpr int      SPEED_STEP    = 5;   // % per knob click (Simulate uses 25)
+    static constexpr int      SPEED_MIN     = 25;
+    static constexpr int      SPEED_MAX     = 200;
+    static constexpr uint32_t SPEED_SYNC_MS = 1500;  // after a wheel change, trust our figure this long
+    int      _speed         = 100;
+    uint32_t _speed_changed = 0;
+
+    bool speed_shown() { return abort_shown() && !job_paused(); }
+
+    void speed_reset() {
+        fnc_realtime(FeedOvrReset);
+        _speed         = 100;
+        _speed_changed = millis();
+    }
+
+    void onEncoder(int delta) override {
+        if (!abort_shown()) {
+            return;
+        }
+        int target = _speed + delta * SPEED_STEP;
+        target     = target < SPEED_MIN ? SPEED_MIN : target > SPEED_MAX ? SPEED_MAX : target;
+        if (target == _speed) {
+            return;  // at the end of the range: no effect
+        }
+        int change = target - _speed;
+        int sign   = change < 0 ? -1 : 1;
+        int coarse = (change * sign) / 10;
+        int fine   = (change * sign) % 10;
+        for (int i = 0; i < coarse; ++i) {
+            fnc_realtime(sign > 0 ? FeedOvrCoarsePlus : FeedOvrCoarseMinus);
+        }
+        for (int i = 0; i < fine; ++i) {
+            fnc_realtime(sign > 0 ? FeedOvrFinePlus : FeedOvrFineMinus);
+        }
+        _speed         = target;
+        _speed_changed = millis();
+        update_button_states();  // the figure in place of the centre button
+        request_redisplay();
+    }
+
+    std::string buttonValue(int i) override { return i == 1 ? std::to_string(_speed) + "%" : ""; }
+
     // Right button, yellow "Pause" / "Resume": what the physical yellow
     // button does (Scene.cpp). Pause with the safety-door command (FluidNC
     // parks: Z to the pierce height, torch off); Cycle Start resumes.
+    // Always shown (yellow, "Pause", or "Resume" while paused) and always
+    // live, as the physical button: it only acts when there is something to
+    // pause or resume, otherwise it asks for a status report
     bool can_pause() { return state == Cycle; }
     void onGreenButtonPress() override {
+        ackBeep();
         if (can_pause()) {
-            ackBeep();
             fnc_realtime(SafetyDoorEvent);
-            fnc_realtime(StatusReport);
         } else if (job_paused()) {
-            ackBeep();
             fnc_realtime(CycleStart);
-            fnc_realtime(StatusReport);
         }
+        fnc_realtime(StatusReport);
     }
 
     // Centre button, red "Abort": stop the running job.
@@ -73,6 +119,7 @@ public:
 
     void abortReset() {
         _abort_pending = false;
+        speed_reset();
         fnc_realtime(Reset);
         fnc_realtime(StatusReport);
         // The job is over: give the running-code lines back now, before the
@@ -162,8 +209,14 @@ public:
             request_redisplay();  // Setup appears (or goes)
         }
         bool running = jobRunning();
+        // FluidNC's own speed figure, once the wheel has been still a while
+        if (running && myFro != _speed && millis() - _speed_changed > SPEED_SYNC_MS) {
+            _speed = myFro;
+            update_button_states();
+        }
         if (_was_running && !running && state == Idle && !_abort_pending) {
             _was_running = false;
+            speed_reset();  // so the next job starts at 100%
             activate_at_top_level(&menuScene);
             return;
         }
@@ -188,12 +241,17 @@ public:
         }
     }
 
-    // Centre: red "Abort" while there is something to stop (doAbort());
-    // orange "Setup" when Idle (after SETUP_DELAY_MS), opening Plasma Setup
-    // (its Back returns here); greyed otherwise.
+    // Centre: the speed while a job runs (no button); orange "Backup" while
+    // the job is paused (held or parked), opening the Backup screen (its Back
+    // returns here); orange "Setup" when Idle (after SETUP_DELAY_MS), opening
+    // Plasma Setup (its Back returns here); greyed otherwise.
     void onDialButtonPress() override {
-        if (abort_shown()) {
-            doAbort();
+        if (job_paused()) {
+            ackBeep();
+            _show_code = true;  // code lines here until the pause ends
+            push_scene(&backupScene);
+        } else if (abort_shown()) {
+            return;  // the speed: set with the hand wheel
         } else if (_setup_shown) {
             ackBeep();
             push_scene(&plasmaSetupScene);
@@ -214,39 +272,53 @@ public:
         return can_abort() || (state == Idle && (jobRunning() || (_run_seen && !setup_ready())));
     }
 
-    // Left: orange while it is Backup, blanked while a job runs otherwise.
-    // Centre: red while it is Abort, orange Setup, greyed otherwise.
-    // Right: yellow while there is a job to pause or resume, greyed otherwise.
+    // Left: red while it is Stop, blanked while a job is between moves
+    // otherwise. Centre: the speed (no button) while a job runs, orange
+    // Backup while paused, orange Setup, greyed otherwise. Right: always
+    // yellow (Pause / Resume).
     ButtonLook buttonLook(int i) override {
         if (i == 0) {
-            return job_paused() ? ButtonLook::Orange : jobRunning() ? ButtonLook::Blanked : ButtonLook::Normal;
+            return abort_shown() ? ButtonLook::Red : jobRunning() ? ButtonLook::Blanked : ButtonLook::Normal;
         }
         if (i == 1) {
-            return abort_shown() ? ButtonLook::Red : _setup_shown ? ButtonLook::Normal : ButtonLook::Blanked;
+            return job_paused() ? ButtonLook::Orange : speed_shown() ? ButtonLook::Hidden : _setup_shown ? ButtonLook::Normal : ButtonLook::Blanked;
         }
-        return (can_pause() || job_paused()) ? ButtonLook::Yellow : ButtonLook::Blanked;
+        return ButtonLook::Yellow;
     }
 
     // Status reports (job %) arrive here
-    void onDROChange() override { reDisplay(); }
+    void onDROChange() override { request_redisplay(); }  // merged with other redraws (~30 ms)
 
-    // Running code, below the progress bar (drawRunningCode() in Drawing.cpp)
-    static const int CODE_Y = 90;  // top of the first row
+    // Below the progress bar: the job's toolpath with the torch as a green
+    // dot (Toolpath.h, as the Framing preview). Once Backup has been opened
+    // during a pause, the running code lines (drawRunningCode() in
+    // Drawing.cpp) instead, until the pause ends; also when there is no
+    // toolpath (the job was not started from the pendant's Preview).
+    static const int CODE_Y = 90;  // top of the first code row
+    static const int PATH_X = 8, PATH_Y = 86, PATH_W = 224, PATH_H = 118;
+    bool             _show_code = false;
 
     void reDisplay() override {
         background();
         drawMenuTitle(current_scene->name());
         drawStatus();
         drawProgressBar(66);  // job %, just below the status bar
-        drawRunningCode(CODE_Y);
+        if (!job_paused()) {
+            _show_code = false;  // resumed (or the job is over)
+        }
+        if (!_show_code && myJobActive && runcode_matches(myJobFile) && toolpath_any()) {
+            drawToolpath(PATH_X, PATH_Y, PATH_W, PATH_H, YELLOW, true);
+        } else {
+            drawRunningCode(CODE_Y);
+        }
         bool        paused = job_paused();
-        const char* left   = paused ? "Backup" : jobRunning() ? "" : "Back";
-        const char* centre = abort_shown() ? "Abort" : _setup_shown ? "Setup" : "";
-        const char* right  = can_pause() ? "Pause" : paused ? "Resume" : "";
-        drawButtonLegends(left, right, centre, abort_shown() ? RED : ORANGE, YELLOW, paused ? ORANGE : PURPLE);
+        const char* left   = abort_shown() ? "Abort" : jobRunning() ? "" : "Back";
+        const char* centre = paused ? "Backup" : speed_shown() ? "Speed" : _setup_shown ? "Setup" : "";
+        const char* right  = paused ? "Resume" : "Pause";
+        drawButtonLegends(left, right, centre, speed_shown() ? WHITE : ORANGE, YELLOW, abort_shown() ? RED : PURPLE);
         drawError();
         refreshDisplay();
-        update_button_states();  // blank / restore Back as the job starts / ends, Backup as it pauses / resumes
+        update_button_states();  // Back <-> Stop as the job starts / ends, speed <-> Backup as it pauses / resumes
     }
 };
 

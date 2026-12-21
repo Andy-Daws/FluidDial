@@ -352,8 +352,8 @@ static Scene* const value_scenes[NUM_ITEMS] = { &pierceHeightScene, &torchDelayS
 
 class PlasmaSetupScene : public Scene {
     static constexpr int TOP     = 74;  // centre of the first visible line
-    static constexpr int PITCH   = 30;  // one line of text plus a blank line
-    static constexpr int VISIBLE = 5;   // lines that fit above the buttons
+    static constexpr int PITCH   = 24;  // the highlight's height: all six settings fit
+    static constexpr int VISIBLE = 6;   // lines that fit above the buttons
 
     int _sel   = 0;
     int _first = 0;  // first visible item, when the list is longer than VISIBLE
@@ -369,19 +369,44 @@ public:
         pop_scene();
     }
 
+    // Z Jog is greyed, and skipped, while Z Axis is disabled (it is off then)
+    static bool usable(int i) { return i != ZJog || z_home_enable; }
+
+    // The next usable setting from i, steps of dir (+1 / -1), wrapping round
+    static int step(int i, int dir) {
+        for (int k = 0; k < NUM_ITEMS; ++k) {
+            i = ((i + dir) % NUM_ITEMS + NUM_ITEMS) % NUM_ITEMS;
+            if (usable(i)) {
+                break;
+            }
+        }
+        return i;
+    }
+
     // Centre: Next, wrapping to the top after the last setting
-    void onDialButtonPress() override { select((_sel + 1) % NUM_ITEMS); }
+    void onDialButtonPress() override { select(step(_sel, 1)); }
 
     // Right: Select, the highlighted setting's screen
-    void onGreenButtonPress() override { push_scene(value_scenes[_sel]); }
+    void onGreenButtonPress() override {
+        if (usable(_sel)) {
+            push_scene(value_scenes[_sel]);
+        }
+    }
 
     // Hand wheel: up and down the list, wrapping past either end
     void onEncoder(int delta) override {
-        int n = (_sel + delta) % NUM_ITEMS;
-        if (n < 0) {
-            n += NUM_ITEMS;
+        int n = _sel;
+        for (int k = 0; k < (delta < 0 ? -delta : delta); ++k) {
+            n = step(n, delta < 0 ? -1 : 1);
         }
         select(n);
+    }
+
+    // Back from Z Axis set to Disabled with Z Jog next highlighted: move off it
+    void onEntry(void* arg) override {
+        if (!usable(_sel)) {
+            _sel = step(_sel, -1);
+        }
     }
 
     void onStateChange(state_t old_state) override { request_redisplay(); }
@@ -411,8 +436,9 @@ public:
             if (on) {
                 canvas.fillRoundRect(8, y - 12, 224, 24, 6, BLUE);
             }
-            text(item_name(i), 16, y, on ? WHITE : LIGHTGREY, TINY, middle_left);
-            text(item_value(i).c_str(), 224, y, WHITE, TINY, middle_right);
+            bool grey = !usable(i);  // Z Jog without Z Axis
+            text(item_name(i), 16, y, grey ? DARKGREY : on ? WHITE : LIGHTGREY, TINY, middle_left);
+            text(item_value(i).c_str(), 224, y, grey ? DARKGREY : WHITE, TINY, middle_right);
         }
 
         drawButtonLegends("Back", "Select", "Next");

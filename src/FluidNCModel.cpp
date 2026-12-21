@@ -72,7 +72,7 @@ std::map<const char *, state_t, cmp_str>  state_map = {
     { "Jog", Jog },
     { "Home", Homing },
     { "Door:0", DoorClosed },  // paused (parked): ready to resume
-    { "Door:1", DoorOpen },    // door ajar
+    { "Door:1", DoorClosed },  // parked, door "ajar": paused too (Backup, Resume, Abort work)
     { "Door:2", DoorOpen },    // parking: Z lifting
     { "Door:3", DoorOpen },    // resuming: Z returning
     { "Check", CheckMode },
@@ -90,6 +90,28 @@ bool decode_state_string(const char* state_string, state_t& state) {
         }
     }
     return false;
+}
+
+// The pendant's pause is FluidNC's safety-door event, so its Door:n states
+// are shown as what they mean for a paused job
+bool hold_labels = false;
+
+const char* state_label() {
+    if (hold_labels && strncmp(my_state_string, "Hold:", 5) == 0) {
+        return my_state_string[5] == '0' ? "Paused" : "Stopped";
+    }
+    if (strncmp(my_state_string, "Door:", 5) == 0) {
+        switch (my_state_string[5]) {
+            case '0':  // parked, ready to resume
+            case '1':  // parked, door still "open"
+                return "Paused";
+            case '2':
+                return "Parking";
+            case '3':
+                return "Resuming";
+        }
+    }
+    return my_state_string;
 }
 
 void set_disconnected_state() {

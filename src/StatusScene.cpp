@@ -94,7 +94,7 @@ public:
         fnc_realtime(StatusReport);
     }
 
-    void onDROChange() { reDisplay(); }
+    void onDROChange() { request_redisplay(); }  // merged with other redraws (~30 ms)
     void onLimitsChange() { reDisplay(); }
 
     void reDisplay() {

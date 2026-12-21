@@ -35,9 +35,10 @@
 // titled "Run", with the torch commands kept, the plasma settings sent
 // first (plasma_config_for_run(), as before a Run from FluidNC's card) and
 // Pause by the safety-door command (parking) as the physical yellow button.
-// From Strip Z (Simulate or Run) it starts at once: no Run press here.
+// It starts at once when opened (from the Preview, or Strip Z's Simulate or
+// Run): there is no Run button here.
 //
-// Buttons: green (centre) Run; yellow (right) Pause / Resume (feed hold /
+// Buttons: centre the speed while it runs; yellow (right) Pause / Resume (feed hold /
 // cycle start); purple Back, a red Stop while the dry run goes. Stop holds
 // first and resets once the machine has stopped (Hold:0): a reset during
 // motion would raise an alarm (Abort during cycle) and lose the position. The dry run also stops at once on
@@ -49,6 +50,7 @@
 #include "DryRun.h"
 #include "FluidNCModel.h"  // myFro (FluidNC's feed override)
 #include "RunCode.h"       // the file's copy on the pendant's SD card
+#include "Toolpath.h"      // the toolpath shown while it runs
 #include "Settings.h"      // z_home_enable (Z Axis)
 #include "PlasmaSettings.h"  // plasma_config_for_run()
 #include <deque>
@@ -169,6 +171,7 @@ private:
     static constexpr size_t   CARD_MAX      = 4000;   // bytes held in all: past this, lines not yet run are dropped too
     static constexpr uint32_t CARD_MIN_FREE = 18000;  // free heap below this: no more lines read (FluidNC queues far ahead)
     bool     _card      = false;  // this run reads the card copy
+    bool     _tp_feed   = false;  // the toolpath is built here, from the lines read (no scan before)
     uint32_t _card_pos  = 0;      // next byte of the copy to read
     uint32_t _card_size = 0;      // bytes in the copy
 
@@ -302,6 +305,9 @@ public:
             }
             _raw_bytes += raw.size() + 1;
             ++_next_raw;
+            if (_tp_feed) {
+                toolpath_add(raw);
+            }
             if (!d.empty()) {
                 _start.push_back((uint32_t)_text.size());
                 _text.insert(_text.end(), d.begin(), d.end());
@@ -611,6 +617,12 @@ public:
         _card_size   = runcode_copy_size(_file);
         _card        = _card_size > 0;
         _card_pos    = 0;
+        // The toolpath: from the scan before Run (made with the card copy),
+        // otherwise built here as the file is read, a part at a time
+        _tp_feed     = !(runcode_ready() && toolpath_matches(_file));
+        if (_tp_feed) {
+            toolpath_begin(_file);
+        }
         _message     = "Reading file...";
         // FluidNC names the running line only with line numbers on; its
         // answer is not one to a dry-run line (ack()). A live run sends the
@@ -658,14 +670,9 @@ public:
     }
 
     // Centre (green): Run
-    void onDialButtonPress() override {
-        if (active() || state != Idle || _file.empty()) {
-            return;
-        }
-        ackBeep();
-        start();
-        reDisplay();
-    }
+    // Centre: no Run (the dry run starts when the screen opens); the speed
+    // is shown in its place while it runs
+    void onDialButtonPress() override {}
 
     // Right (yellow): Pause / Resume
     void onGreenButtonPress() override {
@@ -724,7 +731,7 @@ public:
 
     ButtonLook buttonLook(int i) override {
         if (i == 1) {
-            return active() ? ButtonLook::Hidden : ButtonLook::Green;  // speed in its place
+            return active() ? ButtonLook::Hidden : ButtonLook::Blanked;  // speed in its place; no Run
         }
         if (i == 2) {
             return ButtonLook::Yellow;
@@ -739,14 +746,19 @@ public:
         if (arg && !active()) {
             _live      = s_next_live;  // set just before (Strip Z's Run)
             s_next_live = false;
-            bool go    = s_next_start;  // Strip Z: no second Run press
-            s_next_start = false;
+            s_next_start = false;  // (always starts now)
             _file      = (const char*)arg;  // from the Preview
             _file_size = fileInfo.fileSize > 0 ? fileInfo.fileSize : 0;
             _phase     = Phase::Ready;
             _message.clear();
-            if (go && state == Idle && !_file.empty()) {
-                start();
+            if (_file.empty()) {
+                return;
+            }
+            if (state == Idle) {
+                start();  // at once: no Run press
+            } else {
+                _phase   = Phase::Stopped;
+                _message = "FluidNC must be Idle";
             }
         }
     }
@@ -754,6 +766,10 @@ public:
     void onExit() override {
         if (active()) {
             stop("Stopped", false);  // left the screen: send nothing more
+        }
+        if (_tp_feed) {
+            toolpath_clear();  // built here: its memory back
+            _tp_feed = false;
         }
     }
 
@@ -775,12 +791,13 @@ public:
         if ((_phase == Phase::Draining || _phase == Phase::Finishing) && _outstanding == 0) {
             _idle_seen = state == Idle ? _idle_seen + 1 : 0;
         }
-        reDisplay();
+        request_redisplay();  // merged with other redraws (~30 ms)
     }
 
     // ── Display ─────────────────────────────────────────────────────────────
     static const int BAR_Y  = 66;   // just below the status bar
     static const int CODE_Y = 90;   // top of the first code row
+    static const int PATH_X = 8, PATH_Y = 86, PATH_W = 224, PATH_H = 118;  // toolpath box
     static const int MSG_Y  = 211;  // message line, above the legends
 
     int percent() {
@@ -800,11 +817,16 @@ public:
     void reDisplay() override {
         background();
         drawMenuTitle(_live ? "Run" : current_scene->name());
+        hold_labels = true;  // Hold:0 "Paused", Hold:1 "Stopped"
         drawStatus();
+        hold_labels = false;
         drawProgressBar(BAR_Y, percent());
 
         int mid = CODE_Y + 55;
-        if (streaming() && count()) {
+        if (streaming() && toolpath_matches(_file) && toolpath_any()) {
+            // The toolpath, with the torch as a green dot (as Framing)
+            drawToolpath(PATH_X, PATH_Y, PATH_W, PATH_H, YELLOW, true);
+        } else if (streaming() && count()) {
             drawCodeRows(CODE_Y, shown_line(), count(), line_text, (_eof || _card) ? nullptr : "(next part follows)");
         } else if (_phase == Phase::Loading) {
             centered_text(_message.c_str(), mid - 10, WHITE, SMALL);
@@ -828,8 +850,8 @@ public:
             centered_text(_message.c_str(), MSG_Y, _phase == Phase::Stopped ? RED : LIGHTGREY, TINY);
         }
 
-        const char* back  = active() ? "Stop" : "Back";
-        const char* run   = active() ? "Speed" : (state == Idle && !_file.empty()) ? "Run" : "";
+        const char* back  = active() ? "Abort" : "Back";
+        const char* run   = active() ? "Speed" : "";
         const char* pause = (streaming() && !_stopping) ? (job_paused() ? "Resume" : "Pause") : "";
         drawButtonLegends(back, pause, run, active() ? WHITE : GREEN, YELLOW, active() ? RED : PURPLE);
         drawError();

@@ -4,6 +4,7 @@
 // Running-code display support: see RunCode.h.
 
 #include "RunCode.h"
+#include "Toolpath.h"  // built from the same scan
 #include <deque>
 #include <vector>
 #include <cstring>
@@ -258,6 +259,7 @@ void runcode_clear() {
     sd_close();
     sd_free_buffers();
     std::vector<Sparse>().swap(_sparse);
+    toolpath_clear();
     if (_on_sd) {
         psd_release();  // the card's memory back for the screens
     }
@@ -279,6 +281,7 @@ void runcode_job_status(bool active) {
 
 void runcode_begin(const std::string& path, int file_size) {
     runcode_clear();
+    toolpath_begin(path);
     _path      = path;
     _file_size = file_size > 0 ? file_size : 0;
     // Shown on Plasma if no line could be kept (after runcode_clear() gave
@@ -299,6 +302,8 @@ void runcode_begin(const std::string& path, int file_size) {
 }
 
 void runcode_add_line(const std::string& raw) {
+    // Cleaned once, for the card copy, the G-code state and the toolpath
+    std::string clean = gcode_clean(raw);
     _cum_all += raw.size();
     uint32_t n = _raw_count++;
     if (n < HEADER_LINES) {
@@ -313,8 +318,7 @@ void runcode_add_line(const std::string& raw) {
                 sd_fail();
             }
         }
-        std::string clean = _on_sd ? gcode_clean(raw) : std::string();
-        if (_on_sd && !clean.empty()) {
+        if (_on_sd && !clean.empty()) {  // (the card may have failed just above)
             _copy_buf += clean;
             _copy_buf += '\n';
             _copy_pos += clean.size() + 1;
@@ -326,7 +330,9 @@ void runcode_add_line(const std::string& raw) {
         // (none after the card failed part-way: the copies must start at line 0)
         _checks.push_back(_state);
     }
-    gstate_line(_state, raw);
+    GState before = _state;
+    gstate_line_clean(_state, clean);
+    toolpath_step(before, _state, clean);  // the whole file, even past a truncation
     if (_truncated) {
         return;
     }
