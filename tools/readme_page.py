@@ -62,7 +62,7 @@ TEMPLATE = """<!doctype html>
 </head>
 <body>
 <main>
-<p class="source">From the <a href="{repo}">FluidDial repository</a> on GitHub.</p>
+<p class="source">From the <a href="{repo}">FluidDial repository</a> on GitHub. To flash a pendant, use the <a href="../">web installer</a>.</p>
 {body}
 </main>
 </body>
