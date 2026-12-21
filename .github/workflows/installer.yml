@@ -3,6 +3,8 @@ name: Web installer (GitHub Pages)
 # Builds the cyddial firmware, merges bootloader + partitions + firmware +
 # LittleFS into one image (build_merged.py), and publishes it with the
 # browser installer page (installer/index.html, ESP Web Tools) to GitHub Pages.
+# The README is published with it as a web page, at /readme/
+# (tools/readme_page.py), so README changes publish too.
 #
 # One-time setup on github.com:
 #   Settings -> Pages -> Build and deployment -> Source: GitHub Actions
@@ -11,9 +13,6 @@ name: Web installer (GitHub Pages)
 on:
   push:
     branches: [Version_3]
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
   workflow_dispatch:
 
 permissions:
@@ -45,7 +44,7 @@ jobs:
           python-version: '3.11'
 
       - name: Install PlatformIO
-        run: pip install --upgrade platformio
+        run: pip install --upgrade platformio markdown
 
       - name: Build firmware and merged image
         run: |
@@ -74,6 +73,7 @@ jobs:
           }
           EOF
           cat _site/manifest.json
+          python tools/readme_page.py _site/readme
           ls -l _site
 
       - uses: actions/configure-pages@v5

@@ -308,11 +308,16 @@ Steps a paused job back through its G-code and restarts it from an earlier line.
 
 Opened by the G-Code icon on the main menu: a list of G-code tools, laid out like the Plasma Setup list (the hand wheel moves the highlight, **Select** opens one, **Back** returns to the menu).
 
-- **Strip 'Z' Code** opens a file list from FluidNC's SD card, browsed like Files (**Up..** / **Down..** for folders); the yellow **Next** (centre) steps to the next file, wrapping round, as a click of the hand wheel does. **Open** on a file asks "Strip Z code from file?" with **Yes** and **No**. Yes reads the file from FluidNC (Idle only) and writes a copy without its Z moves to the **pendant's** SD card, as `/pendant/noz/<file name>`. It needs a card in the pendant. **Cancel** stops it and removes the half-written copy.
+- **Strip 'Z' Code** opens a file list from FluidNC's SD card, browsed like Files (**Up..** / **Down..** for folders); the orange **Next** (centre) steps to the next file, wrapping round, as a click of the hand wheel does. **Open** on a file asks "Strip Z code from file?" with **Yes** and **No**. Yes reads the file from FluidNC (Idle only) and writes a copy without its Z moves to the **pendant's** SD card, as `/pendant/noz/<file name>`. It needs a card in the pendant. **Cancel** stops it and removes the half-written copy.
   - Z words are removed; the rest of each line (comments, torch commands, feeds) is kept.
   - Probe lines (G38.x) are left out.
   - A line left with no axis word is left out if it needs one (G92, G10, G28, G30, G53), keeping its F word if it had one. A line that was only a Z move is left out.
   - The screen shows the lines read, the Z words removed and the lines left out.
+  - When it is done (and FluidNC is Idle), **Simulate** (orange, centre) and **Run** (green, right) use the stripped copy. FluidNC can't run a file on the pendant's card, so the pendant streams it line by line on the Simulate screen:
+    - **Simulate** is the usual dry run, torch off.
+    - **Run** is titled Run and is a real cut: the torch commands are sent, the plasma settings (parking, torch delay) are sent first as for a normal Run, and Pause parks (Z up, torch off) as the physical yellow button does. Stop holds, then resets (torch off).
+    - If the link to FluidNC drops during a streamed Run, the pendant can't stop the machine: FluidNC finishes the few lines it already has and stays where it is, **with the torch still on** until it is reset. Keep the physical E-stop in reach.
+  - Back gives the card's memory back; the copy stays on the card.
 
 ### Framing and Camera
 
