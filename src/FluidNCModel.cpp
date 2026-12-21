@@ -17,6 +17,7 @@
 #include "RunCode.h"  // runcode_job_status()
 #include "DryRun.h"   // dryrun_ack()
 #include "Backup.h"   // backup_ack()
+#include "Framing.h"  // framing_ack()
 #include "PlasmaSettings.h"  // wco_mm, cut_height_mm
 #include "Settings.h"        // z_home_enable
 
@@ -517,6 +518,7 @@ extern "C" void show_error(int error) {
     config_request_error(error);  // a settings request for a setting that does not exist
     dryrun_ack(false, error);     // Simulate's dry run: a line was rejected
     backup_ack(false, error);     // Backup's restart: the same
+    framing_ack(false, error);    // Framing: a frame move was rejected
     if (s_jog_window > 0) {
         --s_jog_window;  // a rejected jog  ends 1 outstanding line
     }
@@ -536,6 +538,7 @@ extern "C" void show_ok() {
 #endif
     dryrun_ack(true);  // Simulate's dry run: a line was taken
     backup_ack(true);  // Backup's restart: the same
+    framing_ack(true); // Framing: a frame move was taken
     if (s_jog_window > 0) {
         --s_jog_window;
     }

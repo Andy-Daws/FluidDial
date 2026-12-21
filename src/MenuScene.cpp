@@ -39,7 +39,7 @@ extern Scene homingScene;
 //extern Scene joggingScene;
 //extern Scene joggingScene2;
 extern Scene multiJogScene;
-extern Scene framingScene;
+extern Scene framingFileScene;  // Framing: its file list first (FramingScene.cpp)
 extern Scene gcodeScene;
 extern Scene statusScene;
 extern Scene cameraScene;
@@ -53,7 +53,7 @@ Scene& jogScene = multiJogScene;
 IB statusButton("Status", &statusScene, "statustp.png");
 IB homingButton("Homing", &homingScene, "hometp.png");
 IB jogButton("Jog", &jogScene, "jogtp.png");
-IB framingButton("Framing", &framingScene, "framingtp.png");
+IB framingButton("Framing", &framingFileScene, "framingtp.png");
 // G-Code, in the place the Simulate icon had (Simulate is opened from a
 // file's Preview). Icon: Freepik, see GcodeScene.cpp.
 IB gcodeButton("G-Code", &gcodeScene, "gcodetp.png");

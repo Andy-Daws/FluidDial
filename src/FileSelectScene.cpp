@@ -13,6 +13,7 @@
 extern Scene filePreviewScene;
 extern Scene confirmScene;
 extern Scene stripScene;
+extern Scene framingScene;
 
 // The file to strip, for open_strip() (run after this screen's onEntry())
 static std::string pending_strip_path;
@@ -23,13 +24,17 @@ class FileSelectScene;
 static FileSelectScene* pending_file_select_scene = nullptr;
 static void request_current_file_list();
 
-// Two file lists share this class:
+// Three file lists share this class:
 //   fileSelectScene  Files (main menu): Load opens the Preview, Delete
 //   stripFileScene   Strip Z Code (G-Code screen): Open asks "Strip Z code
 //                    from file?" (Yes / No); no Delete
+//   framingFileScene Framing (main menu): Open reads the file on the Framing
+//                    screen (FramingScene.cpp); Back there comes back here
+//                    to try another part; no Delete
 class FileSelectScene : public Scene {
 private:
     bool _strip;  // the Strip Z Code list
+    bool _frame;  // the Framing list
 
     // Set while ConfirmScene asks about stripping, as for Delete below
     bool        _confirming_strip = false;
@@ -64,7 +69,8 @@ private:
     }
 
 public:
-    FileSelectScene(const char* name = "Files", bool strip = false) : Scene(name, 4), _strip(strip) {}
+    FileSelectScene(const char* name = "Files", bool strip = false, bool frame = false) :
+        Scene(name, 4), _strip(strip), _frame(frame) {}
 
     void onEntry(void* arg) {
         // a first time only thing, because files are already loaded
@@ -92,7 +98,7 @@ public:
         // stays where it was. The list on screen is kept until the new one
         // arrives (onFilesList()).
         Scene* from     = previous_scene();
-        bool   own_page = from == &filePreviewScene || from == &confirmScene;
+        bool   own_page = from == &filePreviewScene || from == &confirmScene || from == &framingScene;
         if (fileVector.empty() || !own_page) {
             prevSelect.back()         = _selected_file;  // stay near it in the new list
             pending_file_select_scene = this;
@@ -115,16 +121,16 @@ public:
 
     // Strip Z Code list: the centre is an orange "Next", stepping to the next
     // file (wrapping round, as the hand wheel); there is no Delete there
-    bool next_shown() { return _strip && fileVector.size() > 1; }
+    bool next_shown() { return (_strip || _frame) && fileVector.size() > 1; }
     ButtonLook buttonLook(int i) override {
-        if (_strip && i == 1) {
+        if ((_strip || _frame) && i == 1) {
             return next_shown() ? ButtonLook::Normal : ButtonLook::Blanked;
         }
         return ButtonLook::Normal;
     }
 
     void onDialButtonPress() {
-        if (_strip) {
+        if (_strip || _frame) {
             if (next_shown()) {
                 scroll(1);
             }
@@ -155,6 +161,10 @@ public:
                 dirName += fileInfo.fileName;
                 ++dirLevel;
                 request_file_list(dirName.c_str());
+            } else if (_frame) {
+                // Open: the Framing screen reads it (Back there returns here)
+                std::string path = dirName + "/" + fileInfo.fileName;
+                push_scene(&framingScene, (void*)path.c_str());
             } else if (_strip) {
                 // Open: ask before stripping (the answer comes back in onEntry())
                 _strip_path       = dirName + "/" + fileInfo.fileName;
@@ -223,8 +233,8 @@ public:
             }
             if (fileVector.size()) {
                 bool dir  = fileVector[_selected_file].isDir();
-                grnLabel  = dir ? "Down.." : _strip ? "Open" : "Load";
-                dialLabel = _strip ? "" : dir ? "" : "Delete";
+                grnLabel  = dir ? "Down.." : (_strip || _frame) ? "Open" : "Load";
+                dialLabel = (_strip || _frame) ? "" : dir ? "" : "Delete";
             }
         }
         if (next_shown()) {
@@ -447,3 +457,4 @@ static void request_current_file_list() {
 
 FileSelectScene fileSelectScene;
 FileSelectScene stripFileScene("Strip Z Code", true);
+FileSelectScene framingFileScene("Framing", false, true);
