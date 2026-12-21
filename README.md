@@ -1,26 +1,31 @@
-# FluidDial: A Wired/Wireless CNC Pendant for FluidNC Firmware.
+# FluidDial for a Plasma Table: a Wired / ESP-NOW CNC Pendant for FluidNC
 
-<img src="http://wiki.fluidnc.com/hardware/fd1.png" alt="M5 Fluid Dial" height="500"><img src="http://wiki.fluidnc.com/cydpendant.jpg" alt="CYD Dial Pendant" height="500">
+<img src="http://wiki.fluidnc.com/cydpendant.jpg" alt="CYD Dial Pendant" height="500">
 
-Wiki pages for more information: [M5 FluidDial Pendant (left image)](http://wiki.fluidnc.com/en/hardware/official/M5Dial_Pendant) and [CYD Dial Pendant (right image)](http://wiki.fluidnc.com/en/hardware/official/CYD_Dial_Pendant).
-
-Both have similar functionality and similar cost, using different hardware.
+This is a fork of [FluidDial](https://github.com/bdring/FluidDial), changed to drive a FluidNC **plasma table**. It runs on the **ESP32-2432S028 "Cheap Yellow Display" (CYD)** only. For the hardware itself, see the wiki page for the [CYD Dial Pendant](http://wiki.fluidnc.com/en/hardware/official/CYD_Dial_Pendant).
 
 ## Overview
 
-FluidDial supports two connection modes — **WiFi** and **Wired (UART)** — and is fully compatible with both the **M5Dial** and **CYD** pendant hardware.
+- **Board:** CYD with resistive (XPT2046) or capacitive (CST816S) touch. The pendant detects which one it has.
+- **Controls:** a hand-wheel pulse encoder, its push button (capacitive CYD), and three physical buttons: red (left), blue (centre) and yellow (right).
+- **Connection to FluidNC:** **Wired (UART)** or **ESP-NOW**. The choice is saved and can be changed at any time from Connection Settings.
 
-In WiFi mode the pendant communicates with FluidNC over WebSockets on your local network. In Wired mode it uses the physical UART serial connection. The active mode is persisted across reboots and can be switched at any time from the Connection Settings screen.
+Wi-Fi (WebSocket), its captive-portal setup and Wi-Fi OTA updates were removed because they were unreliable. Update the firmware over USB or with the web installer.
 
 ### Features
-- **DRO** — real-time X/Y/Z work coordinate display with configurable decimal places
-- **Homing** — Home (X and Y, or X, Y and Z), a saved Pause Home position, and hand-wheel jogging of the selected axes (same axis letters as Jog)
-- **Jogging** — multi-axis jog with encoder control, configurable step size, and one-tap axis zeroing
-- **Probing** — Z-probe routine with configurable travel, feed rate, retract, and tool offset
-- **SD File** — browse and run G-code files directly from the FluidNC SD card
-- **Macros** — store and execute custom G-code macros from the pendant
-- **Captive portal setup** — configure WiFi credentials directly from your phone or browser
-- **Battery indicator** *(experimental)* — Supported in both M5Dial and CYD versions. *See [this sample project for CYD battery operation](https://github.com/figamore/FigDial)*
+- **DRO:** X/Y/Z work positions, machine state and job progress, shown in mm or inches.
+- **Jogging:** hand-wheel jogging with Dynamic and Precise modes, and Zero All.
+- **Homing:** Home X and Y, or X, Y and Z, plus a saved Pause Home position.
+- **Files:** browse, preview, delete and run G-code files on FluidNC's SD card.
+- **Simulate:** a dry run of a file with the torch kept off.
+- **Plasma:**
+  - a job screen with the running code and Abort;
+  - pause with a Z lift and torch relight;
+  - **Backup**, which restarts a paused cut from an earlier line.
+- **Plasma Setup:** pierce height, torch delay, torch mode, cut height, Z Axis and Z Jog. These are saved on the pendant, and a program's header can override them for that job.
+- **Pendant SD card** (optional): holds a copy of the loaded file. This means there is no file-size limit for the running-code display, and Simulate reads the copy.
+- **Battery indicator** (experimental, `CYD_BATTERY_ADC`): the voltage is shown on the Settings screen.
+- **Power off:** hold the red button for 5 s. The pendant goes into deep sleep, and a press of the red button wakes it.
 
 ---
 
@@ -28,51 +33,41 @@ In WiFi mode the pendant communicates with FluidNC over WebSockets on your local
 
 ### 1. Flash the Firmware
 
-The easiest way to flash this fork is with its **[web installer](https://andy-daws.github.io/FluidDial/)**: no build tools required. Open it in Chrome or Edge on a computer, connect the CYD via USB and follow the on-screen instructions. It is a full install: firmware, screen icons and a reset of the pendant's saved settings.
+The easiest way to flash this fork is with its **[web installer](https://andy-daws.github.io/FluidDial/)**: no build tools required. Open it in Chrome or Edge on a computer, connect the CYD by USB and follow the on-screen instructions. It is a full install: firmware, screen icons, and a reset of the pendant's saved settings.
 
-The installer is rebuilt and published by GitHub Actions (`.github/workflows/installer.yml`) on every push to `Version_3`; the page itself is `installer/index.html`. The official upstream FluidDial (without this fork's changes) has its own installer at [installer.fluidnc.com](https://installer.fluidnc.com).
+GitHub Actions (`.github/workflows/installer.yml`) rebuilds and publishes the installer on every push to `Version_3`. The page itself is `installer/index.html`. The official upstream FluidDial, without this fork's changes, has its own installer at [installer.fluidnc.com](https://installer.fluidnc.com).
 
-### 2. First Boot — Choose Connection Mode
+### 2. First Boot: Choose the Connection Mode
 
-On first boot, the pendant displays a **Connection Mode** setup screen. Tap **Wired** or **WiFi** to choose your transport. This choice is saved and can be changed later from the Connection Settings screen.
+On first boot the pendant shows the **Connection Mode** screen. Tap **Wired** or **ESP-NOW**. The choice is saved.
 
 <img src="docs/images/connectionModeScene.jpg" width="240" alt="Connection Mode selection screen">
 
-### 3. WiFi Setup — Captive Portal
-
-If you selected WiFi, the pendant starts an open access point named **"FluidDial"**.
-
-<img src="docs/images/apModeScene.jpg" width="240" alt="AP Mode screen showing SSID and browser address"> <img src="docs/images/captive-portal.jpg" width="240" alt="Captive portal — WiFi and FluidNC configuration form">
-
-1. Connect your phone or computer to the **FluidDial** Wi-Fi network
-2. Open a browser and navigate to **192.168.4.1**
-3. The captive portal will appear — scan for your home/shop network and select it
-4. Enter your WiFi password and the hostname or IP address of your FluidNC machine
-5. Tap **Save** — the pendant will restart, connect to your network, and establish a WebSocket connection to FluidNC
-
-> **Tip:** If connecting to FluidNC's own default AP network, use these defaults:
->
-> | Field | Value |
-> |---|---|
-> | SSID | FluidNC |
-> | Password | 12345678 |
-> | Hostname | 192.168.0.1 |
-
-> **mDNS:** You can use a hostname like `fluidnc.local` instead of an IP address. The pendant resolves `.local` names automatically via mDNS.
+- **Wired:**
+  - The pendant talks to FluidNC over UART0. Pendant RX is GPIO 1 and pendant TX is GPIO 3, at 1,000,000 baud.
+  - The USB serial port is then in use by the link, so there is no debug output.
+- **ESP-NOW:**
+  - This is a direct, encrypted radio link to FluidNC, with no router.
+  - It needs a FluidNC build with ESP-NOW support.
+  - The pendant opens the pairing screen; see **[docs/ESP-NOW.md](docs/ESP-NOW.md)** for pairing and for managing several machines.
 
 ### Connection Settings
 
-The Connection Settings screen shows the current WiFi status and lets you switch modes or reconfigure.
+Opened by the Settings icon on the main menu. It shows the connection in use and its status.
 
-**Connected:**
+- **Back** (red): returns to the menu.
+- **Green:**
+  - In ESP-NOW mode, opens the saved machines, or pairing if there are none.
+  - In Wired mode, restarts the pendant.
+- **Switch Mode:** changes between Wired and ESP-NOW, then restarts.
+- **More** (orange): opens the **Settings** screen.
 
-<img src="docs/images/connectedScene.jpg" width="240" alt="Connection settings — connected to FluidNC">
+The **Settings** screen has these items:
+- **Restart.**
+- **Orientation:** screen rotation, and buttons above or below.
+- **Brightness.**
 
-Shows the connected network name, FluidNC address, and WebSocket status. Press **Setup** (green) to re-enter AP mode if you need to change credentials.
-
-- **Back** (red) — return to the menu
-- **More** (orange) — display orientation settings (CYD only), restart, and sleep (M5 dial only)
-- **Switch to Wired / Switch to WiFi** button — toggle connection mode and restart
+It also shows the battery voltage. Its **More** button opens a button test screen.
 
 ---
 
@@ -80,7 +75,19 @@ Shows the connected network name, FluidNC address, and WebSocket status. Press *
 
 Screens are 240×320 (images shown at half their 480×640 size).
 
-**Hand-wheel button mode.** On any screen with the three on-screen buttons, press the hand-wheel push button to put a white ring on the first button that does something. Turn the wheel to move the ring between the buttons (one per click; unlabelled or greyed-out buttons are skipped), then press the push button again to press the ringed button, as a tap would. While the ring is shown the wheel only moves the ring, so it does not jog or scroll; the ring goes away after the second press, on a change of screen, on a tap of an on-screen button, or after 10 s without turning the wheel. On the main menu, which has no on-screen buttons, the push button opens the highlighted icon as before.
+**Hand-wheel button mode.** On any screen with the three on-screen buttons, the hand-wheel push button can press them:
+
+1. Press the push button to put a white ring on the first button that does something.
+2. Turn the wheel to move the ring between the buttons, one per click. Unlabelled or greyed-out buttons are skipped.
+3. Press the push button again to press the ringed button, as a tap would.
+
+While the ring is shown, the wheel only moves the ring, so it does not jog or scroll. The ring goes away:
+- after the second press;
+- on a change of screen;
+- on a tap of an on-screen button;
+- after 10 s without turning the wheel.
+
+On the main menu, which has no on-screen buttons, the push button opens the highlighted icon.
 
 ### Splash
 
@@ -90,98 +97,215 @@ Shown at startup with the firmware version.
 
 ### Main Menu
 
-Icons arranged in a circle, with the plasma logo in the centre (opens the Plasma scene). Tap an icon to open it, or turn the hand wheel to move the white highlight round the ring and onto the centre logo (Status … Settings, Plasma, Status …) and press the hand-wheel push button to open the highlighted one (capacitive CYD, GPIO35; needs an external pull-up). The machine state is shown in the strip below the menu; there are no on-screen buttons here.
+Icons are arranged in a circle, with the plasma logo in the centre, which opens the Plasma screen.
+
+- Tap an icon to open it.
+- Or turn the hand wheel to move the white highlight round the ring and onto the centre logo, then press the hand-wheel push button to open the highlighted item. The push button is on GPIO 35 of the capacitive CYD and needs an external pull-up.
+
+The machine state is shown in the strip below the menu. There are no on-screen buttons here.
 
 <img src="docs/images/mainScene.jpg" width="240" alt="Main menu with eight icons around the selected item name">
 
 ### Status
 
-Machine state, X/Y/Z work positions and a job progress bar (0%–100%). Purple: Back. Green: Enable (clears an alarm). Orange: **mm/in** switches the pendant's units between mm and inches and saves the choice; it changes what the pendant shows and the units of its jog commands, not FluidNC's G20/G21.
+Shows the machine state, the X/Y/Z work positions and a job progress bar (0%–100%).
+
+- **Purple:** Back.
+- **Green:** Enable, which clears an alarm.
+- **Orange: mm/in** switches the pendant's units between mm and inches and saves the choice. It changes what the pendant shows, the units of its jog commands and the units on the Plasma Setup screens. It does not change FluidNC's G20/G21.
 
 <img src="docs/images/statusScene.jpg" width="240" alt="Status scene showing Idle and X, Y, Z positions">
 
 ### Jog
 
-Tap an axis letter to select it, turn the hand wheel to jog. Purple: Back, orange: Zero All (X, Y and Z), green: Toggle between Dynamic and Precise jog modes. Both modes move a set distance per click, shown beside the pink **Jog Rate** button in the pendant's units (mm / in, chosen on the Status screen); inches and mm each have their own round steps, saved separately. **Dynamic**: 1", 2", 3", 4" or 5" per click (25, 50, 75, 100 or 125 mm in mm); every click moves its full step, and the speed follows how fast the wheel turns (fast enough to finish a step in about 0.5 s, at most 25400 mm/min, and FluidNC's own axis limits apply). Clicks are skipped while about 1 s of motion is already queued, so the machine stops soon after the wheel stops; turning the other way stops at once. **Precise**: 0.001", 0.01", 0.1" or 1" per click (0.01, 0.1, 1 or 10 mm in mm) at a fixed speed. Z is always jogged by the Precise step, at most 0.1" (2.54 mm) per click, in either mode and also on the Homing screen (src/ZSafe.h). The Jog Rate button opens a 10 second window in which the hand wheel picks the step for the current mode; press it again before the 10 seconds are up to accept the shown value straight away.
+Select an axis by tapping its letter, or with the hand wheel, then turn the hand wheel to jog.
+
+**Buttons**
+- **Purple:** Back.
+- **Orange:** Zero All.
+- **Green:** Toggle between Dynamic and Precise jog modes.
+
+**Z** is shown only when **Z Jog** is enabled in Plasma Setup.
+
+**Jog modes.** Both modes move a set distance per click. The distance is shown beside the pink **Jog Rate** button, in the pendant's units. Inches and mm each have their own steps, saved separately.
+
+- **Dynamic:**
+  - 1", 2", 3", 4" or 5" per click (25, 50, 75, 100 or 125 mm).
+  - Every click moves its full step.
+  - The speed follows how fast the wheel turns, at most 25,400 mm/min. FluidNC's own axis limits apply.
+  - Clicks are skipped while about 1 s of motion is already queued, so the machine stops soon after the wheel stops. Turning the other way stops at once.
+- **Precise:** 0.001", 0.01", 0.1" or 1" per click (0.01, 0.1, 1 or 10 mm), at a fixed speed.
+- **Z** is always jogged by the Precise step, at most 0.1" (2.54 mm) per click, in either mode. This also applies on the Homing screen (`src/ZSafe.h`).
+
+**Jog Rate button.** Pressing it opens a 10-second window in which the hand wheel picks the step for the current mode. Press it again within the 10 seconds to accept the shown value straight away.
 
 <img src="docs/images/jogScene.jpg" width="240" alt="Jog scene with X selected, Jog Rate button and Back, Zero All, Toggle legends">
 
 ### Homing
 
-Tap the **Z Home Disabled / Enabled** label to choose whether Z is homed; the choice is saved. With Z disabled (the default) only X and Y are shown and green **Home** sends `$HXY` (needs `homing/allow_single_axis: true` on X and Y); with Z enabled it shows X, Y and Z and sends `$H`. Home works in Idle only; in Alarm the green button is greyed out.
+**Green: Home** depends on the **Z Axis** setting in Plasma Setup:
+- With Z disabled (the default), only X and Y are shown, and Home sends `$HXY`. This needs `homing/allow_single_axis: true` on X and Y in FluidNC's config.
+- With Z enabled, X, Y and Z are shown, and Home sends `$H`.
 
-The blue **Set Pause Home** button saves the current X, Y and Z work position ("Saved" shows for a second). The physical blue button then returns to it from any screen (Idle only): Z lifts first if the saved Z is higher, otherwise it lowers last. X and Y move at rapid; Z moves at a fixed safe feed of 1000 mm/min (Z_SAFE_FEED_MM_PER_MIN in src/ZSafe.h). After Home with no position saved it goes to X 0, Y 0 only.
+Home works in Idle only. In Alarm the green button is greyed out.
 
-Purple: Back. The axis letters work as on Jog: tap a letter to select it (touch and hold to add or remove axes), turn the hand wheel to jog the selected axes in Idle, using the jog mode and rate set on the Jog screen.
+**Blue: Set Pause Home** saves the current X, Y and Z work position. "Saved" shows for a second. After that, the physical blue button returns to the saved position from any screen (Idle only):
+- Z lifts first if the saved Z is higher; otherwise Z lowers last.
+- X and Y move at rapid.
+- Z moves at a fixed safe feed of 1000 mm/min (`Z_SAFE_FEED_MM_PER_MIN` in `src/ZSafe.h`).
+- After Home with no position saved, it goes to X 0, Y 0 only.
 
-<img src="docs/images/homingScene.jpg" width="240" alt="Homing scene with X and Y letters, Z Home Disabled, and Back, Set Pause Home, Home buttons">
+**Purple:** Back.
+
+The axis letters work as on Jog: tap a letter to select it, or touch and hold to add or remove axes. In Idle, turn the hand wheel to jog the selected axes, using the jog mode and rate set on the Jog screen.
+
+<img src="docs/images/homingScene.jpg" width="240" alt="Homing scene with X and Y letters and Back, Set Pause Home, Home buttons">
 
 ### Files
 
-Browse and load G-code files. The list is read from FluidNC each time Files is opened, so files copied to the SD card show up. Purple: Back (Up.. in a folder), green: Load (Down.. on a folder), orange: **Delete** (files only), which asks "Delete file?" and on Yes removes the file from FluidNC's SD card (`$SD/Delete`) and reads the list again.
+Browse and load G-code files. The list is read from FluidNC each time Files is opened, so files copied to the SD card show up. The hand wheel scrolls the list and loops round at each end.
 
-Load opens a **Preview** of the file: the hand wheel scrolls its lines. Purple: Back, green: Run (reads the file for the running-code display, showing "Reading file" with Cancel, which goes back to Files without running; then starts the job, and the Plasma screen, with its progress bar and Abort, takes over), orange: **Simulate**, which opens the Simulate screen for a dry run of this file with the torch off (Back there returns to the Preview).
+- **Purple:** Back, or Up.. in a folder.
+- **Green:** Load, or Down.. on a folder.
+- **Orange: Delete** (files only) asks "Delete file?". On Yes it removes the file from FluidNC's SD card (`$SD/Delete`) and reads the list again.
+
+**Preview.** Load opens a Preview of the file, and the hand wheel scrolls its lines. The pendant starts reading the file at once, for the running-code display:
+- With a card in the pendant's SD slot, the code is copied to the card, with comments and blank lines left out.
+- Without a card, it is held in RAM, which limits how much of a large file is kept.
+- While the file is read, **Run** is greyed and shows the progress.
+
+The Preview's buttons:
+- **Purple:** Back.
+- **Green: Run** starts the job on FluidNC's SD card (`$SD/Run`). The Plasma screen then takes over.
+- **Orange: Simulate** opens the Simulate screen for this file. It can be used while the file is still being read.
+
+If the machine is in Alarm, the Preview says so ("Clear it to preview"), and Back still works.
 
 <img src="docs/images/filesScene.jpg" width="240" alt="Files scene listing G-code files">
 
-### Framing
-
-Opened by the frame icon (data/framingtp.png). A placeholder for now: Back on purple.
-
-<img src="docs/images/framingScene.jpg" width="240" alt="Framing placeholder scene">
-
 ### Simulate
 
-A **dry run** of a G-code file with the torch kept off. Opened by orange Simulate on a file's Preview, which passes the file, or by the play icon (data/simulatetp.png) on the main menu (the last file is kept).
+A **dry run** of a G-code file with the torch kept off. Open it with orange Simulate on a file's Preview, or with the play icon on the main menu, which keeps the last file.
 
-The pendant streams the file to FluidNC itself, line by line, instead of running it from the SD card, and leaves out every **M3 / M4** (torch on) and **S** word, so the file cannot fire the torch. Motion, dwells and M5 are kept; comments, spaces, `$` lines and `%` lines are left out. The machine moves through the whole path. FluidNC only answers `$File/ShowSome` when Idle, so the lines are read before they are sent, as many as fit in memory; a larger file runs in parts, stopping briefly while the next part is read.
+**What is sent.** The pendant streams the file to FluidNC itself, line by line, instead of running it from FluidNC's SD card.
+- **Torch:** every **M3 / M4** (torch on) and **S** word is left out, so the file cannot fire the torch.
+- **Kept:** motion, dwells and M5.
+- **Left out:** comments, `$` lines and `%` lines.
+- **With Z Axis disabled** in Plasma Setup: probe lines (G38.x) and Z words are also left out, so the run does not stop on a probe alarm.
 
-Shows the progress bar and the running code as on the Plasma screen. Buttons: green (centre) **Run**, which while the dry run goes is replaced by the **Speed** (FluidNC's feed override, 25% to 200% in 25% steps with the hand wheel, which does nothing past either end; 200% is FluidNC's ceiling; back to 100% when the dry run ends); yellow (right) **Pause**, then **Resume**; purple Back, which turns into a red **Stop** while the dry run goes (a Reset once lines are being sent). The dry run also stops at once on Alarm, on the red Reset button, on an error reply to a line, or if the connection drops.
+**Where the lines come from.**
+- With the pendant's SD card, Simulate reads the card copy made on the Preview. Lines are read ahead as the run goes, so file size is not limited.
+- Without a card, the lines are read from FluidNC in parts. A large file stops briefly while each part is read.
 
-Dry runs are only as safe as the file: a torch fired any other way (a digital output such as M62/M64, a macro) is not removed.
+**What it shows.** Each line is sent with a line number, and FluidNC's status reports give the line that is running (`$/use_line_numbers` is turned on for this). The progress bar and the code display follow the machine, not the lines sent ahead.
 
-<img src="docs/images/simulateScene.jpg" width="240" alt="Simulate placeholder scene">
+**Buttons**
+- **Green: Run.** While the dry run goes, Run is replaced by **Speed**: FluidNC's feed override, 25% to 200% in 25% steps with the hand wheel. It returns to 100% when the run ends.
+- **Yellow: Pause**, then **Resume**.
+- **Purple: Back.** While the dry run goes, it becomes a red **Stop**.
+  - Stop holds the machine first and resets only once the hold is complete, so it does not raise an "Abort during cycle" alarm.
+  - "Stopping..." shows meanwhile.
 
-### Camera
+The dry run also stops on Alarm, on the red Reset button, on an error reply to a line, or if the connection drops. At the end of the run the pendant returns to the Preview.
 
-Opened by the camera icon (data/cameratp.png). A placeholder for now: Back on purple.
+A dry run is only as safe as the file: a torch fired any other way, such as a digital output (M62/M64) or a macro, is not removed.
 
-<img src="docs/images/cameraScene.jpg" width="240" alt="Camera placeholder scene">
+<img src="docs/images/simulateScene.jpg" width="240" alt="Simulate scene">
 
 ### Plasma
 
-Opened by tapping the plasma logo in the centre of the main menu (data/plasmatp.png), or by highlighting it with the hand wheel and pressing the hand-wheel button. The job progress bar (0%–100%, as on the Status screen) sits just below the status bar. Purple: Back, to the main menu (also when Plasma was opened by Run on the file Preview). While a job is running or held, Back is blanked and does nothing: the screen stays on Plasma until the job ends or is aborted. The red **Abort** (right) button stops a running job: feed hold so the machine decelerates and keeps its position, then Reset (Ctrl-X) about 0.3 s after the hold (at most 2 s after the press), then back to the main menu. Already held or homing: Reset at once; jogging: jog cancel. Nothing happens when Idle. The orange "Backup" button is greyed out and unlabelled except while the job is paused (Hold, from the physical yellow pause button); pressed then, it opens the **Backup** screen.
+Opened by the plasma logo in the centre of the main menu, or by Run on a file's Preview. The job progress bar sits just below the status bar, and the running code is shown below it.
+
+**Running code.** FluidNC reports how far through the file it has *read*, so the line shown during Run is the one FluidNC has read. This can be a little ahead of the line being cut.
+
+**Buttons**
+- **Purple: Back** goes to the main menu. While a job is running or held, Back is blanked: the screen stays on Plasma until the job ends or is aborted. At the end of a job the pendant returns to the main menu.
+- **Blue: Setup** (centre), in Idle, opens **Plasma Setup**. It does not flash during a job's short Idle moments.
+- **Red: Abort** (right) stops a running job:
+  1. A feed hold, so the machine decelerates and keeps its position.
+  2. A Reset (Ctrl-X) about 0.3 s after the hold, at most 2 s after the press.
+  3. Back to the main menu.
+
+  If the job is already held or homing, Abort resets at once. While jogging, it sends a jog cancel. Abort stays enabled during a job's Idle moments.
+
+**Pause.** The physical yellow button pauses a cut using FluidNC's parking:
+- Motion stops, Z lifts to the pierce height and the torch goes off.
+- Yellow again resumes: Z goes back to the pierce height, the torch is relit, the pendant waits for the torch delay, then Z goes down to the cut height and the job carries on.
+- While paused, the centre button becomes **Backup**.
+
+### Plasma Setup
+
+Opened by Setup on the Plasma screen in Idle. It lists the plasma settings.
+
+- Turn the hand wheel or press **Next** to move through them.
+- Press **Select** to open one.
+- **Back** returns to Plasma.
+
+| Setting | Range | Notes |
+|---|---|---|
+| Pierce Height | 3 mm to 10 mm, 0.01 mm a click | Default 3.8 mm |
+| Torch Delay | 0.1 s to 0.5 s, 0.01 s a click | Written to FluidNC before each job |
+| Torch Mode | Relay, On / Off, PWM, Plasma Spindle | The FluidNC spindle type that drives the torch |
+| Cut Height | 0.01 mm to 5 mm, 0.01 mm a click | Also saved from the height measured during a cut |
+| Z Axis | Enabled / Disabled | A powered Z: Homing, parking, Backup and Simulate follow it |
+| Z Jog | Enabled / Disabled | Shows or hides Z on the Jog screen |
+
+On a setting's screen:
+- The hand wheel changes the value, and loops round at each end.
+- **Enter** (green) saves the value and returns to the list.
+- **Back** (purple) returns to the list without the change.
+- **Exit** (red) goes to the main menu without the change.
+
+Values are shown in the units chosen on the Status screen and are always stored in mm. They are saved on the pendant and survive a restart.
+
+When a program is loaded, any of these settings that the program's header gives replace the saved values for that job only. An example header comment is "(Plasma pierce height 0.14)", in the file's units.
 
 ### Backup
 
-Steps a paused job back through its G-code and restarts it from an earlier line. Opened by the orange Backup button on the Plasma screen while the job is paused (yellow button). Shows the progress bar and the code, with the chosen line highlighted.
+Steps a paused job back through its G-code and restarts it from an earlier line. Opened by the Backup button on the Plasma screen while the job is paused. Shows the progress bar and the code, with the chosen line highlighted.
 
-1. **Turn the hand wheel** to start backing up. The first click ends the paused job with a Reset: FluidNC keeps its position and turns the torch off. (FluidNC accepts no moves while a job is held, and cannot start a file part-way, so the rest of the job is run from the pendant.) Until the wheel is turned, Back returns to Plasma with the job still paused and yellow resumes it as usual.
-2. **Step back**: each click moves to the start of the previous code line (spun quickly, 5 lines a click); the table follows with jog moves, torch off. The first click goes to the start of the line that was cutting, found by matching the table's position. With a powered Z (Z Home Enabled on the Homing screen), Z first moves to the pierce height. The pierce height is a pendant variable (default 3.8 mm; a settings screen will set it), taken each time a file is run from a header comment such as "(Plasma pierce height 0.14)", in the file's units.
-3. **Press the physical yellow button** to restart from that line: the pendant reads the rest of the file from FluidNC, sends the G-code state at that line (units, plane, coordinate system, G90/G91, feed, motion mode), lights the torch and waits 0.25 s if it was on at that line (not on a rapid between cuts), then streams the lines, as the Simulate dry run does. The rest of the file must fit in the pendant's memory (about 40 KB of code). Yellow pauses and resumes the restarted job; the red button stops it.
+1. **Turn the hand wheel** to start backing up.
+   - The first click ends the paused job with a Reset; FluidNC keeps its position and turns the torch off. This is needed because FluidNC accepts no moves while a job is held and cannot start a file part-way, so the rest of the job is run from the pendant.
+   - Until the wheel is turned, Back returns to Plasma with the job still paused, and yellow resumes it as usual.
+2. **Step back.** Each click moves to the start of the previous code line; spun quickly, 5 lines a click.
+   - The table follows with jog moves, torch off.
+   - The first click goes to the start of the line that was cutting, found by matching the table's position.
+   - With Z Axis enabled, Z first moves to the pierce height.
+3. **Press the physical yellow button** to restart from that line:
+   - The pendant sends the G-code state at that line: units, plane, coordinate system, G90/G91, feed and motion mode.
+   - If the torch was on at that line, the pendant lights it and waits for the torch delay. It does not do this on a rapid between cuts.
+   - It then streams the rest of the lines, as Simulate does.
 
-Purple: Back (after the wheel has been turned, to the main menu, as the paused job has ended); disabled while the restart runs. The red **Abort** (right) button works as on the Plasma screen: a running restart stops sending and is feed-held, then reset (torch off); the paused job or homing is reset at once; a stepping move is cancelled; then the main menu. The orange centre button, labelled **Test**, does nothing yet.
+   Yellow pauses and resumes the restarted job, and the red button stops it.
 
----|---|
-| Offset | Tool length offset applied after probing |
-| Max Travel | Maximum distance to travel looking for the probe |
-| Feed Rate | Probing speed (mm/min) |
-| Retract | Distance to retract after contact |
-| Axis | Axis to probe (typically Z) |
+**Buttons**
+- **Purple: Back.** After the wheel has been turned, Back goes to the main menu, because the paused job has ended. It is disabled while the restart runs.
+- **Red: Abort** (right) works as on the Plasma screen:
+  - A running restart stops sending, is feed-held, then reset (torch off).
+  - A paused job or homing is reset at once.
+  - A stepping move is cancelled.
+  - Then the pendant goes to the main menu.
+- **Orange: Test** (centre) does nothing yet.
+
+### Framing and Camera
+
+Opened by the frame and camera icons on the main menu. Both are placeholders for now, with Back on purple.
+
+<img src="docs/images/framingScene.jpg" width="240" alt="Framing placeholder scene"> <img src="docs/images/cameraScene.jpg" width="240" alt="Camera placeholder scene">
 
 ---
 
 ## Building and Flashing from Source
 
-Requires [PlatformIO](https://platformio.org/). Install the PlatformIO IDE extension for VS Code or use the CLI.
-
-| Environment | Hardware |
-|---|---|
-| `m5dial` | M5Stack M5Dial |
-| `cyddial` | CYD (2432S028) — auto-detects resistive or capacitive touch |
-
-For example, to build and flash the CYD Dial:
+Requires [PlatformIO](https://platformio.org/), either the PlatformIO IDE extension for VS Code or the CLI. There is one environment, `cyddial`. It handles both resistive and capacitive CYDs, with the buttons and ESP-NOW enabled.
 
 ```sh
-pio run -e cyddial --target upload
+pio run -e cyddial -t upload             # build and flash the firmware
+pio run -e cyddial -t uploadfs           # flash the screen icons (LittleFS image from data/)
+pio run -e cyddial -t build_merged       # one merged image: .pio/build/cyddial/merged-flash.bin
 ```
+
+- After adding or changing a PNG in `data/`, run `python tools/png2raw.py`, then `uploadfs`. The firmware draws the icons from the `.raw` files.
+- Per-developer settings, such as the upload port, go in `platformio.local.ini`. This file is not committed to git.
+
+For pin assignments and other build details, see [CLAUDE.md](CLAUDE.md).
