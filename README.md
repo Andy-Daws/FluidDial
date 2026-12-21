@@ -55,11 +55,11 @@ On first boot the pendant shows the **Connection Mode** screen. Tap **Wired** or
 
 Opened by the Settings icon on the main menu. It shows the connection in use and its status.
 
-- **Back** (red): returns to the menu.
-- **Green:**
+- **Back** (purple): returns to the menu.
+- **Green: Pair'd** (right):
   - In ESP-NOW mode, opens the saved machines, or pairing if there are none.
   - In Wired mode, restarts the pendant.
-- **Switch Mode:** changes between Wired and ESP-NOW, then restarts.
+- **Switch Mode** (on screen): changes between Wired and ESP-NOW, then restarts.
 - **More** (orange): opens the **Settings** screen.
 
 The **Settings** screen has these items:
@@ -68,6 +68,8 @@ The **Settings** screen has these items:
 - **Brightness.**
 
 It also shows the battery voltage. Its **More** button opens a button test screen.
+
+<img src="docs/images/connectionScene.png" width="240" alt="Connection Settings: Using ESP-NOW, machine fluidnc, signal strength and Switch Mode"> <img src="docs/images/settingsScene.png" width="240" alt="Settings: battery voltage, Restart, Orientation and Brightness">
 
 ---
 
@@ -104,7 +106,9 @@ Icons are arranged in a circle, with the plasma logo in the centre, which opens 
 
 The machine state is shown in the strip below the menu. There are no on-screen buttons here.
 
-<img src="docs/images/mainScene.jpg" width="240" alt="Main menu with eight icons around the selected item name">
+The **G-Code** icon (right) opens the G-Code screen. Simulate is opened from a file's Preview.
+
+<img src="docs/images/mainScene.png" width="240" alt="Main menu: eight icons, including G-Code, in a ring around the plasma logo, with the machine state below">
 
 ### Status
 
@@ -114,7 +118,7 @@ Shows the machine state, the X/Y/Z work positions and a job progress bar (0%–1
 - **Green:** Enable, which clears an alarm.
 - **Orange: mm/in** switches the pendant's units between mm and inches and saves the choice. It changes what the pendant shows, the units of its jog commands and the units on the Plasma Setup screens. It does not change FluidNC's G20/G21.
 
-<img src="docs/images/statusScene.jpg" width="240" alt="Status scene showing Idle and X, Y, Z positions">
+<img src="docs/images/statusScene.png" width="240" alt="Status scene showing Idle and X, Y, Z positions">
 
 ### Jog
 
@@ -139,7 +143,7 @@ Select an axis by tapping its letter, or with the hand wheel, then turn the hand
 
 **Jog Rate button.** Pressing it opens a 10-second window in which the hand wheel picks the step for the current mode. Press it again within the 10 seconds to accept the shown value straight away.
 
-<img src="docs/images/jogScene.jpg" width="240" alt="Jog scene with X selected, Jog Rate button and Back, Zero All, Toggle legends">
+<img src="docs/images/jogScene.png" width="240" alt="Jog scene with X, Y and Z, X selected, the Jog Rate button and Back, Zero All, Toggle legends">
 
 ### Homing
 
@@ -159,7 +163,7 @@ Home works in Idle only. In Alarm the green button is greyed out.
 
 The axis letters work as on Jog: tap a letter to select it, or touch and hold to add or remove axes. In Idle, turn the hand wheel to jog the selected axes, using the jog mode and rate set on the Jog screen.
 
-<img src="docs/images/homingScene.jpg" width="240" alt="Homing scene with X and Y letters and Back, Set Pause Home, Home buttons">
+<img src="docs/images/homingScene.png" width="240" alt="Homing scene with X, Y and Z letters and Back and Set Pause Home buttons">
 
 ### Files
 
@@ -181,11 +185,11 @@ The Preview's buttons:
 
 If the machine is in Alarm, the Preview says so ("Clear it to preview"), and Back still works.
 
-<img src="docs/images/filesScene.jpg" width="240" alt="Files scene listing G-code files">
+<img src="docs/images/filesScene.png" width="240" alt="Files scene with Test.gcode selected"> <img src="docs/images/previewScene.png" width="240" alt="Preview of Test.gcode with Back, Simulate and Run"> <img src="docs/images/confirmDeleteScene.png" width="240" alt="Delete file? confirmation for Test.gcode">
 
 ### Simulate
 
-A **dry run** of a G-code file with the torch kept off. Open it with orange Simulate on a file's Preview, or with the play icon on the main menu, which keeps the last file.
+A **dry run** of a G-code file with the torch kept off. Open it with orange Simulate on a file's Preview.
 
 **What is sent.** The pendant streams the file to FluidNC itself, line by line, instead of running it from FluidNC's SD card.
 - **Torch:** every **M3 / M4** (torch on) and **S** word is left out, so the file cannot fire the torch.
@@ -210,7 +214,7 @@ The dry run also stops on Alarm, on the red Reset button, on an error reply to a
 
 A dry run is only as safe as the file: a torch fired any other way, such as a digital output (M62/M64) or a macro, is not removed.
 
-<img src="docs/images/simulateScene.jpg" width="240" alt="Simulate scene">
+<img src="docs/images/simulateScene.png" width="240" alt="Simulate running: progress bar, running code, Stop, Speed 100% and Pause">
 
 ### Plasma
 
@@ -220,7 +224,7 @@ Opened by the plasma logo in the centre of the main menu, or by Run on a file's 
 
 **Buttons**
 - **Purple: Back** goes to the main menu. While a job is running or held, Back is blanked: the screen stays on Plasma until the job ends or is aborted. At the end of a job the pendant returns to the main menu.
-- **Blue: Setup** (centre), in Idle, opens **Plasma Setup**. It does not flash during a job's short Idle moments.
+- **Orange: Setup** (centre), in Idle, opens **Plasma Setup**. It does not flash during a job's short Idle moments.
 - **Red: Abort** (right) stops a running job:
   1. A feed hold, so the machine decelerates and keeps its position.
   2. A Reset (Ctrl-X) about 0.3 s after the hold, at most 2 s after the press.
@@ -232,6 +236,8 @@ Opened by the plasma logo in the centre of the main menu, or by Run on a file's 
 - Motion stops, Z lifts to the pierce height and the torch goes off.
 - Yellow again resumes: Z goes back to the pierce height, the torch is relit, the pendant waits for the torch delay, then Z goes down to the cut height and the job carries on.
 - While paused, the centre button becomes **Backup**.
+
+<img src="docs/images/plasmaScene.png" width="240" alt="Plasma screen running Test.gcode: progress bar, running code and Abort">
 
 ### Plasma Setup
 
@@ -246,15 +252,21 @@ Opened by Setup on the Plasma screen in Idle. It lists the plasma settings.
 | Pierce Height | 3 mm to 10 mm, 0.01 mm a click | Default 3.8 mm |
 | Torch Delay | 0.1 s to 0.5 s, 0.01 s a click | Written to FluidNC before each job |
 | Torch Mode | Relay, On / Off, PWM, Plasma Spindle | The FluidNC spindle type that drives the torch |
-| Cut Height | 0.01 mm to 5 mm, 0.01 mm a click | Also saved from the height measured during a cut |
+| Cut Height | 0.01 mm to 5 mm, 0.01 mm a click | Default 1.5 mm. Also measured while the torch cuts with Z Axis enabled, if in range |
 | Z Axis | Enabled / Disabled | A powered Z: Homing, parking, Backup and Simulate follow it |
 | Z Jog | Enabled / Disabled | Shows or hides Z on the Jog screen |
+
+<img src="docs/images/plasmaSetupScene.png" width="240" alt="Plasma Setup list of settings with Back, Next and Select">
 
 On a setting's screen:
 - The hand wheel changes the value, and loops round at each end.
 - **Enter** (green) saves the value and returns to the list.
 - **Back** (purple) returns to the list without the change.
 - **Exit** (red) goes to the main menu without the change.
+
+On the **Z Axis** screen the buttons match the Plasma Setup list instead: **Next** (orange) moves the highlight, and **Select** (green) saves the highlighted choice and returns to the list. **Back** returns without the change.
+
+<img src="docs/images/pierceHeightScene.png" width="240" alt="Pierce Height setting screen"> <img src="docs/images/torchModeScene.png" width="240" alt="Torch Mode setting screen: Relay, On / Off, PWM, Plasma Spindle">
 
 Values are shown in the units chosen on the Status screen and are always stored in mm. They are saved on the pendant and survive a restart.
 
@@ -271,12 +283,15 @@ Steps a paused job back through its G-code and restarts it from an earlier line.
    - The table follows with jog moves, torch off.
    - The first click goes to the start of the line that was cutting, found by matching the table's position.
    - With Z Axis enabled, Z first moves to the pierce height.
+   - Probe sequences are skipped: the wheel never stops between a G38.x line and the next torch-on (M3 / M4), so a restart doesn't probe again there.
 3. **Press the physical yellow button** to restart from that line:
    - The pendant sends the G-code state at that line: units, plane, coordinate system, G90/G91, feed and motion mode.
    - If the torch was on at that line, the pendant lights it and waits for the torch delay. It does not do this on a rapid between cuts.
    - It then streams the rest of the lines, as Simulate does.
+     - With a card in the pendant's SD slot, the lines come from the card copy made on the Preview, so a job of any length can be restarted, and the restart starts at once.
+     - Without a card, the rest of the file is read from FluidNC first and must fit in the pendant's memory (about 40 KB of code).
 
-   Yellow pauses and resumes the restarted job, and the red button stops it.
+   Yellow pauses and resumes the restarted job, and the red button stops it. Turning the wheel while a restarted job is paused backs up again; with a card, as far back as the start of the file.
 
 **Buttons**
 - **Purple: Back.** After the wheel has been turned, Back goes to the main menu, because the paused job has ended. It is disabled while the restart runs.
@@ -287,11 +302,17 @@ Steps a paused job back through its G-code and restarts it from an earlier line.
   - Then the pendant goes to the main menu.
 - **Orange: Test** (centre) does nothing yet.
 
-### Framing and Camera
+### Framing, Camera and G-Code
 
-Opened by the frame and camera icons on the main menu. Both are placeholders for now, with Back on purple.
+Opened by the frame, camera and G-Code icons on the main menu. All three are placeholders for now, with Back on purple.
 
-<img src="docs/images/framingScene.jpg" width="240" alt="Framing placeholder scene"> <img src="docs/images/cameraScene.jpg" width="240" alt="Camera placeholder scene">
+<img src="docs/images/framingScene.png" width="240" alt="Framing placeholder scene"> <img src="docs/images/cameraScene.png" width="240" alt="Camera placeholder scene">
+
+---
+
+## Credits
+
+- G-Code icon (`data/gcodetp.png`): [G-code icon vector image](https://www.freepik.com/premium-vector/g-code-icon-vector-image-can-be-used-3d-printing_229407047.htm) from Freepik, resized for the pendant.
 
 ---
 
