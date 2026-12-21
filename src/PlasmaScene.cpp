@@ -35,7 +35,8 @@ public:
     // A running cut is first feed-held so it decelerates under control and
     // FluidNC keeps its position, then a Reset (Ctrl-X) cancels the job (and
     // turns the torch off). Already held: reset at once. Jogging: jog cancel.
-    // Homing: reset at once. Idle / Alarm: nothing to abort.
+    // Homing: reset at once. Idle during a job (between moves): reset.
+    // Otherwise (Idle with no job, Alarm): nothing to abort.
     // Once the reset (or jog cancel) is sent, the main menu is shown.
     static const uint32_t ABORT_HOLD_MS    = 300;   // in Hold this long, then reset
     static const uint32_t ABORT_TIMEOUT_MS = 2000;  // reset anyway after this
@@ -79,6 +80,14 @@ public:
                 ackBeep();
                 activate_at_top_level(&menuScene);
                 return;
+            case Idle:
+                // A job between moves (FluidNC reports Idle for a moment):
+                // the Reset cancels it
+                if (abort_shown()) {
+                    abortReset();
+                    break;
+                }
+                return;
             default:
                 return;  // nothing running
         }
@@ -90,9 +99,41 @@ public:
     // that ends in an Alarm stays here so the alarm can be seen.
     bool _was_running = false;
 
-    void onEntry(void* arg) override { _was_running = jobRunning(); }
+    // "Setup" (centre) only once the machine has been Idle, with no job, for
+    // SETUP_DELAY_MS: during a run FluidNC can report Idle for a moment
+    // (between moves, or before the job shows as running), which made Setup
+    // flash up and go again
+    static constexpr uint32_t SETUP_DELAY_MS = 1500;
+    uint32_t                  _idle_since    = 0;  // millis() when Idle began, 0 = not Idle
+    bool                      _setup_shown   = false;
+    bool                      _run_seen      = false;  // a job has run since the last steady Idle
+
+    bool idle_no_job() { return state == Idle && !jobRunning(); }
+    bool setup_ready() { return _idle_since != 0 && millis() - _idle_since >= SETUP_DELAY_MS; }
+
+    void onEntry(void* arg) override {
+        _was_running = jobRunning();
+        // Opened while already Idle: Setup at once
+        _idle_since  = idle_no_job() ? (millis() - SETUP_DELAY_MS) | 1 : 0;
+        _setup_shown = setup_ready();
+        _run_seen    = jobRunning();
+    }
 
     void onPoll() override {
+        if (!idle_no_job()) {
+            _idle_since = 0;
+        } else if (_idle_since == 0) {
+            _idle_since = millis() | 1;
+        }
+        if (jobRunning()) {
+            _run_seen = true;
+        } else if (setup_ready()) {
+            _run_seen = false;
+        }
+        if (setup_ready() != _setup_shown) {
+            _setup_shown = setup_ready();
+            request_redisplay();  // Setup appears (or goes)
+        }
         bool running = jobRunning();
         if (_was_running && !running && state == Idle && !_abort_pending) {
             _was_running = false;
@@ -121,13 +162,14 @@ public:
     }
 
     // Orange (centre): "Backup" while the job is paused (held or parked),
-    // opening the Backup screen; "Setup" when Idle, opening Plasma Setup;
+    // opening the Backup screen; "Setup" when Idle (after SETUP_DELAY_MS),
+    // opening Plasma Setup;
     // greyed otherwise. Both screens' Back return here.
     void onDialButtonPress() override {
         if (job_paused()) {
             ackBeep();
             push_scene(&backupScene);
-        } else if (state == Idle) {
+        } else if (_setup_shown) {
             ackBeep();
             push_scene(&plasmaSetupScene);  // its Back returns here
         }
@@ -140,6 +182,12 @@ public:
     bool can_abort() {
         return state == Cycle || state == Hold || state == DoorOpen || state == DoorClosed || state == Homing || state == Jog;
     }
+    // Abort enabled: something to stop, or a job in its Idle moments (it
+    // stays enabled until the machine has been Idle for SETUP_DELAY_MS, as
+    // Setup waits, so it does not grey out and back during a run)
+    bool abort_shown() {
+        return can_abort() || (state == Idle && (jobRunning() || (_run_seen && !setup_ready())));
+    }
 
     // The right (Abort) button is drawn red (data/red_button.png) while there
     // is something to abort, greyed with no legend otherwise (Idle, Alarm);
@@ -147,9 +195,9 @@ public:
     // unless it is Backup (job paused) or Setup (Idle)
     ButtonLook buttonLook(int i) override {
         if (i == 2) {
-            return can_abort() ? ButtonLook::Red : ButtonLook::Blanked;
+            return abort_shown() ? ButtonLook::Red : ButtonLook::Blanked;
         }
-        if (i == 1 && !job_paused() && state != Idle) {
+        if (i == 1 && !job_paused() && !_setup_shown) {
             return ButtonLook::Blanked;
         }
         if (i == 0 && jobRunning()) {
@@ -170,7 +218,7 @@ public:
         drawStatus();
         drawProgressBar(66);  // job %, just below the status bar
         drawRunningCode(CODE_Y);
-        drawButtonLegends(jobRunning() ? "" : "Back", can_abort() ? "Abort" : "", job_paused() ? "Backup" : state == Idle ? "Setup" : "", ORANGE, RED);  // right legend in red
+        drawButtonLegends(jobRunning() ? "" : "Back", abort_shown() ? "Abort" : "", job_paused() ? "Backup" : _setup_shown ? "Setup" : "", ORANGE, RED);  // right legend in red
         drawError();
         refreshDisplay();
         update_button_states();  // blank / restore Back as the job starts / ends, Backup as it pauses / resumes
