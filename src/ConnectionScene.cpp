@@ -183,7 +183,7 @@ void ConnectionScene::drawSettingsView() {
     }
 
     // ── Button legends ────────────────────────────────────────────────────────
-    const char* green_label = uart_mode ? "Restart" : espnow_profile_count() > 0 ? "Machines" : "Pair";
+    const char* green_label = uart_mode ? "Restart" : espnow_profile_count() > 0 ? "Pair'd" : "Pair";
     drawButtonLegends("Back", green_label, "More");
 }
 

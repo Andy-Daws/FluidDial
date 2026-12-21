@@ -211,10 +211,11 @@ public:
     // order matches PlasmaSetting), then back to Plasma Setup. Torch Mode:
     // the highlighted type. Z Axis: the highlighted choice (saved in the
     // pendant-wide settings).
+    // Z Axis: centre is Next (moves the highlight), right is Select (below).
     void onDialButtonPress() override {
         if (_item == ZAxis) {
-            set_z_home_enable(_mode == 0);
-            pop_scene();
+            _mode = (_mode + 1) % list_count();
+            reDisplay();
             return;
         }
         if (_item == ZJog) {
@@ -229,8 +230,15 @@ public:
         pop_scene();
     }
 
-    // Right (red): Exit, to the home screen without the change
+    // Right (red): Exit, to the home screen without the change.
+    // Z Axis: right (green) is Select: store the highlighted choice (saved in
+    // the pendant-wide settings), then back to Plasma Setup.
     void onGreenButtonPress() override {
+        if (_item == ZAxis) {
+            set_z_home_enable(_mode == 0);
+            pop_scene();
+            return;
+        }
         set(_orig);
         activate_at_top_level(&menuScene);
     }
@@ -267,8 +275,12 @@ public:
         reDisplay();
     }
 
-    // Centre Enter green, right Exit red (buttons and legends)
+    // Centre Enter green, right Exit red (buttons and legends). Z Axis: centre
+    // Next orange, right Select green, as on the Plasma Setup list.
     ButtonLook buttonLook(int i) override {
+        if (_item == ZAxis) {
+            return i == 2 ? ButtonLook::Green : ButtonLook::Normal;
+        }
         if (i == 1) {
             return ButtonLook::Green;
         }
@@ -316,7 +328,11 @@ public:
             centered_text("loops round at each end", 192, LIGHTGREY, TINY);
         }
 
-        drawButtonLegends("Back", "Exit", "Enter", GREEN, RED);
+        if (_item == ZAxis) {
+            drawButtonLegends("Back", "Select", "Next");
+        } else {
+            drawButtonLegends("Back", "Exit", "Enter", GREEN, RED);
+        }
         drawError();
         refreshDisplay();
     }
