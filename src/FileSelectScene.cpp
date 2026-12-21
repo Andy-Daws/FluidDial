@@ -12,14 +12,28 @@
 
 extern Scene filePreviewScene;
 extern Scene confirmScene;
+extern Scene stripScene;
+
+// The file to strip, for open_strip() (run after this screen's onEntry())
+static std::string pending_strip_path;
+static void        open_strip() { push_scene(&stripScene, (void*)pending_strip_path.c_str()); }
 
 
 class FileSelectScene;
 static FileSelectScene* pending_file_select_scene = nullptr;
 static void request_current_file_list();
 
+// Two file lists share this class:
+//   fileSelectScene  Files (main menu): Load opens the Preview, Delete
+//   stripFileScene   Strip Z Code (G-Code screen): Open asks "Strip Z code
+//                    from file?" (Yes / No); no Delete
 class FileSelectScene : public Scene {
 private:
+    bool _strip;  // the Strip Z Code list
+
+    // Set while ConfirmScene asks about stripping, as for Delete below
+    bool        _confirming_strip = false;
+    std::string _strip_path;  // the file to strip
     int              _selected_file = 0;
     std::vector<int> prevSelect;
     std::string      dirName         = "/sd";
@@ -50,12 +64,18 @@ private:
     }
 
 public:
-    FileSelectScene() : Scene("Files", 4) {}
+    FileSelectScene(const char* name = "Files", bool strip = false) : Scene(name, 4), _strip(strip) {}
 
     void onEntry(void* arg) {
         // a first time only thing, because files are already loaded
         if (prevSelect.size() == 0) {
             prevSelect.push_back(0);
+        }
+        if (_confirming_strip) {
+            _confirming_strip = false;
+            if (arg && strcmp((const char*)arg, "Confirmed") == 0) {
+                strip_z(_strip_path);
+            }
         }
         if (_confirming_delete) {
             _confirming_delete = false;
@@ -85,7 +105,31 @@ public:
     // green = Load / Down.. (unchanged).
     // Before: purple was Back, orange Refresh (top level) or Up.., and
     // Delete was on the Preview.
+    // Yes on "Strip Z code from file?": the Strip Z screen writes a copy
+    // without its Z moves to the pendant's card (StripScene.cpp). Opened
+    // once this screen has finished coming back from the question.
+    void strip_z(const std::string& path) {
+        pending_strip_path = path;
+        schedule_action(open_strip);
+    }
+
+    // Strip Z Code list: the centre is a yellow "Next", stepping to the next
+    // file (wrapping round, as the hand wheel); there is no Delete there
+    bool next_shown() { return _strip && fileVector.size() > 1; }
+    ButtonLook buttonLook(int i) override {
+        if (_strip && i == 1) {
+            return next_shown() ? ButtonLook::Yellow : ButtonLook::Blanked;
+        }
+        return ButtonLook::Normal;
+    }
+
     void onDialButtonPress() {
+        if (_strip) {
+            if (next_shown()) {
+                scroll(1);
+            }
+            return;
+        }
         if (state != Idle || fileVector.empty() || fileVector[_selected_file].isDir()) {
             return;
         }
@@ -111,6 +155,12 @@ public:
                 dirName += fileInfo.fileName;
                 ++dirLevel;
                 request_file_list(dirName.c_str());
+            } else if (_strip) {
+                // Open: ask before stripping (the answer comes back in onEntry())
+                _strip_path       = dirName + "/" + fileInfo.fileName;
+                _confirm_msg      = "Strip Z code from file?\n" + fileInfo.fileName;
+                _confirming_strip = true;
+                push_scene(&confirmScene, (void*)_confirm_msg.c_str());
             } else {
                 std::string path(dirName);
                 path += "/";
@@ -173,12 +223,15 @@ public:
             }
             if (fileVector.size()) {
                 bool dir  = fileVector[_selected_file].isDir();
-                grnLabel  = dir ? "Down.." : "Load";
-                dialLabel = dir ? "" : "Delete";
+                grnLabel  = dir ? "Down.." : _strip ? "Open" : "Load";
+                dialLabel = _strip ? "" : dir ? "" : "Delete";
             }
         }
+        if (next_shown()) {
+            dialLabel = "Next";  // in any state: it only moves the highlight
+        }
 
-        drawButtonLegends(purpleLabel, grnLabel, dialLabel);
+        drawButtonLegends(purpleLabel, grnLabel, dialLabel, _strip ? YELLOW : ORANGE);
     }
 
     // The number of filenames that can be displayed at once.
@@ -393,3 +446,4 @@ static void request_current_file_list() {
 }
 
 FileSelectScene fileSelectScene;
+FileSelectScene stripFileScene("Strip Z Code", true);
