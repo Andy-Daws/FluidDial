@@ -18,6 +18,8 @@ Wi-Fi (WebSocket), its captive-portal setup and Wi-Fi OTA updates were removed b
 - **Homing:** Home X and Y, or X, Y and Z, plus a saved Pause Home position.
 - **Files:** browse, preview, delete and run G-code files on FluidNC's SD card.
 - **Simulate:** a dry run of a file with the torch kept off.
+- **Framing:** traces the outline of a part (its box, or its outer cut) with the torch off and Z left where it is, to check it fits the sheet.
+- **G-Code tools:** **Strip 'Z' Code** writes a copy of a file without its Z moves to the pendant's SD card, then simulates or runs it.
 - **Plasma:**
   - a job screen with the running code and Abort;
   - pause with a Z lift and torch relight;
@@ -106,7 +108,7 @@ Icons are arranged in a circle, with the plasma logo in the centre, which opens 
 
 The machine state is shown in the strip below the menu. There are no on-screen buttons here.
 
-The **G-Code** icon (right) opens the G-Code screen. Simulate is opened from a file's Preview.
+The **G-Code** icon (right) opens the G-Code screen, and the **Framing** icon (top right) opens Framing. Simulate is opened from a file's Preview.
 
 <img src="docs/images/mainScene.png" width="240" alt="Main menu: eight icons, including G-Code, in a ring around the plasma logo, with the machine state below">
 
@@ -319,16 +321,42 @@ Opened by the G-Code icon on the main menu: a list of G-code tools, laid out lik
     - If the link to FluidNC drops during a streamed Run, the pendant can't stop the machine: FluidNC finishes the few lines it already has and stays where it is, **with the torch still on** until it is reset. Keep the physical E-stop in reach.
   - Back gives the card's memory back; the copy stays on the card.
 
-### Framing and Camera
+### Framing
 
-Opened by the frame and camera icons on the main menu. Both are placeholders for now, with Back on purple.
+Traces the outline of a part with the torch off, so you can check it fits the sheet before cutting. Opened by the frame icon on the main menu. Based on the Frame button of [FigUI](https://github.com/figamore/FigUI) (see Credits).
 
-<img src="docs/images/framingScene.png" width="240" alt="Framing placeholder scene"> <img src="docs/images/cameraScene.png" width="240" alt="Camera placeholder scene">
+**Choosing a part.** The icon opens a file list from FluidNC's SD card, browsed like Files (**Up..** / **Down..** for folders, the hand wheel or the orange **Next** to step through the files). **Open** reads the file (FluidNC must be Idle; a 2,300-line file takes about 15 s, with a line count shown) and shows the Framing screen. **Back** there returns to the list, to try another part. The file is not loaded and no pendant SD card is needed.
+
+**The Framing screen** shows a to-scale preview of the frame (a green dot marks where it starts and ends), the file name, the part's size, and the frame feed.
+
+- Only **cutting moves** count: G1, G2 and G3 moves in X or Y, with arcs followed every 1.5 mm. Rapids (G0) and Z-only moves are left out.
+- **Centre: Rect / Cont** (the boxed one is used):
+  - **Rect** traces the box round all the cutting moves.
+  - **Cont** (contour) traces the part's outer cut (the cut whose box is the whole part's, lead-in included). If there is no such cut, it traces the outline round all the cuts (the convex hull), and the size shows "(hull)".
+- **Hand wheel:** the frame feed, 100 to 10,000 mm/min in 50 mm/min steps (default 1000). The feed and the Rect / Cont choice are saved.
+- **Green: Frame** (FluidNC Idle, no job running) traces the frame. Every move is a G1 at the frame feed, in the file's units and work coordinate system (for example `G20 G90 G94 G54` first for an inch file), ending back at the first point. **Z never moves** and no torch command is sent: the frame runs at the torch's present height, so raise the torch clear of the sheet first.
+- While tracing:
+  - **Yellow: Pause / Resume** (and the physical yellow button) is a plain feed hold, not the plasma pause, which would lift Z.
+  - **Red: Stop** holds the motion, then resets once the table has stopped, so there is no alarm. The physical red button resets at once, as everywhere.
+- A file that cuts with relative moves (G91), or that has no cutting moves, is not framed; the screen says why.
+
+### Camera
+
+Opened by the camera icon on the main menu. A placeholder for now, with Back on purple.
+
+<img src="docs/images/cameraScene.png" width="240" alt="Camera placeholder scene">
 
 ---
 
 ## Credits
 
+This firmware is licensed under the GNU GPL v3 (see [LICENSE](LICENSE)). It builds on the work of:
+
+- [FluidDial](https://github.com/bdring/FluidDial) by Barton Dring (bdring) and contributors: the pendant firmware this is a fork of (GPLv3).
+- Figamore: the ESP-NOW link, pairing and connection screens, and the display and brightness settings (files marked "2026 - Figamore" in `src/`).
+- [FigUI](https://github.com/figamore/FigUI) by Figamore (GPLv3): the Framing screen follows its Frame feature (`src/lib/gcodeOutline.ts`): cutting moves only, sampled arcs, and Rect / Contour with a convex-hull fallback. The pendant code is a new implementation for the ESP32 (`src/FramingScene.cpp`).
+- [dJOS1475/FluidDial-CYD](https://github.com/dJOS1475/FluidDial-CYD): the red-button power off (deep sleep) was ported from it, and the Wi-Fi removal followed its v2.2.0.
+- [LovyanGFX](https://github.com/lovyan03/LovyanGFX) for the display and touch drivers, and [ESP Web Tools](https://esphome.github.io/esp-web-tools/) for the web installer.
 - G-Code icon (`data/gcodetp.png`): [G-code icon vector image](https://www.freepik.com/premium-vector/g-code-icon-vector-image-can-be-used-3d-printing_229407047.htm) from Freepik, resized for the pendant.
 
 ---

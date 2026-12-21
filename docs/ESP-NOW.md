@@ -50,7 +50,7 @@ This feature was added in response to user interest in a simpler, potentially mo
 
 4. Open a pairing window on FluidNC using one of these methods:
    - In a FluidNC terminal, run `$espnow/pair`.
-   - In [FigUI](https://github.com/figamore/gifui), open **Settings > ESP-NOW** and select **Pair Pendant**.
+   - In [FigUI](https://github.com/figamore/FigUI), open **Settings > ESP-NOW** and select **Pair Pendant**.
    <img src="images/webUIPairingScene.png" width="720" alt="FigUI ESP-NOW settings showing Pair Pendant and paired pendant controls">
 1. Wait for FluidDial to connect. Both devices save the pairing automatically.
 
