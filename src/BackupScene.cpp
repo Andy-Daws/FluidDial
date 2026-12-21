@@ -1026,8 +1026,16 @@ public:
         leave();
     }
 
-    // Orange (centre) "Test": no action yet
-    void onDialButtonPress() override {}
+    // Yellow (centre) "Run": restart from the chosen line, as the physical
+    // yellow button does (and coloured to match); only once the table is at its start (greyed
+    // until then, see buttonLook())
+    bool can_run() { return _phase == Phase::Ready && positioned(millis()); }
+    void onDialButtonPress() override {
+        if (can_run()) {
+            ackBeep();
+            begin_restart();
+        }
+    }
 
     // Right button, red "Abort", as on Plasma: stop whatever is running and
     // go to the main menu. A running cut (the restart) stops sending at once
@@ -1113,6 +1121,9 @@ public:
         if (i == 0 && restarting()) {
             return ButtonLook::Blanked;
         }
+        if (i == 1) {
+            return can_run() ? ButtonLook::Yellow : ButtonLook::Blanked;  // Run
+        }
         if (i == 2) {
             return ButtonLook::Red;  // Abort
         }
@@ -1190,7 +1201,7 @@ public:
                     return _message;
                 }
                 if (positioned(now)) {
-                    return loaded(_sel) && start_of(_sel).torch != 5 ? "Yellow: restart here (torch on)" : "Yellow: restart here (torch off)";
+                    return loaded(_sel) && start_of(_sel).torch != 5 ? "Run: restart here (torch on)" : "Run: restart here (torch off)";
                 }
                 return "Moving...";
             default: return _message;
@@ -1228,7 +1239,7 @@ public:
             centered_text(msg.c_str(), MSG_Y, _phase == Phase::Stopped ? RED : LIGHTGREY, TINY);
         }
 
-        drawButtonLegends(restarting() ? "" : "Back", "Abort", "Test", ORANGE, RED);  // right legend in red
+        drawButtonLegends(restarting() ? "" : "Back", "Abort", can_run() ? "Run" : "", YELLOW, RED);  // Run yellow, Abort red
         drawError();
         refreshDisplay();
         update_button_states();

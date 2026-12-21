@@ -284,7 +284,7 @@ Steps a paused job back through its G-code and restarts it from an earlier line.
    - The first click goes to the start of the line that was cutting, found by matching the table's position.
    - With Z Axis enabled, Z first moves to the pierce height.
    - Probe sequences are skipped: the wheel never stops between a G38.x line and the next torch-on (M3 / M4), so a restart doesn't probe again there.
-3. **Press the physical yellow button** to restart from that line:
+3. **Press Run** (yellow, centre) **or the physical yellow button** to restart from that line:
    - The pendant sends the G-code state at that line: units, plane, coordinate system, G90/G91, feed and motion mode.
    - If the torch was on at that line, the pendant lights it and waits for the torch delay. It does not do this on a rapid between cuts.
    - It then streams the rest of the lines, as Simulate does.
@@ -300,7 +300,7 @@ Steps a paused job back through its G-code and restarts it from an earlier line.
   - A paused job or homing is reset at once.
   - A stepping move is cancelled.
   - Then the pendant goes to the main menu.
-- **Orange: Test** (centre) does nothing yet.
+- **Yellow: Run** (centre) restarts from the chosen line, as the physical yellow button does. It is greyed until the table is at the start of that line.
 
 ### Framing, Camera and G-Code
 
