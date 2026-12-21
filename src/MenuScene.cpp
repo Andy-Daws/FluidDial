@@ -40,7 +40,7 @@ extern Scene homingScene;
 //extern Scene joggingScene2;
 extern Scene multiJogScene;
 extern Scene framingScene;
-extern Scene simulateScene;
+extern Scene gcodeScene;
 extern Scene statusScene;
 extern Scene cameraScene;
 extern Scene plasmaScene;
@@ -54,7 +54,9 @@ IB statusButton("Status", &statusScene, "statustp.png");
 IB homingButton("Homing", &homingScene, "hometp.png");
 IB jogButton("Jog", &jogScene, "jogtp.png");
 IB framingButton("Framing", &framingScene, "framingtp.png");
-IB simulateButton("Simulate", &simulateScene, "simulatetp.png");
+// G-Code, in the place the Simulate icon had (Simulate is opened from a
+// file's Preview). Icon: Freepik, see GcodeScene.cpp.
+IB gcodeButton("G-Code", &gcodeScene, "gcodetp.png");
 
 IB filesButton("Files", &fileSelectScene, "filestp.png");
 
@@ -157,7 +159,7 @@ public:
         homingButton.disable();
         jogButton.disable();
         framingButton.disable();
-        simulateButton.disable();
+        gcodeButton.disable();
         filesButton.disable();
         cameraButton.disable();
         setupButton.enable();
@@ -167,7 +169,7 @@ public:
         homingButton.enable();
         jogButton.enable();
         framingButton.enable();
-        simulateButton.enable();
+        gcodeButton.enable();
         filesButton.enable();
         cameraButton.enable();
         setupButton.enable();
@@ -233,11 +235,11 @@ public:
 Scene* initMenus() {
     // Items are placed clockwise from the top, in the order added. This order
     // matches the home screen layout: Status at top, Framing top-right,
-    // Simulate right, Jog bottom-right, Homing bottom, Files bottom-left,
+    // G-Code right, Jog bottom-right, Homing bottom, Files bottom-left,
     // Camera left, Settings top-left.
     menuScene.addItem(&statusButton);
     menuScene.addItem(&framingButton);
-    menuScene.addItem(&simulateButton);
+    menuScene.addItem(&gcodeButton);
     menuScene.addItem(&jogButton);
     menuScene.addItem(&homingButton);
     menuScene.addItem(&filesButton);
