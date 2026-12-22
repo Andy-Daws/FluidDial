@@ -110,7 +110,7 @@ The machine state is shown in the strip below the menu. There are no on-screen b
 
 The **G-Code** icon (right) opens the G-Code screen, and the **Framing** icon (top right) opens Framing. Simulate is opened from a file's Preview.
 
-<img src="docs/images/mainScene.png" width="240" alt="Main menu: eight icons, including G-Code and Framing, in a ring around the plasma logo, with the machine state below">
+<img src="docs/images/mainScene.png" width="240" alt="Main menu: eight icons, including G-Code, Framing and Spare, in a ring around the plasma logo, with the machine state below">
 
 ### Status
 
@@ -173,7 +173,7 @@ Browse and load G-code files. The list is read from FluidNC each time Files is o
 
 - **Purple:** Back, or Up.. in a folder.
 - **Green:** Load, or Down.. on a folder.
-- **Orange: Delete** (files only) asks "Delete file?". On Yes it removes the file from FluidNC's SD card (`$SD/Delete`) and reads the list again.
+- **Orange: Delete** (files only) asks "Delete file?" with a green **Yes** and a red **No** (no Back). On Yes it removes the file from FluidNC's SD card (`$SD/Delete`) and reads the list again.
 
 **Preview.** Load opens a Preview of the file. It shows the file's name and a loading bar (no code lines). The pendant reads the whole file for the toolpath and the running-code display:
 - With a card in the pendant's SD slot, reading starts at once and the code is copied to the card, with comments and blank lines left out. While it is read, **Run** and **Simulate** are greyed; the bar shows the percentage and the lines read, then "Loaded".
@@ -187,7 +187,7 @@ The Preview's buttons:
 
 If the machine is in Alarm, the Preview says so ("Clear it to preview"), and Back still works.
 
-<img src="docs/images/filesScene.png" width="240" alt="Files scene with Test.gcode selected"> <img src="docs/images/previewScene.png" width="240" alt="Preview of Test.gcode: loading bar at 100%, Loaded: 437 lines, Back, Simulate and Run"> <img src="docs/images/confirmDeleteScene.png" width="240" alt="Delete file? confirmation for Test.gcode">
+<img src="docs/images/filesScene.png" width="240" alt="Files scene with Test.gcode selected"> <img src="docs/images/previewScene.png" width="240" alt="Preview of Test.gcode: loading bar at 100%, Loaded: 437 lines, Back, Simulate and Run"> <img src="docs/images/confirmDeleteScene.png" width="240" alt="Delete file? confirmation for Test.gcode, with a red No and a green Yes">
 
 ### Simulate
 
@@ -313,7 +313,7 @@ Steps a paused job back through its G-code and restarts it from an earlier line.
 
 Opened by the G-Code icon on the main menu: a list of G-code tools, laid out like the Plasma Setup list (the hand wheel moves the highlight, **Select** opens one, **Back** returns to the menu).
 
-- **Strip 'Z' Code** opens a file list from FluidNC's SD card, browsed like Files (**Up..** / **Down..** for folders); the orange **Next** (centre) steps to the next file, wrapping round, as a click of the hand wheel does. **Open** on a file asks "Strip Z code from file?" with **Yes** and **No**. Yes reads the file from FluidNC (Idle only) and writes a copy without its Z moves to the **pendant's** SD card, as `/pendant/noz/<file name>`. It needs a card in the pendant. **Cancel** stops it and removes the half-written copy.
+- **Strip 'Z' Code** opens a file list from FluidNC's SD card, browsed like Files (**Up..** / **Down..** for folders); the orange **Next** (centre) steps to the next file, wrapping round, as a click of the hand wheel does. **Open** on a file asks "Strip Z code from file?" with a green **Yes** and a red **No** (no Back). Yes reads the file from FluidNC (Idle only) and writes a copy without its Z moves to the **pendant's** SD card, as `/pendant/noz/<file name>`. It needs a card in the pendant. **Cancel** stops it and removes the half-written copy.
   - Z words are removed; the rest of each line (comments, torch commands, feeds) is kept.
   - Probe lines (G38.x) are left out.
   - A line left with no axis word is left out if it needs one (G92, G10, G28, G30, G53), keeping its F word if it had one. A line that was only a Z move is left out.
@@ -324,7 +324,7 @@ Opened by the G-Code icon on the main menu: a list of G-code tools, laid out lik
     - If the link to FluidNC drops during a streamed Run, the pendant can't stop the machine: FluidNC finishes the few lines it already has and stays where it is, **with the torch still on** until it is reset. Keep the physical E-stop in reach.
   - Back gives the card's memory back; the copy stays on the card.
 
-<img src="docs/images/gcodeScene.png" width="240" alt="G-Code list with Strip 'Z' Code, Back and Select"> <img src="docs/images/stripConfirmScene.png" width="240" alt="Strip Z code from file? Test.gcode, with No, Back and Yes"> <img src="docs/images/stripScene.png" width="240" alt="Strip Z Code: Test.gcode loaded, 437 lines, Back, Simulate and Run">
+<img src="docs/images/gcodeScene.png" width="240" alt="G-Code list with Strip 'Z' Code, Back and Select"> <img src="docs/images/stripConfirmScene.png" width="240" alt="Strip Z code from file? Test.gcode, with a red No and a green Yes"> <img src="docs/images/stripScene.png" width="240" alt="Strip Z Code: Test.gcode loaded, 437 lines, Back, Simulate and Run">
 
 ### Framing
 
@@ -348,11 +348,11 @@ Traces the outline of a part with the torch off, so you can check it fits the sh
 
 <img src="docs/images/framingFilesScene.png" width="240" alt="Framing file list with Test selected, Back, Next and Load"> <img src="docs/images/framingScene.png" width="240" alt="Framing RECTangle preview of Test: 70.0mm x 45.9mm, Back, Rect / Cont and Run"> <img src="docs/images/framingContScene.png" width="240" alt="Framing CONTour preview of Test: the part's outer cut">
 
-### Camera
+### Spare
 
-Opened by the camera icon on the main menu. A placeholder for now, with Back on purple.
+Opened by the blue Spare icon on the main menu. A placeholder for a future function, with Back on purple.
 
-<img src="docs/images/cameraScene.png" width="240" alt="Camera placeholder scene">
+<img src="docs/images/spareScene.png" width="240" alt="Spare placeholder scene">
 
 ---
 

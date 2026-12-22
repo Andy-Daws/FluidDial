@@ -1,15 +1,15 @@
 // Copyright (c) 2023 - Barton Dring
 // Use of this source code is governed by a GPLv3 license that can be found in the LICENSE file.
 
-// Camera (formerly Blank_3, before that the Macros menu): placeholder
-// scene, opened by the camera icon on the main menu. Only the bottom
-// button legends and their handlers remain; add functionality here.
+// Spare (formerly Camera, Blank_3, and before that the Macros menu):
+// placeholder scene, opened by the blue Spare icon on the main menu. Only
+// the bottom button legends and their handlers remain; add functionality here.
 
 #include "Scene.h"
 
-class CameraScene : public Scene {
+class SpareScene : public Scene {
 public:
-    CameraScene() : Scene("Camera", 4) {}
+    SpareScene() : Scene("Spare", 4) {}
 
     // Purple (left) button: back to the menu
     void onPurpleButtonPress() override { pop_scene(); }
@@ -19,7 +19,6 @@ public:
 
     // Orange (centre) button: no action (Back moved to purple)
     void onDialButtonPress() override {}
-
 
     void onStateChange(state_t old_state) override { request_redisplay(); }
 
@@ -33,4 +32,4 @@ public:
     }
 };
 
-CameraScene cameraScene;
+SpareScene spareScene;

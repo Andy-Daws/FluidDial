@@ -12,6 +12,7 @@
 
 extern Scene filePreviewScene;
 extern Scene confirmScene;
+void         confirm_no_back();  // ConfirmScene.cpp
 extern Scene stripScene;
 extern Scene framingScene;
 
@@ -145,6 +146,7 @@ public:
         _confirming_delete      = true;
         prevSelect.back()       = _selected_file;  // stay near it when the list comes back
         ackBeep();
+        confirm_no_back();  // red No and green Yes only
         push_scene(&confirmScene, (void*)_confirm_msg.c_str());
     }
 
@@ -170,6 +172,7 @@ public:
                 _strip_path       = dirName + "/" + fileInfo.fileName;
                 _confirm_msg      = "Strip Z code from file?\n" + fileInfo.fileName;
                 _confirming_strip = true;
+                confirm_no_back();  // red No and green Yes only
                 push_scene(&confirmScene, (void*)_confirm_msg.c_str());
             } else {
                 std::string path(dirName);

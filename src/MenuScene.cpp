@@ -42,7 +42,7 @@ extern Scene multiJogScene;
 extern Scene framingFileScene;  // Framing: its file list first (FramingScene.cpp)
 extern Scene gcodeScene;
 extern Scene statusScene;
-extern Scene cameraScene;
+extern Scene spareScene;
 extern Scene plasmaScene;
 
 extern Scene fileSelectScene;
@@ -60,7 +60,7 @@ IB gcodeButton("G-Code", &gcodeScene, "gcodetp.png");
 
 IB filesButton("Files", &fileSelectScene, "filestp.png");
 
-IB cameraButton("Camera", &cameraScene, "cameratp.png");
+IB spareButton("Spare", &spareScene, "sparetp.png");
 // The Connection Settings scene takes the About button's place
 extern ConnectionScene connectionScene;
 IB setupButton("Settings", &connectionScene, "abouttp.png");
@@ -161,7 +161,7 @@ public:
         framingButton.disable();
         gcodeButton.disable();
         filesButton.disable();
-        cameraButton.disable();
+        spareButton.disable();
         setupButton.enable();
     }
     void enableIcons() {
@@ -171,7 +171,7 @@ public:
         framingButton.enable();
         gcodeButton.enable();
         filesButton.enable();
-        cameraButton.enable();
+        spareButton.enable();
         setupButton.enable();
     }
     void onEntry(void* arg) {
@@ -236,14 +236,14 @@ Scene* initMenus() {
     // Items are placed clockwise from the top, in the order added. This order
     // matches the home screen layout: Status at top, Framing top-right,
     // G-Code right, Jog bottom-right, Homing bottom, Files bottom-left,
-    // Camera left, Settings top-left.
+    // Spare left, Settings top-left.
     menuScene.addItem(&statusButton);
     menuScene.addItem(&framingButton);
     menuScene.addItem(&gcodeButton);
     menuScene.addItem(&jogButton);
     menuScene.addItem(&homingButton);
     menuScene.addItem(&filesButton);
-    menuScene.addItem(&cameraButton);
+    menuScene.addItem(&spareButton);
     menuScene.addItem(&setupButton);
 
     return &menuScene;
