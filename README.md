@@ -110,7 +110,7 @@ The machine state is shown in the strip below the menu. There are no on-screen b
 
 The **G-Code** icon (right) opens the G-Code screen, and the **Framing** icon (top right) opens Framing. Simulate is opened from a file's Preview.
 
-<img src="docs/images/mainScene.png" width="240" alt="Main menu: eight icons, including G-Code, in a ring around the plasma logo, with the machine state below">
+<img src="docs/images/mainScene.png" width="240" alt="Main menu: eight icons, including G-Code and Framing, in a ring around the plasma logo, with the machine state below">
 
 ### Status
 
@@ -187,7 +187,7 @@ The Preview's buttons:
 
 If the machine is in Alarm, the Preview says so ("Clear it to preview"), and Back still works.
 
-<img src="docs/images/filesScene.png" width="240" alt="Files scene with Test.gcode selected"> <img src="docs/images/previewScene.png" width="240" alt="Preview of Test.gcode with Back, Simulate and Run"> <img src="docs/images/confirmDeleteScene.png" width="240" alt="Delete file? confirmation for Test.gcode">
+<img src="docs/images/filesScene.png" width="240" alt="Files scene with Test.gcode selected"> <img src="docs/images/previewScene.png" width="240" alt="Preview of Test.gcode: loading bar at 100%, Loaded: 437 lines, Back, Simulate and Run"> <img src="docs/images/confirmDeleteScene.png" width="240" alt="Delete file? confirmation for Test.gcode">
 
 ### Simulate
 
@@ -216,7 +216,7 @@ The dry run also stops on Alarm, on the red Reset button, on an error reply to a
 
 A dry run is only as safe as the file: a torch fired any other way, such as a digital output (M62/M64) or a macro, is not removed.
 
-<img src="docs/images/simulateScene.png" width="240" alt="Simulate running: progress bar, running code, Stop, Speed 100% and Pause">
+<img src="docs/images/simulateScene.png" width="240" alt="Simulate running: progress bar, toolpath with the green torch dot, Abort, Speed 100% and Pause">
 
 ### Plasma
 
@@ -241,7 +241,7 @@ While a pause parks the torch, the status shows **Parking**, then **Paused**, th
 - Resume (or yellow again): Z goes back to the pierce height, the torch is relit, the pendant waits for the torch delay, then Z goes down to the cut height and the job carries on.
 - While paused, the centre button becomes **Backup**.
 
-<img src="docs/images/plasmaScene.png" width="240" alt="Plasma screen running Test.gcode: progress bar, toolpath, Abort, Speed and Pause">
+<img src="docs/images/plasmaScene.png" width="240" alt="Plasma screen running Test.gcode: progress bar, toolpath, Abort, Speed and Pause"> <img src="docs/images/plasmaPausedScene.png" width="240" alt="Plasma screen paused: Paused, Abort, Backup and Resume">
 
 ### Plasma Setup
 
@@ -271,7 +271,7 @@ On a setting's screen:
 
 On the **Z Axis** screen the buttons match the Plasma Setup list instead: **Next** (orange) moves the highlight, and **Select** (green) saves the highlighted choice and returns to the list. **Back** returns without the change.
 
-<img src="docs/images/pierceHeightScene.png" width="240" alt="Pierce Height setting screen"> <img src="docs/images/torchModeScene.png" width="240" alt="Torch Mode setting screen: Relay, On / Off, PWM, Plasma Spindle">
+<img src="docs/images/pierceHeightScene.png" width="240" alt="Pierce Height setting screen"> <img src="docs/images/torchModeScene.png" width="240" alt="Torch Mode setting screen: Relay, On / Off, PWM, Plasma Spindle"> <img src="docs/images/frameSpeedScene.png" width="240" alt="Frame Speed setting screen: 2540mm/min, 50mm/min a click, File or 250 to 2500mm/min">
 
 Values are shown in the units chosen on the Status screen and are always stored in mm. They are saved on the pendant and survive a restart.
 
@@ -307,6 +307,8 @@ Steps a paused job back through its G-code and restarts it from an earlier line.
   - Then the pendant goes to the main menu.
 - **Right**, as the physical yellow button: a green **Run** restarts from the chosen line once the table is at its start; while the restarted job runs, a yellow **Pause** and **Resume**. Greyed otherwise.
 
+<img src="docs/images/backupScene.png" width="240" alt="Backup: code lines with the chosen line highlighted, Run: restart here (torch on), Back, Abort and Run">
+
 ### G-Code
 
 Opened by the G-Code icon on the main menu: a list of G-code tools, laid out like the Plasma Setup list (the hand wheel moves the highlight, **Select** opens one, **Back** returns to the menu).
@@ -321,6 +323,8 @@ Opened by the G-Code icon on the main menu: a list of G-code tools, laid out lik
     - **Run** is titled Run and is a real cut: the torch commands are sent, the plasma settings (parking, torch delay) are sent first as for a normal Run, and Pause parks (Z up, torch off) as the physical yellow button does. Abort holds, then resets (torch off).
     - If the link to FluidNC drops during a streamed Run, the pendant can't stop the machine: FluidNC finishes the few lines it already has and stays where it is, **with the torch still on** until it is reset. Keep the physical E-stop in reach.
   - Back gives the card's memory back; the copy stays on the card.
+
+<img src="docs/images/gcodeScene.png" width="240" alt="G-Code list with Strip 'Z' Code, Back and Select"> <img src="docs/images/stripConfirmScene.png" width="240" alt="Strip Z code from file? Test.gcode, with No, Back and Yes"> <img src="docs/images/stripScene.png" width="240" alt="Strip Z Code: Test.gcode loaded, 437 lines, Back, Simulate and Run">
 
 ### Framing
 
@@ -338,9 +342,11 @@ Traces the outline of a part with the torch off, so you can check it fits the sh
 - **Green: Run** (FluidNC Idle, no job running) traces the frame. Every move is a G1 at the frame feed, in the file's units and work coordinate system (for example `G20 G90 G94 G54` first for an inch file), ending back at the first point. **Z never moves** and no torch command is sent: the frame runs at the torch's present height, so raise the torch clear of the sheet first.
 - While tracing, the buttons and the hand wheel work as on the Simulate screen:
   - **Red: Abort** (left) holds the motion, then resets once the table has stopped, so there is no alarm. The physical red button resets at once, as everywhere.
-  - **Speed** (centre) shows the feed override, 25% to 200% of the frame feed, set with the hand wheel in 25% steps. It starts at 100% (the file's highest cutting feed) and goes back to 100% when the frame ends.
+  - **Speed** (centre) shows the feed override, 25% to 200% of the frame feed, set with the hand wheel in 25% steps. It starts at 100% (the frame feed) and goes back to 100% when the frame ends.
   - **Yellow: Pause / Resume** (right, and the physical yellow button) is a plain feed hold, not the plasma pause, which would lift Z.
 - A file that cuts with relative moves (G91), or that has no cutting moves, is not framed; the screen says why.
+
+<img src="docs/images/framingFilesScene.png" width="240" alt="Framing file list with Test selected, Back, Next and Load"> <img src="docs/images/framingScene.png" width="240" alt="Framing RECTangle preview of Test: 70.0mm x 45.9mm, Back, Rect / Cont and Run"> <img src="docs/images/framingContScene.png" width="240" alt="Framing CONTour preview of Test: the part's outer cut">
 
 ### Camera
 
