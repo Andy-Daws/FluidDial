@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1640" height="1160" viewBox="0 0 1640 1160" font-family="Inter, Segoe UI, Arial, Helvetica, sans-serif">
-<rect x="0" y="0" width="1640" height="1160" rx="0" fill="#f4f5f7" stroke="none" stroke-width="1"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1640" height="1460" viewBox="0 0 1640 1460" font-family="Inter, Segoe UI, Arial, Helvetica, sans-serif">
+<rect x="0" y="0" width="1640" height="1460" rx="0" fill="#f4f5f7" stroke="none" stroke-width="1"/>
 <text x="96" y="72" font-size="34" fill="#16181d" text-anchor="start" font-weight="700">ESP32-S3 pendant wiring</text>
-<text x="96" y="108" font-size="16" fill="#4a4f5a" text-anchor="start">Waveshare ESP32-S3-Touch-LCD-3.5B (SKU 31137). Planned pin map for the FluidDial port: no board yet, so check every pin against the board before soldering.</text>
+<text x="96" y="108" font-size="16" fill="#4a4f5a" text-anchor="start">Waveshare ESP32-S3-Touch-LCD-3.5B (SKU 31137). Planned pin map for the FluidDial port, with an optional Seeed XIAO ESP32-C5 camera helper. No boards yet, so check every pin before soldering.</text>
 <rect x="620" y="144" width="360" height="816" rx="14" fill="#1f4d3a" stroke="#143326" stroke-width="2"/>
 <text x="800" y="172" font-size="15" fill="#fff" text-anchor="middle" font-weight="700">Waveshare ESP32-S3-Touch-LCD-3.5B</text>
 <text x="800" y="192" font-size="15" fill="#fff" text-anchor="middle">SKU 31137 · 8 MB PSRAM · 320×480</text>
@@ -58,12 +58,14 @@
 <line x1="980" y1="384" x2="1204" y2="384" stroke="#16181d" stroke-width="3" stroke-linecap="round"/>
 <rect x="872" y="370" width="96" height="28" rx="6" fill="#d9dce2" stroke="none" stroke-width="1"/>
 <text x="920" y="389" font-size="13" fill="#16181d" text-anchor="middle" font-weight="700">GND</text>
-<line x1="980" y1="496" x2="1204" y2="496" stroke="#8a8f99" stroke-width="3" stroke-linecap="round" stroke-dasharray="8 8"/>
-<rect x="872" y="482" width="96" height="28" rx="6" fill="#f4f5f7" stroke="#8a8f99" stroke-width="1" stroke-dasharray="4 3"/>
-<text x="920" y="501" font-size="13" fill="#4a4f5a" text-anchor="middle" font-weight="700">GPIO38</text>
-<line x1="980" y1="560" x2="1204" y2="560" stroke="#8a8f99" stroke-width="3" stroke-linecap="round" stroke-dasharray="8 8"/>
-<rect x="872" y="546" width="96" height="28" rx="6" fill="#f4f5f7" stroke="#8a8f99" stroke-width="1" stroke-dasharray="4 3"/>
-<text x="920" y="565" font-size="13" fill="#4a4f5a" text-anchor="middle" font-weight="700">GPIO43</text>
+<line x1="981" y1="496" x2="1204" y2="496" stroke="#5e35b1" stroke-width="3" stroke-linecap="round"/>
+<path d="M981 496 l12 -6 v12 z" fill="#5e35b1"/>
+<rect x="872" y="482" width="96" height="28" rx="6" fill="#e9c46a" stroke="none" stroke-width="1"/>
+<text x="920" y="501" font-size="13" fill="#16181d" text-anchor="middle" font-weight="700">GPIO38 RX</text>
+<line x1="980" y1="560" x2="1203" y2="560" stroke="#00897b" stroke-width="3" stroke-linecap="round"/>
+<path d="M1203 560 l-12 -6 v12 z" fill="#00897b"/>
+<rect x="872" y="546" width="96" height="28" rx="6" fill="#e9c46a" stroke="none" stroke-width="1"/>
+<text x="920" y="565" font-size="13" fill="#16181d" text-anchor="middle" font-weight="700">GPIO43 TX</text>
 <rect x="872" y="628" width="96" height="26" rx="6" fill="#5b6b63" stroke="none" stroke-width="1"/>
 <text x="920" y="646" font-size="13" fill="#e3e8e5" text-anchor="middle" font-weight="700">GPIO45</text>
 <rect x="872" y="658" width="96" height="26" rx="6" fill="#5b6b63" stroke="none" stroke-width="1"/>
@@ -98,11 +100,13 @@
 <text x="1220" y="331.0" font-size="15" fill="#16181d" text-anchor="start">Common GND</text>
 <text x="1220" y="351.0" font-size="15" fill="#16181d" text-anchor="start">UART1 at 1,000,000 baud.</text>
 <text x="1220" y="371.0" font-size="15" fill="#16181d" text-anchor="start">Not needed when using ESP-NOW.</text>
-<rect x="1204" y="464" width="340" height="128" rx="10" fill="#f4f5f7" stroke="#8a8f99" stroke-width="2" stroke-dasharray="8 6"/>
-<text x="1220" y="503.0" font-size="15" fill="#16181d" text-anchor="start" font-weight="700">Spare: GPIO38 and GPIO43</text>
-<text x="1220" y="523.0" font-size="15" fill="#16181d" text-anchor="start">Kept for the camera Wi-Fi helper</text>
-<text x="1220" y="543.0" font-size="15" fill="#16181d" text-anchor="start">(C3 or C6) on a second UART at</text>
-<text x="1220" y="563.0" font-size="15" fill="#16181d" text-anchor="start">2 to 4 Mbaud. Not fitted yet.</text>
+<rect x="1204" y="440" width="340" height="160" rx="10" fill="#f1ecfa" stroke="#5e35b1" stroke-width="2"/>
+<text x="1220" y="475.0" font-size="14" fill="#16181d" text-anchor="start" font-weight="700">XIAO ESP32-C5, camera Wi-Fi helper</text>
+<text x="1220" y="495.0" font-size="14" fill="#5e35b1" text-anchor="start">D6 TX (GPIO11) → pendant RX 38</text>
+<text x="1220" y="515.0" font-size="14" fill="#00897b" text-anchor="start">D7 RX (GPIO12) ← pendant TX 43</text>
+<text x="1220" y="535.0" font-size="14" fill="#16181d" text-anchor="start">UART at 2 to 4 Mbaud · common GND</text>
+<text x="1220" y="555.0" font-size="14" fill="#16181d" text-anchor="start">Power: 5V pad from the pendant's 5 V rail.</text>
+<text x="1220" y="575.0" font-size="14" fill="#16181d" text-anchor="start">Optional, not fitted yet.</text>
 <rect x="1204" y="628" width="340" height="56" rx="10" fill="#e3e6ea" stroke="#9aa1ad" stroke-width="1"/>
 <text x="1220" y="651.0" font-size="15" fill="#16181d" text-anchor="start" font-weight="700">GPIO45, GPIO46</text>
 <text x="1220" y="671.0" font-size="15" fill="#16181d" text-anchor="start">Strapping pins: leave unconnected</text>
@@ -116,9 +120,35 @@
 <text x="1220" y="861.0" font-size="14" fill="#16181d" text-anchor="start">USB: GPIO19, 20</text>
 <text x="1220" y="881.0" font-size="14" fill="#16181d" text-anchor="start">BOOT: GPIO0</text>
 <text x="1220" y="901.0" font-size="14" fill="#16181d" text-anchor="start">Audio codec MCLK: GPIO44</text>
-<rect x="96" y="1000" width="1448" height="96" rx="10" fill="#fff8e1" stroke="#e9c46a" stroke-width="1"/>
-<text x="112" y="1024.25" font-size="14" fill="#16181d" text-anchor="start" font-weight="700">Before wiring</text>
-<text x="112" y="1043.25" font-size="14" fill="#16181d" text-anchor="start">The V2 schematic numbers the 2×16 header columns the other way round from Waveshare's pinout picture, so follow the GPIO names on the silkscreen.</text>
-<text x="112" y="1062.25" font-size="14" fill="#16181d" text-anchor="start">Buttons and switches are active-low: one side to the GPIO, the other to GND (firmware uses INPUT_PULLUP).</text>
-<text x="112" y="1081.25" font-size="14" fill="#16181d" text-anchor="start">A 5 V encoder needs open-collector outputs pulled up to 3.3 V, or a level shifter.</text>
+<rect x="96" y="1000" width="1448" height="112" rx="10" fill="#fff8e1" stroke="#e9c46a" stroke-width="1"/>
+<text x="112" y="1022.75" font-size="14" fill="#16181d" text-anchor="start" font-weight="700">Before wiring</text>
+<text x="112" y="1041.75" font-size="14" fill="#16181d" text-anchor="start">The V2 schematic numbers the 2×16 header columns the other way round from Waveshare's pinout picture, so follow the GPIO names on the silkscreen.</text>
+<text x="112" y="1060.75" font-size="14" fill="#16181d" text-anchor="start">Buttons and switches are active-low: one side to the GPIO, the other to GND (firmware uses INPUT_PULLUP).</text>
+<text x="112" y="1079.75" font-size="14" fill="#16181d" text-anchor="start">A 5 V encoder needs open-collector outputs pulled up to 3.3 V, or a level shifter.</text>
+<text x="112" y="1098.75" font-size="14" fill="#16181d" text-anchor="start">GPIO43 is the S3's boot-log TX, so it is the pendant's TX to the helper, never an input. The C5 prints its boot log on D6, so the pendant skips bytes until a frame header.</text>
+<rect x="96" y="1124" width="714" height="296" rx="10" fill="#fff" stroke="#5e35b1" stroke-width="2"/>
+<text x="112" y="1154.5" font-size="14" fill="#16181d" text-anchor="start" font-weight="700">Seeed Studio XIAO ESP32-C5: specs</text>
+<text x="112" y="1176.5" font-size="14" fill="#16181d" text-anchor="start">ESP32-C5, single-core 32-bit RISC-V at 240 MHz</text>
+<text x="112" y="1198.5" font-size="14" fill="#16181d" text-anchor="start">8 MB flash, 8 MB PSRAM, 384 KB SRAM</text>
+<text x="112" y="1220.5" font-size="14" fill="#16181d" text-anchor="start">Dual-band Wi-Fi 6, 2.4 GHz and 5 GHz (802.11 a/b/g/n/ac/ax), Bluetooth 5 LE</text>
+<text x="112" y="1242.5" font-size="14" fill="#16181d" text-anchor="start">Antenna: u.FL socket only (U.FL-R-SMT1). Fit the antenna before power-up.</text>
+<text x="112" y="1264.5" font-size="14" fill="#16181d" text-anchor="start">USB-C · 21 × 17.8 mm · reset and boot buttons</text>
+<text x="112" y="1286.5" font-size="14" fill="#16181d" text-anchor="start">LiPo charging (SGM40567), battery ADC on GPIO6, enabled by GPIO26</text>
+<text x="112" y="1308.5" font-size="14" fill="#16181d" text-anchor="start">1 × I²C, 1 × SPI, 2 × UART, 11 GPIO, 5 ADC</text>
+<text x="112" y="1330.5" font-size="14" fill="#16181d" text-anchor="start">Arduino-ESP32 core 3.3.5 or later (board XIAO_ESP32C5):</text>
+<text x="112" y="1352.5" font-size="14" fill="#16181d" text-anchor="start">separate firmware from the pendant</text>
+<text x="112" y="1374.5" font-size="14" fill="#4a4f5a" text-anchor="start">Use: joins the camera Wi-Fi on 5 GHz and forwards JPEG frames.</text>
+<text x="112" y="1396.5" font-size="14" fill="#4a4f5a" text-anchor="start">The pendant's own radio keeps ESP-NOW on 2.4 GHz.</text>
+<rect x="830" y="1124" width="714" height="296" rx="10" fill="#fff" stroke="#c9ced8" stroke-width="1"/>
+<text x="846" y="1154.5" font-size="14" fill="#16181d" text-anchor="start" font-weight="700">XIAO ESP32-C5: pads</text>
+<text x="846" y="1176.5" font-size="14" fill="#16181d" text-anchor="start">D0 GPIO1 (ADC) · D1 GPIO0 · D2 GPIO25 · D3 GPIO7</text>
+<text x="846" y="1198.5" font-size="14" fill="#16181d" text-anchor="start">D4 GPIO23 SDA · D5 GPIO24 SCL</text>
+<text x="846" y="1220.5" font-size="14" fill="#16181d" text-anchor="start">D6 GPIO11 TX · D7 GPIO12 RX (used: link to the pendant)</text>
+<text x="846" y="1242.5" font-size="14" fill="#16181d" text-anchor="start">D8 GPIO8 SCK · D9 GPIO9 MISO · D10 GPIO10 MOSI</text>
+<text x="846" y="1264.5" font-size="14" fill="#16181d" text-anchor="start">5V (VBUS in/out) · 3V3 (out) · GND</text>
+<text x="846" y="1286.5" font-size="14" fill="#16181d" text-anchor="start">Back pads: JTAG MTMS 2, MTDI 3, MTCK 4, MTDO 5</text>
+<text x="846" y="1308.5" font-size="14" fill="#16181d" text-anchor="start">On the board: boot button GPIO28, user LED GPIO27,</text>
+<text x="846" y="1330.5" font-size="14" fill="#16181d" text-anchor="start">battery ADC GPIO6, ADC enable GPIO26</text>
+<text x="846" y="1352.5" font-size="14" fill="#4a4f5a" text-anchor="start">Place its antenna away from the S3's antenna, at right angles to it.</text>
+<text x="846" y="1374.5" font-size="14" fill="#4a4f5a" text-anchor="start">Wi-Fi peaks draw several hundred mA: don't feed it from the S3 board's 3V3 pin.</text>
 </svg>

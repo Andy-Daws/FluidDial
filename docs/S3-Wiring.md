@@ -2,7 +2,7 @@
 
 Planned wiring for the port to the **Waveshare ESP32-S3-Touch-LCD-3.5B** (SKU 31137, 8 MB PSRAM, 320×480). There is no board yet, so check every pin against the real board before soldering.
 
-<img src="images/s3Wiring.svg" alt="ESP32-S3 pendant wiring: encoder, buttons, rotary push, lockout switch and FluidNC UART to the Waveshare ESP32-S3-Touch-LCD-3.5B header">
+<img src="images/s3Wiring.svg" alt="ESP32-S3 pendant wiring: encoder, buttons, rotary push, lockout switch, FluidNC UART and the XIAO ESP32-C5 camera helper to the Waveshare ESP32-S3-Touch-LCD-3.5B header">
 
 ## Pin map
 
@@ -19,8 +19,10 @@ Planned wiring for the port to the **Waveshare ESP32-S3-Touch-LCD-3.5B** (SKU 31
 | FluidNC UART, pendant RX ← FluidNC TX | 18 (UART1) | 1 (UART0) |
 | Encoder supply (3.3 V encoder only) | 3V3 | 3V3 |
 | Ground: encoder 0 V, button and switch commons, FluidNC GND | GND | GND |
+| Camera helper, pendant RX ← XIAO D6 TX (GPIO11) | 38 | — |
+| Camera helper, pendant TX → XIAO D7 RX (GPIO12) | 43 | — |
 
-- **Spare:** GPIO38 and GPIO43, kept for a camera Wi-Fi helper board (ESP32-C3 or C6) on a second UART at 2 to 4 Mbaud.
+- **Camera helper (optional, not fitted yet):** GPIO38 and GPIO43 go to a Seeed Studio XIAO ESP32-C5 on a second UART at 2 to 4 Mbaud. See [Camera Wi-Fi helper](#camera-wi-fi-helper-xiao-esp32-c5).
 - **Don't use:** GPIO45 and GPIO46 are strapping pins; leave them unconnected.
 - The FluidNC UART runs at 1,000,000 baud (`FNC_BAUD`) and is only needed in wired mode, not with ESP-NOW. On the S3, UART1 leaves the USB port free for flashing and debug output.
 
@@ -42,3 +44,33 @@ Planned wiring for the port to the **Waveshare ESP32-S3-Touch-LCD-3.5B** (SKU 31
 - Buttons and switches are active-low: one side to the GPIO, the other to GND. The firmware uses `INPUT_PULLUP`.
 - The GPIOs are 3.3 V only. A 5 V encoder needs open-collector outputs pulled up to 3.3 V, or a level shifter.
 - The board is powered by USB-C or its battery (AXP2101 charger).
+- GPIO43 is the S3's boot-log TX pin, so it is only ever an output: the pendant's TX to the helper.
+
+## Camera Wi-Fi helper: XIAO ESP32-C5
+
+An optional second board inside the pendant. It joins the camera's Wi-Fi on 5 GHz, reads the camera's MJPEG stream and passes the JPEG frames to the S3 over the UART above; the S3 decodes and draws them. The S3's own radio stays on ESP-NOW at 2.4 GHz, so the two links don't share a band. Specs are from Seeed's wiki.
+
+| | XIAO ESP32-C5 |
+|---|---|
+| Chip | ESP32-C5, single-core 32-bit RISC-V at 240 MHz |
+| Memory | 8 MB flash, 8 MB PSRAM, 384 KB SRAM |
+| Radio | Dual-band Wi-Fi 6, 2.4 GHz and 5 GHz (802.11 a/b/g/n/ac/ax), Bluetooth 5 LE |
+| Antenna | u.FL socket only (U.FL-R-SMT1), no antenna on the board |
+| Size, USB | 21 × 17.8 mm, USB-C, reset and boot buttons |
+| Battery | LiPo charging (SGM40567); battery ADC on GPIO6, enabled by GPIO26 |
+| Interfaces | 1 × I²C, 1 × SPI, 2 × UART, 11 GPIO, 5 ADC |
+| Software | Arduino-ESP32 core 3.3.5 or later (board `XIAO_ESP32C5`): its own firmware, separate from FluidDial |
+
+| XIAO pad | GPIO | Use |
+|---|---|---|
+| D6 | 11 | UART TX → pendant GPIO38 |
+| D7 | 12 | UART RX ← pendant GPIO43 |
+| 5V | VBUS | Power in, from the pendant's 5 V rail |
+| GND | | Common ground |
+| D0–D5, D8–D10 | 1, 0, 25, 7, 23, 24, 8, 9, 10 | Free (D4/D5 = I²C, D8–D10 = SPI) |
+| Back pads | MTMS 2, MTDI 3, MTCK 4, MTDO 5 | JTAG |
+| On the board | 28 boot button, 27 user LED, 6 battery ADC, 26 ADC enable | Not on the edge pads |
+
+- Plug in its antenna before powering it: it has no antenna of its own. Place the antenna away from the S3's antenna and at right angles to it.
+- Power it from a 5 V rail, not the S3 board's 3V3 pin: Wi-Fi peaks draw several hundred mA. Check which header pin of the 3.5B carries 5 V when the board arrives.
+- The C5 prints its boot log on D6, so the pendant firmware must skip bytes until it sees a frame header.
