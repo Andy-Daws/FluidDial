@@ -259,7 +259,7 @@ Opened by Setup on the Plasma screen in Idle. It lists the plasma settings.
 | Cut Height | 0.01 mm to 5 mm, 0.01 mm a click | Default 1.5 mm. Also measured while the torch cuts with Z Axis enabled, if in range |
 | Z Axis | Enabled / Disabled | A powered Z: Homing, parking, Backup and Simulate follow it |
 | Z Jog | Enabled / Disabled | Shows or hides Z on the Jog screen. Needs Z Axis: disabling Z Axis also disables Z Jog, and Z Jog is greyed (and skipped) on the list until Z Axis is enabled again; it then stays Disabled until you enable it |
-| Frame Speed | File, or 250 to 2500 mm/min (10 to 100 in/min), 50 mm/min (2 in/min) a click | The speed Framing traces at. **File** (the default) uses the file's highest cutting feed. A program's header does not change it |
+| Frame Speed | File, or 250 to 2500 mm/min (10 to 100 in/min), 50 mm/min (2 in/min) a click | The speed Framing traces at. **File** (the default) uses the file's highest cutting feed, up to 100 in/min. A program's header does not change it |
 
 <img src="docs/images/plasmaSetupScene.png" width="240" alt="Plasma Setup list of settings with Back, Next and Select">
 
@@ -334,7 +334,7 @@ Traces the outline of a part with the torch off, so you can check it fits the sh
 - **Centre: Rect / Cont** (the boxed one is used; a press swaps them, and the choice is saved):
   - **RECTangle** traces the box round all the cutting moves.
   - **CONTour** traces the part's outer cut (the cut whose box is the whole part's, lead-in included). If there is no such cut, it traces the outline round all the cuts (the convex hull), and the size shows "(hull)".
-- **Frame feed:** **Frame Speed** on Plasma Setup. With Frame Speed set to **File** (the default), the highest feed (F) of the file's cutting moves, or 1000 mm/min if the file gives none. The hand wheel does nothing here until the frame is running.
+- **Frame feed:** **Frame Speed** on Plasma Setup. With Frame Speed set to **File** (the default), the highest feed (F) of the file's cutting moves, up to 2540 mm/min (100 in/min), or 1000 mm/min if the file gives none. The hand wheel does nothing here until the frame is running.
 - **Green: Run** (FluidNC Idle, no job running) traces the frame. Every move is a G1 at the frame feed, in the file's units and work coordinate system (for example `G20 G90 G94 G54` first for an inch file), ending back at the first point. **Z never moves** and no torch command is sent: the frame runs at the torch's present height, so raise the torch clear of the sheet first.
 - While tracing, the buttons and the hand wheel work as on the Simulate screen:
   - **Red: Abort** (left) holds the motion, then resets once the table has stopped, so there is no alarm. The physical red button resets at once, as everywhere.

@@ -806,12 +806,14 @@ private:
     }
 
     // The frame feed (100%), mm/min: Frame Speed on Plasma Setup, or with
-    // "File" there, the file's highest cutting feed (DEFAULT_FEED_MM if none)
+    // "File" there, the file's highest cutting feed (DEFAULT_FEED_MM if none),
+    // at most FRAME_SPEED_MAX_MM (100 in/min) as Frame Speed itself
     float frame_feed_mm() {
         if (frame_speed_mm_min > 0) {
             return (float)frame_speed_mm_min;
         }
-        return _max_feed_mm > 0 ? _max_feed_mm : DEFAULT_FEED_MM;
+        float f = _max_feed_mm > 0 ? _max_feed_mm : DEFAULT_FEED_MM;
+        return f > FRAME_SPEED_MAX_MM ? (float)FRAME_SPEED_MAX_MM : f;
     }
 
 
