@@ -2,23 +2,22 @@
 
 Planned wiring for the port to the **Waveshare ESP32-S3-Touch-LCD-3.5B** (SKU 31137, 8 MB PSRAM, 320×480). There is no board yet, so check every pin against the real board before soldering.
 
-<img src="images/s3Wiring.svg" alt="ESP32-S3 pendant wiring: encoder, buttons, rotary push, lockout switch, FluidNC UART and the XIAO ESP32-C5 camera helper to the Waveshare ESP32-S3-Touch-LCD-3.5B header">
+<img src="images/s3Wiring.svg" alt="ESP32-S3 pendant wiring: EN11 hand-wheel encoder and its push switch, the three P9 buttons, lockout switch, FluidNC UART and the XIAO ESP32-C5 camera helper to the Waveshare ESP32-S3-Touch-LCD-3.5B header">
 
 ## Pin map
 
 | Function | S3 GPIO | CYD GPIO (capacitive) |
 |---|---|---|
-| Hand-wheel encoder A | 47 | 22 |
-| Hand-wheel encoder B | 48 | 21 |
+| Hand-wheel encoder (EN11) A | 47 | 22 |
+| Hand-wheel encoder (EN11) B | 48 | 21 |
 | Red (left) button | 39 | 4 |
 | Blue (centre) button | 40 | 17 |
 | Yellow (right) button | 41 | 16 |
-| Rotary push button | 42 (internal pull-up) | 35 (needs an external pull-up) |
+| Rotary push button (the EN11's push switch) | 42 (internal pull-up) | 35 (needs an external pull-up) |
 | Lockout switch | 21 | 34 |
 | FluidNC UART, pendant TX → FluidNC RX | 17 (UART1) | 3 (UART0) |
 | FluidNC UART, pendant RX ← FluidNC TX | 18 (UART1) | 1 (UART0) |
-| Encoder supply (3.3 V encoder only) | 3V3 | 3V3 |
-| Ground: encoder 0 V, button and switch commons, FluidNC GND | GND | GND |
+| Ground: encoder common (C), push switch, buttons, lockout switch, FluidNC GND | GND | GND |
 | Camera helper, pendant RX ← XIAO D6 TX (GPIO11) | 38 | — |
 | Camera helper, pendant TX → XIAO D7 RX (GPIO12) | 43 | — |
 
@@ -57,7 +56,7 @@ Planned wiring for the port to the **Waveshare ESP32-S3-Touch-LCD-3.5B** (SKU 31
 
 - The V2 schematic numbers the 2×16 female header columns the other way round from Waveshare's pinout picture. Follow the GPIO names on the silkscreen, not the header pin numbers.
 - Buttons and switches are active-low: one side to the GPIO, the other to GND. The firmware uses `INPUT_PULLUP`.
-- The GPIOs are 3.3 V only. A 5 V encoder needs open-collector outputs pulled up to 3.3 V, or a level shifter.
+- The EN11's contacts are passive, so it needs no supply wire: the firmware's pull-ups on A, B and the push switch do the rest. The GPIOs are 3.3 V only, so don't connect any of them to 5 V.
 - The board is powered by USB-C or its battery (AXP2101 charger).
 - GPIO43 is the S3's boot-log TX pin, so it is only ever an output: the pendant's TX to the helper.
 

@@ -41,9 +41,6 @@
 <path d="M619 752 l-12 -6 v12 z" fill="#6d4c41"/>
 <rect x="632" y="738" width="96" height="28" rx="6" fill="#e9c46a" stroke="none" stroke-width="1"/>
 <text x="680" y="757" font-size="13" fill="#16181d" text-anchor="middle" font-weight="700">GPIO21</text>
-<line x1="396" y1="848" x2="619" y2="848" stroke="#e65100" stroke-width="3" stroke-linecap="round"/>
-<rect x="632" y="834" width="96" height="28" rx="6" fill="#ffb07a" stroke="none" stroke-width="1"/>
-<text x="680" y="853" font-size="13" fill="#16181d" text-anchor="middle" font-weight="700">3V3</text>
 <line x1="396" y1="912" x2="619" y2="912" stroke="#16181d" stroke-width="3" stroke-linecap="round"/>
 <rect x="632" y="898" width="96" height="28" rx="6" fill="#d9dce2" stroke="none" stroke-width="1"/>
 <text x="680" y="917" font-size="13" fill="#16181d" text-anchor="middle" font-weight="700">GND</text>
@@ -71,28 +68,27 @@
 <rect x="872" y="658" width="96" height="26" rx="6" fill="#5b6b63" stroke="none" stroke-width="1"/>
 <text x="920" y="676" font-size="13" fill="#e3e8e5" text-anchor="middle" font-weight="700">GPIO46</text>
 <rect x="96" y="224" width="300" height="128" rx="10" fill="#fff" stroke="#c9ced8" stroke-width="1"/>
-<text x="112" y="263.0" font-size="15" fill="#16181d" text-anchor="start" font-weight="700">Hand-wheel encoder</text>
-<text x="112" y="283.0" font-size="15" fill="#2e7d32" text-anchor="start">A → GPIO47</text>
-<text x="112" y="303.0" font-size="15" fill="#6a1b9a" text-anchor="start">B → GPIO48</text>
-<text x="112" y="323.0" font-size="15" fill="#16181d" text-anchor="start">Outputs must be 3.3 V at the pins</text>
+<text x="112" y="253.0" font-size="15" fill="#16181d" text-anchor="start" font-weight="700">Hand-wheel encoder</text>
+<text x="112" y="273.0" font-size="15" fill="#16181d" text-anchor="start">TT EN11-HSM1BF20 · 20 detents</text>
+<text x="112" y="293.0" font-size="15" fill="#2e7d32" text-anchor="start">A → GPIO47</text>
+<text x="112" y="313.0" font-size="15" fill="#6a1b9a" text-anchor="start">B → GPIO48</text>
+<text x="112" y="333.0" font-size="15" fill="#16181d" text-anchor="start">Common (C) → GND</text>
 <rect x="96" y="410" width="300" height="44" rx="10" fill="#fdecec" stroke="#d32f2f" stroke-width="2"/>
-<text x="112" y="437.0" font-size="15" fill="#16181d" text-anchor="start" font-weight="700">Red button (left)</text>
+<text x="112" y="437.0" font-size="15" fill="#16181d" text-anchor="start" font-weight="700">Red button (left) · P9-211121</text>
 <rect x="96" y="474" width="300" height="44" rx="10" fill="#e8effc" stroke="#1e63d6" stroke-width="2"/>
-<text x="112" y="501.0" font-size="15" fill="#16181d" text-anchor="start" font-weight="700">Blue button (centre)</text>
+<text x="112" y="501.0" font-size="15" fill="#16181d" text-anchor="start" font-weight="700">Blue button (centre) · P9-111126</text>
 <rect x="96" y="538" width="300" height="44" rx="10" fill="#fff6d6" stroke="#b38600" stroke-width="2"/>
-<text x="112" y="565.0" font-size="15" fill="#16181d" text-anchor="start" font-weight="700">Yellow button (right)</text>
+<text x="112" y="565.0" font-size="15" fill="#16181d" text-anchor="start" font-weight="700">Yellow button (right) · P9-111124</text>
 <rect x="96" y="628" width="300" height="56" rx="10" fill="#fff" stroke="#00838f" stroke-width="2"/>
 <text x="112" y="651.0" font-size="15" fill="#16181d" text-anchor="start" font-weight="700">Rotary push button</text>
-<text x="112" y="671.0" font-size="15" fill="#16181d" text-anchor="start">Internal pull-up</text>
+<text x="112" y="671.0" font-size="15" fill="#16181d" text-anchor="start">EN11 push switch, other side to GND</text>
 <rect x="96" y="724" width="300" height="56" rx="10" fill="#fff" stroke="#6d4c41" stroke-width="2"/>
 <text x="112" y="747.0" font-size="15" fill="#16181d" text-anchor="start" font-weight="700">Lockout switch</text>
 <text x="112" y="767.0" font-size="15" fill="#16181d" text-anchor="start">Was GPIO34 on the CYD</text>
-<rect x="96" y="820" width="300" height="56" rx="10" fill="#fff1e6" stroke="#e65100" stroke-width="2"/>
-<text x="112" y="843.0" font-size="15" fill="#16181d" text-anchor="start" font-weight="700">Encoder supply</text>
-<text x="112" y="863.0" font-size="15" fill="#16181d" text-anchor="start">Only for a 3.3 V encoder</text>
-<rect x="96" y="884" width="300" height="56" rx="10" fill="#eceef2" stroke="#16181d" stroke-width="2"/>
-<text x="112" y="907.0" font-size="15" fill="#16181d" text-anchor="start" font-weight="700">GND</text>
-<text x="112" y="927.0" font-size="15" fill="#16181d" text-anchor="start">Encoder 0 V, button and switch commons</text>
+<rect x="96" y="864" width="300" height="96" rx="10" fill="#eceef2" stroke="#16181d" stroke-width="2"/>
+<text x="112" y="897.0" font-size="15" fill="#16181d" text-anchor="start" font-weight="700">GND</text>
+<text x="112" y="917.0" font-size="15" fill="#16181d" text-anchor="start">Encoder common, push switch,</text>
+<text x="112" y="937.0" font-size="15" fill="#16181d" text-anchor="start">buttons and lockout switch</text>
 <rect x="1204" y="224" width="340" height="184" rx="10" fill="#fff" stroke="#c9ced8" stroke-width="1"/>
 <text x="1220" y="271.0" font-size="15" fill="#16181d" text-anchor="start" font-weight="700">FluidNC controller, wired UART</text>
 <text x="1220" y="291.0" font-size="15" fill="#c2185b" text-anchor="start">Pendant TX 17 → FluidNC RX</text>
@@ -124,7 +120,7 @@
 <text x="112" y="1022.75" font-size="14" fill="#16181d" text-anchor="start" font-weight="700">Before wiring</text>
 <text x="112" y="1041.75" font-size="14" fill="#16181d" text-anchor="start">The V2 schematic numbers the 2×16 header columns the other way round from Waveshare's pinout picture, so follow the GPIO names on the silkscreen.</text>
 <text x="112" y="1060.75" font-size="14" fill="#16181d" text-anchor="start">Buttons and switches are active-low: one side to the GPIO, the other to GND (firmware uses INPUT_PULLUP).</text>
-<text x="112" y="1079.75" font-size="14" fill="#16181d" text-anchor="start">A 5 V encoder needs open-collector outputs pulled up to 3.3 V, or a level shifter.</text>
+<text x="112" y="1079.75" font-size="14" fill="#16181d" text-anchor="start">The EN11's contacts are passive: it needs no supply wire, and the firmware's pull-ups on A, B and the push switch do the rest.</text>
 <text x="112" y="1098.75" font-size="14" fill="#16181d" text-anchor="start">GPIO43 is the S3's boot-log TX, so it is the pendant's TX to the helper, never an input. The C5 prints its boot log on D6, so the pendant skips bytes until a frame header.</text>
 <rect x="96" y="1124" width="714" height="296" rx="10" fill="#fff" stroke="#5e35b1" stroke-width="2"/>
 <text x="112" y="1154.5" font-size="14" fill="#16181d" text-anchor="start" font-weight="700">Seeed Studio XIAO ESP32-C5: specs</text>
