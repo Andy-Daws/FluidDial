@@ -4,6 +4,8 @@
 
 This is a fork of [FluidDial](https://github.com/bdring/FluidDial), changed to drive a FluidNC **plasma table**. It runs on the **ESP32-2432S028 "Cheap Yellow Display" (CYD)** only. For the hardware itself, see the wiki page for the [CYD Dial Pendant](http://wiki.fluidnc.com/en/hardware/official/CYD_Dial_Pendant).
 
+**ESP32-S3 port (this branch, in progress):** a port to the Waveshare ESP32-S3-Touch-LCD-3.5B is planned. For its wiring diagram and pin map, see **[docs/S3-Wiring.md](docs/S3-Wiring.md)**.
+
 ## Overview
 
 - **Board:** CYD with resistive (XPT2046) or capacitive (CST816S) touch. The pendant detects which one it has.
