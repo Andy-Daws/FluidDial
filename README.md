@@ -43,7 +43,7 @@ GitHub Actions (`.github/workflows/installer.yml`) rebuilds and publishes the in
 
 On first boot the pendant shows the **Connection Mode** screen. Tap **Wired** or **ESP-NOW**. The choice is saved.
 
-<img src="docs/images/connectionModeScene.jpg" width="240" alt="Connection Mode selection screen">
+<img src="docs/images/connectionModeScene.png" width="240" alt="Connection Mode screen: Wired and ESP-NOW, with Select">
 
 - **Wired:**
   - The pendant talks to FluidNC over UART0. Pendant RX is GPIO 1 and pendant TX is GPIO 3, at 1,000,000 baud.
@@ -97,7 +97,7 @@ On the main menu, which has no on-screen buttons, the push button opens the high
 
 Shown at startup with the firmware version.
 
-<img src="docs/images/splashScene.jpg" width="240" alt="Splash screen with the FluidDial logo and version">
+<img src="docs/images/splashScene.png" width="240" alt="Splash screen with the FluidDial logo and version">
 
 ### Main Menu
 
@@ -187,7 +187,7 @@ The Preview's buttons:
 
 If the machine is in Alarm, the Preview says so ("Clear it to preview"), and Back still works.
 
-<img src="docs/images/filesScene.png" width="240" alt="Files scene with Test.gcode selected"> <img src="docs/images/previewScene.png" width="240" alt="Preview of Test.gcode: loading bar at 100%, Loaded: 437 lines, Back, Simulate and Run"> <img src="docs/images/confirmDeleteScene.png" width="240" alt="Delete file? confirmation for Test.gcode, with a red No and a green Yes">
+<img src="docs/images/filesScene.png" width="240" alt="Files scene with Test selected, Back, Delete and Load"> <img src="docs/images/previewScene.png" width="240" alt="Preview of Test.gcode: loading bar at 100%, Loaded: 437 lines, Back, Simulate and Run"> <img src="docs/images/confirmDeleteScene.png" width="240" alt="Delete file? confirmation for Test.gcode, with a red No and a green Yes">
 
 ### Simulate
 
@@ -271,7 +271,7 @@ On a setting's screen:
 
 On the **Z Axis** screen the buttons match the Plasma Setup list instead: **Next** (orange) moves the highlight, and **Select** (green) saves the highlighted choice and returns to the list. **Back** returns without the change.
 
-<img src="docs/images/pierceHeightScene.png" width="240" alt="Pierce Height setting screen"> <img src="docs/images/torchModeScene.png" width="240" alt="Torch Mode setting screen: Relay, On / Off, PWM, Plasma Spindle"> <img src="docs/images/frameSpeedScene.png" width="240" alt="Frame Speed setting screen: 2540mm/min, 50mm/min a click, File or 250 to 2540mm/min">
+<img src="docs/images/pierceHeightScene.png" width="240" alt="Pierce Height setting screen: 3.13mm, 0.01mm a click, 3mm to 10mm"> <img src="docs/images/torchModeScene.png" width="240" alt="Torch Mode setting screen: Relay, On / Off, PWM, Plasma Spindle"> <img src="docs/images/frameSpeedScene.png" width="240" alt="Frame Speed setting screen: 2540mm/min, 50mm/min a click, File or 250 to 2540mm/min">
 
 Values are shown in the units chosen on the Status screen and are always stored in mm. They are saved on the pendant and survive a restart.
 

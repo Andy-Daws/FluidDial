@@ -46,7 +46,7 @@ This feature was added in response to user interest in a simpler, potentially mo
 1. On first boot (or from Connection Settings), select **ESP-NOW** as the connection mode.
 1. Leave FluidDial on the **ESP-NOW Pairing** screen.
 
-<img src="images/espNowPairingScene.jpg" width="240" alt="FluidDial waiting for the FluidNC ESP-NOW pairing command">
+<img src="images/espNowPairingScene.png" width="240" alt="FluidDial ESP-NOW Pairing screen: Waiting, run $espnow/pair in FluidNC, Back">
 
 4. Open a pairing window on FluidNC using one of these methods:
    - In a FluidNC terminal, run `$espnow/pair`.
@@ -58,9 +58,9 @@ This feature was added in response to user interest in a simpler, potentially mo
 
 ## Pairing multiple machines
 
-FluidDial can save profiles for multiple FluidNC machines. Open **Connection Settings > Machines** to select an existing machine, choose **Pair New** to add another one, or use **Forget** to delete the selected profile from the pendant.
+FluidDial can save profiles for multiple FluidNC machines. Open **Connection Settings > Pair'd** (the ESP-NOW Machines list) to select an existing machine, choose **Pair New** to add another one, or use **Forget** to delete the selected profile from the pendant.
 
-<img src="images/espNowMachineScene.jpg" width="480" alt="FluidDial ESP-NOW machine list with Use and Forget controls">
+<img src="images/espNowMachineScene.png" width="240" alt="FluidDial ESP-NOW machine list: one saved machine and Pair New, with Back, Forget and Use">
 
 FluidNC also stores its own list of paired pendants. FigUI can list and remove individual pendants or **Unpair All** from **Settings > ESP-NOW**. The equivalent FluidNC terminal commands are:
 
