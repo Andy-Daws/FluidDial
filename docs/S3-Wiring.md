@@ -26,6 +26,20 @@ Planned wiring for the port to the **Waveshare ESP32-S3-Touch-LCD-3.5B** (SKU 31
 - **Don't use:** GPIO45 and GPIO46 are strapping pins; leave them unconnected.
 - The FluidNC UART runs at 1,000,000 baud (`FNC_BAUD`) and is only needed in wired mode, not with ESP-NOW. On the S3, UART1 leaves the USB port free for flashing and debug output.
 
+## Parts list
+
+| Part | Part number | Description | Wired to |
+|---|---|---|---|
+| Rotary encoder with push switch | TT Electronics (BI Technologies) EN11-HSM1BF20 | 11 mm mechanical incremental encoder, 2-bit Gray code. Top adjust, with push switch, threaded bushing (hex nut and washer included). 20 detents, 20 pulses per revolution. 7 mm bushing, 20 mm flatted shaft. Rated 5 V DC / 10 mA; IP65. | A → GPIO47, B → GPIO48, common → GND. Switch → GPIO42 and GND. |
+| Red (left) button | OTTO Controls P9-211121 | P9 sealed pushbutton, momentary. Raised dome, threaded case, standard finish. Solder terminals. N.O., standard snap action. Black case, red button. | GPIO39 and GND |
+| Blue (centre) button | OTTO Controls P9-111126 | P9 sealed pushbutton, momentary. Flush dome, threaded case, standard finish. Solder terminals. N.O., standard snap action. Black case, blue button. | GPIO40 and GND |
+| Yellow (right) button | OTTO Controls P9-111124 | P9 sealed pushbutton, momentary. Flush dome, threaded case, standard finish. Solder terminals. N.O., standard snap action. Black case, yellow button. | GPIO41 and GND |
+| Encoder knob | 450-7032 | Knob for the encoder's 20 mm flatted shaft. Maker and size to be added. | — |
+
+- **Encoder:** its contacts are passive, so it needs no supply. The firmware sets the A and B pins to `INPUT_PULLUP`, and the switch pin uses an internal pull-up. TT's datasheet shows a recommended filter circuit for the outputs; add it if the count jumps.
+- **Buttons:** the P9 is sealed to IP64 as ordered. A `W` on the end of the part number (for example P9-111126W) is the watertight IP68S / IP69K version with a panel gasket.
+- **P9 part numbers**, digit by digit: button and case style (1 flush dome, 2 raised dome, both threaded case), terminals (1 solder), circuit (1 N.O.), action (1 standard snap action), case colour (2 black), button colour (1 red, 4 yellow, 6 blue).
+
 ## Pins the board already uses
 
 | Function | GPIO |
