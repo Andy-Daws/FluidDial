@@ -4,7 +4,7 @@ ESP-NOW is a new, optional connection mode for FluidDial that lets the pendant c
 
 Pairing uses P-256 elliptic-curve key exchange and authenticated messages to establish a unique encrypted ESP-NOW key for each pendant and controller.
 
-> **Flash the firmware:** Use the **[ESP-NOW Preview Installer](https://figamore.github.io/FluidDial)** to flash this experimental build onto your M5Dial or CYD pendant, as well as your FluidNC ESP32.
+> **Flash the firmware:** flash the pendant (CYD) with this fork's **[web installer](https://andy-daws.github.io/FluidDial/)**; ESP-NOW is built in. FluidNC needs its own ESP-NOW build: see [Requirements](#requirements).
 
 ## Contents
 
@@ -42,7 +42,7 @@ This feature was added in response to user interest in a simpler, potentially mo
 
 ## Pairing steps
 
-1. Flash the [ESP-NOW preview firmware](https://figamore.github.io/FluidDial) onto your pendant.
+1. Flash the pendant with this fork's [web installer](https://andy-daws.github.io/FluidDial/), and FluidNC with the ESP-NOW build in [Requirements](#requirements).
 1. On first boot (or from Connection Settings), select **ESP-NOW** as the connection mode.
 1. Leave FluidDial on the **ESP-NOW Pairing** screen.
 
