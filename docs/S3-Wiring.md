@@ -34,9 +34,10 @@ Planned wiring for the port to the **Waveshare ESP32-S3-Touch-LCD-3.5B** (SKU 31
 | Red (left) button | OTTO Controls P9-211121 | P9 sealed pushbutton, momentary. Raised dome, threaded case, standard finish. Solder terminals. N.O., standard snap action. Black case, red button. | GPIO39 and GND |
 | Blue (centre) button | OTTO Controls P9-111126 | P9 sealed pushbutton, momentary. Flush dome, threaded case, standard finish. Solder terminals. N.O., standard snap action. Black case, blue button. | GPIO40 and GND |
 | Yellow (right) button | OTTO Controls P9-111124 | P9 sealed pushbutton, momentary. Flush dome, threaded case, standard finish. Solder terminals. N.O., standard snap action. Black case, yellow button. | GPIO41 and GND |
-| Encoder knob | 450-7032 | Knob for the encoder's 20 mm flatted shaft. Maker and size to be added. | — |
+| Encoder knob | Eagle Plastic Devices 450-7032 (Mouser number) | Black aluminium knob, 0.87" (about 22 mm) diameter, ribbed grip, 1/4" (6.35 mm) bore. | Encoder shaft |
 
 - **Encoder:** its contacts are passive, so it needs no supply. The firmware sets the A and B pins to `INPUT_PULLUP`, and the switch pin uses an internal pull-up. TT's datasheet shows a recommended filter circuit for the outputs; add it if the count jumps.
+- **Knob fit:** the knob's bore is 1/4" (6.35 mm). EN11 shafts are normally 6 mm, so check the shaft size on TT's drawing. On a 6 mm flatted shaft the knob will sit slightly off-centre: tighten its set screw onto the flat, add a thin sleeve, or choose a 6 mm bore knob. Check whether a set screw comes with it.
 - **Buttons:** the P9 is sealed to IP64 as ordered. A `W` on the end of the part number (for example P9-111126W) is the watertight IP68S / IP69K version with a panel gasket.
 - **P9 part numbers**, digit by digit: button and case style (1 flush dome, 2 raised dome, both threaded case), terminals (1 solder), circuit (1 N.O.), action (1 standard snap action), case colour (2 black), button colour (1 red, 4 yellow, 6 blue).
 
