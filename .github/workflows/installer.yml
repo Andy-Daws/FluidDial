@@ -5,6 +5,9 @@ name: Web installer (GitHub Pages)
 # browser installer page (installer/index.html, ESP Web Tools) to GitHub Pages.
 # The README is published with it as a web page, at /readme/
 # (tools/readme_page.py), so README changes publish too.
+# The ESP32-S3 port's page, at /s3/, is docs/S3-Wiring.md from the s3-35b
+# branch. Pushing s3-35b doesn't run this workflow: to publish its changes,
+# run it from the Actions tab (Run workflow, on Version_3).
 #
 # One-time setup on github.com:
 #   Settings -> Pages -> Build and deployment -> Source: GitHub Actions
@@ -74,6 +77,10 @@ jobs:
           EOF
           cat _site/manifest.json
           python tools/readme_page.py _site/readme
+          git worktree add --detach "$RUNNER_TEMP/s3" origin/s3-35b
+          python tools/readme_page.py _site/s3 --root "$RUNNER_TEMP/s3" \
+            --src docs/S3-Wiring.md --branch s3-35b \
+            --note 'The ESP32-S3 port is in progress on the <a href="https://github.com/Andy-Daws/FluidDial/tree/s3-35b">s3-35b branch</a>. For the current CYD pendant, see the <a href="../readme/">README</a> and the <a href="../">web installer</a>.'
           ls -l _site
 
       - uses: actions/configure-pages@v5
