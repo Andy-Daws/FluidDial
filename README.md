@@ -24,7 +24,8 @@ Wi-Fi (WebSocket), its captive-portal setup and Wi-Fi OTA updates were removed b
   - a job screen with the toolpath, Abort, Speed and Pause;
   - pause with a Z lift and torch relight;
   - **Backup**, which restarts a paused cut from an earlier line.
-- **Plasma Setup:** pierce height, torch delay, torch mode, cut height, Z Axis, Z Jog and frame speed. These are saved on the pendant, and a program's header can override the first four for that job.
+- **Plasma Setup:** pierce height, torch delay, torch mode, cut height, Z Axis, Z Jog, frame speed and THC. These are saved on the pendant, and a program's header can override the first four for that job.
+- **THC** (in progress): screens for a torch height controller, [SmartTHC](https://github.com/guiguijke/SmartTHC) ported to an ESP32 with its own ESP-NOW radio. The THC screen shows its running values, and THC Setup edits its settings. The ESP-NOW link to the THC is not written yet.
 - **Pendant SD card** (optional): holds a copy of the loaded file. This means there is no file-size limit for the running-code display, and Simulate reads the copy.
 - **Battery indicator** (experimental, `CYD_BATTERY_ADC`): the voltage is shown on the Settings screen.
 - **Power off:** hold the red button for 5 s. The pendant goes into deep sleep, and a press of the red button wakes it.
@@ -104,17 +105,17 @@ Shown at startup with the firmware version.
 Icons are arranged in a circle, with the plasma logo in the centre, which opens the Plasma screen.
 
 - Tap an icon to open it.
-- Or turn the hand wheel to move the white highlight round the ring and onto the centre logo, then press the hand-wheel push button to open the highlighted item. The push button is on GPIO 35 of the capacitive CYD and needs an external pull-up.
+- Or turn the hand wheel to move the orange ring round the icons and onto the centre logo, then press the hand-wheel push button to open the highlighted item. The push button is on GPIO 35 of the capacitive CYD and needs an external pull-up.
 
 The machine state is shown in the strip below the menu. There are no on-screen buttons here.
 
-The **G-Code** icon (right) opens the G-Code screen, and the **Framing** icon (top right) opens Framing. Simulate is opened from a file's Preview.
+The **G-Code** icon (right) opens the G-Code screen, and the **Framing** icon (top right) opens Framing. The **THC** icon (left) opens the THC screen; it is greyed out unless **THC** is Enabled on Plasma Setup. Simulate is opened from a file's Preview.
 
-<img src="docs/images/mainScene.png" width="240" alt="Main menu: eight icons, including G-Code, Framing and Spare, in a ring around the plasma logo, with the machine state below">
+<img src="docs/images/mainScene.png" width="240" alt="Main menu: eight icons, including G-Code, Framing and THC, in a ring around the plasma logo, Status ringed in orange, with the machine state below">
 
 ### Status
 
-Shows the machine state, the X/Y/Z work positions and a job progress bar (0%–100%).
+Shows the machine state, the X/Y/Z work positions and a job progress bar. On every progress bar, the left label is 0% and the right label shows the job's actual percentage.
 
 - **Purple:** Back.
 - **Green:** Enable, which clears an alarm.
@@ -216,7 +217,7 @@ The dry run also stops on Alarm, on the red Reset button, on an error reply to a
 
 A dry run is only as safe as the file: a torch fired any other way, such as a digital output (M62/M64) or a macro, is not removed.
 
-<img src="docs/images/simulateScene.png" width="240" alt="Simulate running: progress bar, toolpath with the green torch dot, Abort, Speed 100% and Pause">
+<img src="docs/images/simulateScene.png" width="240" alt="Simulate running at 32%: progress bar, toolpath with the green torch dot, Abort, Speed 100% and Pause">
 
 ### Plasma
 
@@ -241,7 +242,7 @@ While a pause parks the torch, the status shows **Parking**, then **Paused**, th
 - Resume (or yellow again): Z goes back to the pierce height, the torch is relit, the pendant waits for the torch delay, then Z goes down to the cut height and the job carries on.
 - While paused, the centre button becomes **Backup**.
 
-<img src="docs/images/plasmaScene.png" width="240" alt="Plasma screen running Test.gcode: progress bar, toolpath, Abort, Speed and Pause"> <img src="docs/images/plasmaPausedScene.png" width="240" alt="Plasma screen paused: Paused, Abort, Backup and Resume">
+<img src="docs/images/plasmaScene.png" width="240" alt="Plasma screen running Test.gcode at 60%: progress bar, toolpath with the green torch dot, Abort, Speed and Pause"> <img src="docs/images/plasmaPausedScene.png" width="240" alt="Plasma screen paused at 97%: Paused, toolpath, Abort, Backup and Resume">
 
 ### Plasma Setup
 
@@ -260,6 +261,7 @@ Opened by Setup on the Plasma screen in Idle. It lists the plasma settings.
 | Z Axis | Enabled / Disabled | A powered Z: Homing, parking, Backup and Simulate follow it |
 | Z Jog | Enabled / Disabled | Shows or hides Z on the Jog screen. Needs Z Axis: disabling Z Axis also disables Z Jog, and Z Jog is greyed (and skipped) on the list until Z Axis is enabled again; it then stays Disabled until you enable it |
 | Frame Speed | File, or 250 to 2540 mm/min (10 to 100 in/min), 50 mm/min (2 in/min) a click, with 2540 (100 in/min) as the top mm step | The speed Framing traces at. **File** (the default) uses the file's highest cutting feed, up to 100 in/min. A program's header does not change it |
+| THC | Enabled / Disabled | Whether a torch height controller is fitted. Disabled (the default) greys out the THC icon on the main menu |
 
 <img src="docs/images/plasmaSetupScene.png" width="240" alt="Plasma Setup list of settings with Back, Next and Select">
 
@@ -269,7 +271,7 @@ On a setting's screen:
 - **Back** (purple) returns to the list without the change.
 - **Exit** (red) goes to the main menu without the change.
 
-On the **Z Axis** screen the buttons match the Plasma Setup list instead: **Next** (orange) moves the highlight, and **Select** (green) saves the highlighted choice and returns to the list. **Back** returns without the change.
+On the **Z Axis** and **THC** screens the buttons match the Plasma Setup list instead: **Next** (orange) moves the highlight, and **Select** (green) saves the highlighted choice and returns to the list. **Back** returns without the change.
 
 <img src="docs/images/pierceHeightScene.png" width="240" alt="Pierce Height setting screen: 3.13mm, 0.01mm a click, 3mm to 10mm"> <img src="docs/images/torchModeScene.png" width="240" alt="Torch Mode setting screen: Relay, On / Off, PWM, Plasma Spindle"> <img src="docs/images/frameSpeedScene.png" width="240" alt="Frame Speed setting screen: 2540mm/min, 50mm/min a click, File or 250 to 2540mm/min">
 
@@ -348,11 +350,40 @@ Traces the outline of a part with the torch off, so you can check it fits the sh
 
 <img src="docs/images/framingFilesScene.png" width="240" alt="Framing file list with Test selected, Back, Next and Load"> <img src="docs/images/framingScene.png" width="240" alt="Framing RECTangle preview of Test: 70.0mm x 45.9mm, Back, Rect / Cont and Run"> <img src="docs/images/framingContScene.png" width="240" alt="Framing CONTour preview of Test: the part's outer cut">
 
-### Spare
+### THC
 
-Opened by the blue Spare icon on the main menu. A placeholder for a future function, with Back on purple.
+Opened by the **THC** icon on the main menu (Plasma Setup > THC must be Enabled). It is the Plasma screen, with the same status, progress bar, buttons and hand wheel (Abort, Speed, Pause, Backup while paused), but in place of the toolpath it lists the torch height controller's running values, most important first:
 
-<img src="docs/images/spareScene.png" width="240" alt="Spare placeholder scene">
+| Line | Shows |
+|---|---|
+| Arc Voltage | The measured arc voltage: green within 2 V of the set voltage, yellow otherwise |
+| Set Voltage | The target voltage in use (the THC Setup value while there is no link) |
+| State | Active (green), waiting or holding the height (yellow, for example Anti-Dive or Slow: Hold), Fault (red), Idle or Off |
+| Z Correction | How far the THC has moved Z from the cut height |
+| Speed | The X/Y speed: yellow below the speed threshold, where the THC holds the height |
+| THC Link | OK (green), or No link (red) when no report has come for 1 s |
+
+The THC is a separate board: [SmartTHC](https://github.com/guiguijke/SmartTHC) ported to an ESP32 (the SmartTHC-ESP32 fork), on FluidNC's ESP-NOW channel. The pendant's side of that link is not written yet, so the values show "--" and **No link** for now. In Idle, the orange **Setup** (centre) opens THC Setup.
+
+<img src="docs/images/thcScene.png" width="240" alt="THC screen in Idle: Arc Voltage, Set Voltage 110.0V, State, Z Correction, Speed, THC Link No link; Back, Setup and Pause">
+
+### THC Setup
+
+Lists SmartTHC's seven settings and works like Plasma Setup: the hand wheel or **Next** moves the highlight, **Select** opens a setting, and **Back** returns to THC. On a setting's screen the hand wheel changes the value (looping round at each end), **Enter** (green) saves it, **Back** returns without the change, and **Exit** (red) goes to the main menu without the change.
+
+| Setting | Range | Default |
+|---|---|---|
+| Set Voltage | 50 V to 200 V, 1 V a click | 110 V |
+| V Correction | 0.50 to 2.00, 0.01 a click | 1.00 |
+| Cut Speed | 100 to 10000 mm/min, 100 mm/min a click (5 to 390 in/min, 5 in/min a click) | 1300 mm/min |
+| Speed Thresh | 0% to 100% of the cut speed, 10% a click | 80% |
+| PID Kp | 0 to 1500, 1 a click | 30 |
+| PID Ki | 0 to 50, 0.5 a click | 7.5 |
+| PID Kd | 0 to 100, 0.5 a click | 2.0 |
+
+The ranges, steps and defaults are SmartTHC's. The values are saved on the pendant; they will be sent to the THC once the link exists. The THC keeps its own saved copy, so it also works without the pendant.
+
+<img src="docs/images/thcSetupScene.png" width="240" alt="THC Setup list: Set Voltage 110V, V Correction 1.00, Cut Speed 1300mm/m, Speed Thresh 80%, PID Kp 30, Ki 7.5, Kd 2.0; Back, Next and Select"> <img src="docs/images/thcSetVoltageScene.png" width="240" alt="Set Voltage setting screen: 110V, 1V a click, 50V to 200V">
 
 ---
 
@@ -365,7 +396,8 @@ This firmware is licensed under the GNU GPL v3 (see [LICENSE](LICENSE)). It buil
 - [FigUI](https://github.com/figamore/FigUI) by Figamore (GPLv3): the Framing screen follows its Frame feature (`src/lib/gcodeOutline.ts`): cutting moves only, sampled arcs, and RECTangle / CONTour with a convex-hull fallback. The pendant code is a new implementation for the ESP32 (`src/FramingScene.cpp`).
 - [dJOS1475/FluidDial-CYD](https://github.com/dJOS1475/FluidDial-CYD): the red-button power off (deep sleep) was ported from it, and the Wi-Fi removal followed its v2.2.0.
 - [LovyanGFX](https://github.com/lovyan03/LovyanGFX) for the display and touch drivers, and [ESP Web Tools](https://esphome.github.io/esp-web-tools/) for the web installer.
-- G-Code icon (`data/gcodetp.png`): [G-code icon vector image](https://www.freepik.com/premium-vector/g-code-icon-vector-image-can-be-used-3d-printing_229407047.htm) from Freepik, resized for the pendant.
+- [SmartTHC](https://github.com/guiguijke/SmartTHC) by guiguijke (GPLv3): the torch height controller the THC screens are for; THC Setup uses its settings, ranges, steps and defaults.
+- G-Code icon (`data/gcodetp.png`): [G-code icon vector image](https://www.freepik.com/premium-vector/g-code-icon-vector-image-can-be-used-3d-printing_229407047.htm) from Freepik, resized for the pendant and redrawn as a plain circle.
 
 ---
 
