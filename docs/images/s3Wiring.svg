@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1640" height="1160" viewBox="0 0 1640 1160" font-family="Inter, Segoe UI, Arial, Helvetica, sans-serif">
+<rect x="0" y="0" width="1640" height="1160" rx="0" fill="#f4f5f7" stroke="none" stroke-width="1"/>
+<text x="96" y="72" font-size="34" fill="#16181d" text-anchor="start" font-weight="700">ESP32-S3 pendant wiring</text>
+<text x="96" y="108" font-size="16" fill="#4a4f5a" text-anchor="start">Waveshare ESP32-S3-Touch-LCD-3.5B (SKU 31137). Planned pin map for the FluidDial port: no board yet, so check every pin against the board before soldering.</text>
+<rect x="620" y="144" width="360" height="816" rx="14" fill="#1f4d3a" stroke="#143326" stroke-width="2"/>
+<text x="800" y="172" font-size="15" fill="#fff" text-anchor="middle" font-weight="700">Waveshare ESP32-S3-Touch-LCD-3.5B</text>
+<text x="800" y="192" font-size="15" fill="#fff" text-anchor="middle">SKU 31137 · 8 MB PSRAM · 320×480</text>
+<text x="800" y="394" font-size="13" fill="#cfe3d8" text-anchor="middle">2×16 header</text>
+<text x="800" y="412" font-size="13" fill="#cfe3d8" text-anchor="middle"></text>
+<text x="800" y="430" font-size="13" fill="#cfe3d8" text-anchor="middle">Wire by the GPIO</text>
+<text x="800" y="448" font-size="13" fill="#cfe3d8" text-anchor="middle">silkscreen, not the</text>
+<text x="800" y="466" font-size="13" fill="#cfe3d8" text-anchor="middle">header pin numbers</text>
+<text x="800" y="814" font-size="13" fill="#cfe3d8" text-anchor="middle">Powered by USB-C</text>
+<text x="800" y="832" font-size="13" fill="#cfe3d8" text-anchor="middle">or the battery</text>
+<text x="800" y="850" font-size="13" fill="#cfe3d8" text-anchor="middle">(AXP2101)</text>
+<line x1="396" y1="256" x2="619" y2="256" stroke="#2e7d32" stroke-width="3" stroke-linecap="round"/>
+<path d="M619 256 l-12 -6 v12 z" fill="#2e7d32"/>
+<rect x="632" y="242" width="96" height="28" rx="6" fill="#e9c46a" stroke="none" stroke-width="1"/>
+<text x="680" y="261" font-size="13" fill="#16181d" text-anchor="middle" font-weight="700">GPIO47</text>
+<line x1="396" y1="320" x2="619" y2="320" stroke="#6a1b9a" stroke-width="3" stroke-linecap="round"/>
+<path d="M619 320 l-12 -6 v12 z" fill="#6a1b9a"/>
+<rect x="632" y="306" width="96" height="28" rx="6" fill="#e9c46a" stroke="none" stroke-width="1"/>
+<text x="680" y="325" font-size="13" fill="#16181d" text-anchor="middle" font-weight="700">GPIO48</text>
+<line x1="396" y1="432" x2="619" y2="432" stroke="#d32f2f" stroke-width="3" stroke-linecap="round"/>
+<path d="M619 432 l-12 -6 v12 z" fill="#d32f2f"/>
+<rect x="632" y="418" width="96" height="28" rx="6" fill="#e9c46a" stroke="none" stroke-width="1"/>
+<text x="680" y="437" font-size="13" fill="#16181d" text-anchor="middle" font-weight="700">GPIO39</text>
+<line x1="396" y1="496" x2="619" y2="496" stroke="#1e63d6" stroke-width="3" stroke-linecap="round"/>
+<path d="M619 496 l-12 -6 v12 z" fill="#1e63d6"/>
+<rect x="632" y="482" width="96" height="28" rx="6" fill="#e9c46a" stroke="none" stroke-width="1"/>
+<text x="680" y="501" font-size="13" fill="#16181d" text-anchor="middle" font-weight="700">GPIO40</text>
+<line x1="396" y1="560" x2="619" y2="560" stroke="#b38600" stroke-width="3" stroke-linecap="round"/>
+<path d="M619 560 l-12 -6 v12 z" fill="#b38600"/>
+<rect x="632" y="546" width="96" height="28" rx="6" fill="#e9c46a" stroke="none" stroke-width="1"/>
+<text x="680" y="565" font-size="13" fill="#16181d" text-anchor="middle" font-weight="700">GPIO41</text>
+<line x1="396" y1="656" x2="619" y2="656" stroke="#00838f" stroke-width="3" stroke-linecap="round"/>
+<path d="M619 656 l-12 -6 v12 z" fill="#00838f"/>
+<rect x="632" y="642" width="96" height="28" rx="6" fill="#e9c46a" stroke="none" stroke-width="1"/>
+<text x="680" y="661" font-size="13" fill="#16181d" text-anchor="middle" font-weight="700">GPIO42</text>
+<line x1="396" y1="752" x2="619" y2="752" stroke="#6d4c41" stroke-width="3" stroke-linecap="round"/>
+<path d="M619 752 l-12 -6 v12 z" fill="#6d4c41"/>
+<rect x="632" y="738" width="96" height="28" rx="6" fill="#e9c46a" stroke="none" stroke-width="1"/>
+<text x="680" y="757" font-size="13" fill="#16181d" text-anchor="middle" font-weight="700">GPIO21</text>
+<line x1="396" y1="848" x2="619" y2="848" stroke="#e65100" stroke-width="3" stroke-linecap="round"/>
+<rect x="632" y="834" width="96" height="28" rx="6" fill="#ffb07a" stroke="none" stroke-width="1"/>
+<text x="680" y="853" font-size="13" fill="#16181d" text-anchor="middle" font-weight="700">3V3</text>
+<line x1="396" y1="912" x2="619" y2="912" stroke="#16181d" stroke-width="3" stroke-linecap="round"/>
+<rect x="632" y="898" width="96" height="28" rx="6" fill="#d9dce2" stroke="none" stroke-width="1"/>
+<text x="680" y="917" font-size="13" fill="#16181d" text-anchor="middle" font-weight="700">GND</text>
+<line x1="980" y1="256" x2="1203" y2="256" stroke="#c2185b" stroke-width="3" stroke-linecap="round"/>
+<path d="M1203 256 l-12 -6 v12 z" fill="#c2185b"/>
+<rect x="872" y="242" width="96" height="28" rx="6" fill="#e9c46a" stroke="none" stroke-width="1"/>
+<text x="920" y="261" font-size="13" fill="#16181d" text-anchor="middle" font-weight="700">GPIO17 TX</text>
+<line x1="981" y1="320" x2="1204" y2="320" stroke="#1565c0" stroke-width="3" stroke-linecap="round"/>
+<path d="M981 320 l12 -6 v12 z" fill="#1565c0"/>
+<rect x="872" y="306" width="96" height="28" rx="6" fill="#e9c46a" stroke="none" stroke-width="1"/>
+<text x="920" y="325" font-size="13" fill="#16181d" text-anchor="middle" font-weight="700">GPIO18 RX</text>
+<line x1="980" y1="384" x2="1204" y2="384" stroke="#16181d" stroke-width="3" stroke-linecap="round"/>
+<rect x="872" y="370" width="96" height="28" rx="6" fill="#d9dce2" stroke="none" stroke-width="1"/>
+<text x="920" y="389" font-size="13" fill="#16181d" text-anchor="middle" font-weight="700">GND</text>
+<line x1="980" y1="496" x2="1204" y2="496" stroke="#8a8f99" stroke-width="3" stroke-linecap="round" stroke-dasharray="8 8"/>
+<rect x="872" y="482" width="96" height="28" rx="6" fill="#f4f5f7" stroke="#8a8f99" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="920" y="501" font-size="13" fill="#4a4f5a" text-anchor="middle" font-weight="700">GPIO38</text>
+<line x1="980" y1="560" x2="1204" y2="560" stroke="#8a8f99" stroke-width="3" stroke-linecap="round" stroke-dasharray="8 8"/>
+<rect x="872" y="546" width="96" height="28" rx="6" fill="#f4f5f7" stroke="#8a8f99" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="920" y="565" font-size="13" fill="#4a4f5a" text-anchor="middle" font-weight="700">GPIO43</text>
+<rect x="872" y="628" width="96" height="26" rx="6" fill="#5b6b63" stroke="none" stroke-width="1"/>
+<text x="920" y="646" font-size="13" fill="#e3e8e5" text-anchor="middle" font-weight="700">GPIO45</text>
+<rect x="872" y="658" width="96" height="26" rx="6" fill="#5b6b63" stroke="none" stroke-width="1"/>
+<text x="920" y="676" font-size="13" fill="#e3e8e5" text-anchor="middle" font-weight="700">GPIO46</text>
+<rect x="96" y="224" width="300" height="128" rx="10" fill="#fff" stroke="#c9ced8" stroke-width="1"/>
+<text x="112" y="263.0" font-size="15" fill="#16181d" text-anchor="start" font-weight="700">Hand-wheel encoder</text>
+<text x="112" y="283.0" font-size="15" fill="#2e7d32" text-anchor="start">A → GPIO47</text>
+<text x="112" y="303.0" font-size="15" fill="#6a1b9a" text-anchor="start">B → GPIO48</text>
+<text x="112" y="323.0" font-size="15" fill="#16181d" text-anchor="start">Outputs must be 3.3 V at the pins</text>
+<rect x="96" y="410" width="300" height="44" rx="10" fill="#fdecec" stroke="#d32f2f" stroke-width="2"/>
+<text x="112" y="437.0" font-size="15" fill="#16181d" text-anchor="start" font-weight="700">Red button (left)</text>
+<rect x="96" y="474" width="300" height="44" rx="10" fill="#e8effc" stroke="#1e63d6" stroke-width="2"/>
+<text x="112" y="501.0" font-size="15" fill="#16181d" text-anchor="start" font-weight="700">Blue button (centre)</text>
+<rect x="96" y="538" width="300" height="44" rx="10" fill="#fff6d6" stroke="#b38600" stroke-width="2"/>
+<text x="112" y="565.0" font-size="15" fill="#16181d" text-anchor="start" font-weight="700">Yellow button (right)</text>
+<rect x="96" y="628" width="300" height="56" rx="10" fill="#fff" stroke="#00838f" stroke-width="2"/>
+<text x="112" y="651.0" font-size="15" fill="#16181d" text-anchor="start" font-weight="700">Rotary push button</text>
+<text x="112" y="671.0" font-size="15" fill="#16181d" text-anchor="start">Internal pull-up</text>
+<rect x="96" y="724" width="300" height="56" rx="10" fill="#fff" stroke="#6d4c41" stroke-width="2"/>
+<text x="112" y="747.0" font-size="15" fill="#16181d" text-anchor="start" font-weight="700">Lockout switch</text>
+<text x="112" y="767.0" font-size="15" fill="#16181d" text-anchor="start">Was GPIO34 on the CYD</text>
+<rect x="96" y="820" width="300" height="56" rx="10" fill="#fff1e6" stroke="#e65100" stroke-width="2"/>
+<text x="112" y="843.0" font-size="15" fill="#16181d" text-anchor="start" font-weight="700">Encoder supply</text>
+<text x="112" y="863.0" font-size="15" fill="#16181d" text-anchor="start">Only for a 3.3 V encoder</text>
+<rect x="96" y="884" width="300" height="56" rx="10" fill="#eceef2" stroke="#16181d" stroke-width="2"/>
+<text x="112" y="907.0" font-size="15" fill="#16181d" text-anchor="start" font-weight="700">GND</text>
+<text x="112" y="927.0" font-size="15" fill="#16181d" text-anchor="start">Encoder 0 V, button and switch commons</text>
+<rect x="1204" y="224" width="340" height="184" rx="10" fill="#fff" stroke="#c9ced8" stroke-width="1"/>
+<text x="1220" y="271.0" font-size="15" fill="#16181d" text-anchor="start" font-weight="700">FluidNC controller, wired UART</text>
+<text x="1220" y="291.0" font-size="15" fill="#c2185b" text-anchor="start">Pendant TX 17 → FluidNC RX</text>
+<text x="1220" y="311.0" font-size="15" fill="#1565c0" text-anchor="start">Pendant RX 18 ← FluidNC TX</text>
+<text x="1220" y="331.0" font-size="15" fill="#16181d" text-anchor="start">Common GND</text>
+<text x="1220" y="351.0" font-size="15" fill="#16181d" text-anchor="start">UART1 at 1,000,000 baud.</text>
+<text x="1220" y="371.0" font-size="15" fill="#16181d" text-anchor="start">Not needed when using ESP-NOW.</text>
+<rect x="1204" y="464" width="340" height="128" rx="10" fill="#f4f5f7" stroke="#8a8f99" stroke-width="2" stroke-dasharray="8 6"/>
+<text x="1220" y="503.0" font-size="15" fill="#16181d" text-anchor="start" font-weight="700">Spare: GPIO38 and GPIO43</text>
+<text x="1220" y="523.0" font-size="15" fill="#16181d" text-anchor="start">Kept for the camera Wi-Fi helper</text>
+<text x="1220" y="543.0" font-size="15" fill="#16181d" text-anchor="start">(C3 or C6) on a second UART at</text>
+<text x="1220" y="563.0" font-size="15" fill="#16181d" text-anchor="start">2 to 4 Mbaud. Not fitted yet.</text>
+<rect x="1204" y="628" width="340" height="56" rx="10" fill="#e3e6ea" stroke="#9aa1ad" stroke-width="1"/>
+<text x="1220" y="651.0" font-size="15" fill="#16181d" text-anchor="start" font-weight="700">GPIO45, GPIO46</text>
+<text x="1220" y="671.0" font-size="15" fill="#16181d" text-anchor="start">Strapping pins: leave unconnected</text>
+<rect x="1204" y="712" width="340" height="248" rx="10" fill="#fff" stroke="#c9ced8" stroke-width="1"/>
+<text x="1220" y="741.0" font-size="14" fill="#16181d" text-anchor="start" font-weight="700">Used on the board, not free</text>
+<text x="1220" y="761.0" font-size="14" fill="#16181d" text-anchor="start">LCD QSPI: GPIO1 to 5, CS 12</text>
+<text x="1220" y="781.0" font-size="14" fill="#16181d" text-anchor="start">Backlight: GPIO6</text>
+<text x="1220" y="801.0" font-size="14" fill="#16181d" text-anchor="start">I²C SCL 7 / SDA 8: touch, TCA9554,</text>
+<text x="1220" y="821.0" font-size="14" fill="#16181d" text-anchor="start">AXP2101, RTC, IMU, audio codec</text>
+<text x="1220" y="841.0" font-size="14" fill="#16181d" text-anchor="start">SD card: CLK 11, CMD 10, D0 9</text>
+<text x="1220" y="861.0" font-size="14" fill="#16181d" text-anchor="start">USB: GPIO19, 20</text>
+<text x="1220" y="881.0" font-size="14" fill="#16181d" text-anchor="start">BOOT: GPIO0</text>
+<text x="1220" y="901.0" font-size="14" fill="#16181d" text-anchor="start">Audio codec MCLK: GPIO44</text>
+<rect x="96" y="1000" width="1448" height="96" rx="10" fill="#fff8e1" stroke="#e9c46a" stroke-width="1"/>
+<text x="112" y="1024.25" font-size="14" fill="#16181d" text-anchor="start" font-weight="700">Before wiring</text>
+<text x="112" y="1043.25" font-size="14" fill="#16181d" text-anchor="start">The V2 schematic numbers the 2×16 header columns the other way round from Waveshare's pinout picture, so follow the GPIO names on the silkscreen.</text>
+<text x="112" y="1062.25" font-size="14" fill="#16181d" text-anchor="start">Buttons and switches are active-low: one side to the GPIO, the other to GND (firmware uses INPUT_PULLUP).</text>
+<text x="112" y="1081.25" font-size="14" fill="#16181d" text-anchor="start">A 5 V encoder needs open-collector outputs pulled up to 3.3 V, or a level shifter.</text>
+</svg>
