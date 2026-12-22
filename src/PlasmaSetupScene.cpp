@@ -90,29 +90,36 @@ namespace {
         return buf;
     }
 
-    // Frame speed in the pendant's units: 50 mm/min steps (250 to 2500), or
-    // 2 in/min steps (10 to 100); position 0 is "File" (stored as 0)
+    // Frame speed in the pendant's units: 50 mm/min steps (250 to 2500, then
+    // FRAME_SPEED_MAX_MM, 2540 = 100 in/min, as the top step), or 2 in/min
+    // steps (10 to 100); position 0 is "File" (stored as 0)
     struct SpeedScale {
         int lo, hi, step;  // in mm/min or in/min
     };
     SpeedScale speed_scale() { return inInches ? SpeedScale { 10, 100, 2 } : SpeedScale { FRAME_SPEED_MIN_MM, 2500, 50 }; }
     int speed_positions() {
         SpeedScale sc = speed_scale();
-        return (sc.hi - sc.lo) / sc.step + 2;  // + File
+        return (sc.hi - sc.lo) / sc.step + 2 + (inInches ? 0 : 1);  // + File (+ 2540 in mm)
     }
     int speed_position(int mm_min) {
         if (mm_min <= 0) {
             return 0;
         }
+        if (!inInches && mm_min > speed_scale().hi) {
+            return speed_positions() - 1;  // the top step, 2540
+        }
         SpeedScale sc = speed_scale();
         float      u  = inInches ? mm_min / 25.4f : (float)mm_min;
         int        k  = (int)lroundf((u - sc.lo) / sc.step);
-        int        n  = speed_positions() - 2;
+        int        n  = (sc.hi - sc.lo) / sc.step;
         return 1 + (k < 0 ? 0 : k > n ? n : k);
     }
     int speed_at(int pos) {  // mm/min, 0 = File
         if (pos <= 0) {
             return 0;
+        }
+        if (!inInches && pos == speed_positions() - 1) {
+            return FRAME_SPEED_MAX_MM;  // the top step, 2540
         }
         SpeedScale sc = speed_scale();
         int        u  = sc.lo + (pos - 1) * sc.step;
@@ -386,7 +393,7 @@ public:
         if (_item == FrameSpeed) {
             centered_text("Turn the knob to adjust", 132, LIGHTGREY, TINY);
             centered_text(inInches ? "2in/min a click" : "50mm/min a click", 152, LIGHTGREY, TINY);
-            centered_text(inInches ? "File, 10 to 100in/min" : "File, 250 to 2500mm/min", 172, LIGHTGREY, TINY);
+            centered_text(inInches ? "File, 10 to 100in/min" : "File, 250 to 2540mm/min", 172, LIGHTGREY, TINY);
             centered_text("File: the file's fastest cut", 192, LIGHTGREY, TINY);
         }
         if (step) {
@@ -509,13 +516,13 @@ public:
                 canvas.fillRoundRect(8, y - PITCH / 2, 224, PITCH, 6, BLUE);
             }
             bool grey = !usable(i);  // Z Jog without Z Axis
-            text(item_name(i), 16, y, grey ? DARKGREY : on ? WHITE : LIGHTGREY, TINY, middle_left);
+            text(item_name(i), 12, y, grey ? DARKGREY : on ? WHITE : LIGHTGREY, TINY, middle_left);
             std::string v = item_value(i);
             size_t      u = v.find("mm/min");
             if (u != std::string::npos) {
                 v.replace(u, 6, "mm/m");  // "Frame Speed  2500mm/min" is too wide for the row
             }
-            text(v.c_str(), 224, y, grey ? DARKGREY : WHITE, TINY, middle_right);
+            text(v.c_str(), 228, y, grey ? DARKGREY : WHITE, TINY, middle_right);
         }
 
         drawButtonLegends("Back", "Select", "Next");

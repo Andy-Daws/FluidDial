@@ -72,7 +72,7 @@ inline bool     cut_height_ok(float mm) { return mm >= CUT_HEIGHT_MIN_MM && mm <
 // Set on Plasma Setup; a program's header does not change it.
 extern int frame_speed_mm_min;
 constexpr int FRAME_SPEED_MIN_MM = 250;    // mm/min (10 in/min in inches)
-constexpr int FRAME_SPEED_MAX_MM = 2540;   // mm/min (100 in/min); the knob stops at 2500 in mm
+constexpr int FRAME_SPEED_MAX_MM = 2540;   // mm/min (100 in/min), the top step in mm and inches
 
 // NVS keys (whole numbers, so no rounding drift):
 //   pierceUm   pierce_height_mm in micrometres

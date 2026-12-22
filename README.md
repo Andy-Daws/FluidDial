@@ -259,7 +259,7 @@ Opened by Setup on the Plasma screen in Idle. It lists the plasma settings.
 | Cut Height | 0.01 mm to 5 mm, 0.01 mm a click | Default 1.5 mm. Also measured while the torch cuts with Z Axis enabled, if in range |
 | Z Axis | Enabled / Disabled | A powered Z: Homing, parking, Backup and Simulate follow it |
 | Z Jog | Enabled / Disabled | Shows or hides Z on the Jog screen. Needs Z Axis: disabling Z Axis also disables Z Jog, and Z Jog is greyed (and skipped) on the list until Z Axis is enabled again; it then stays Disabled until you enable it |
-| Frame Speed | File, or 250 to 2500 mm/min (10 to 100 in/min), 50 mm/min (2 in/min) a click | The speed Framing traces at. **File** (the default) uses the file's highest cutting feed, up to 100 in/min. A program's header does not change it |
+| Frame Speed | File, or 250 to 2540 mm/min (10 to 100 in/min), 50 mm/min (2 in/min) a click, with 2540 (100 in/min) as the top mm step | The speed Framing traces at. **File** (the default) uses the file's highest cutting feed, up to 100 in/min. A program's header does not change it |
 
 <img src="docs/images/plasmaSetupScene.png" width="240" alt="Plasma Setup list of settings with Back, Next and Select">
 
@@ -271,7 +271,7 @@ On a setting's screen:
 
 On the **Z Axis** screen the buttons match the Plasma Setup list instead: **Next** (orange) moves the highlight, and **Select** (green) saves the highlighted choice and returns to the list. **Back** returns without the change.
 
-<img src="docs/images/pierceHeightScene.png" width="240" alt="Pierce Height setting screen"> <img src="docs/images/torchModeScene.png" width="240" alt="Torch Mode setting screen: Relay, On / Off, PWM, Plasma Spindle"> <img src="docs/images/frameSpeedScene.png" width="240" alt="Frame Speed setting screen: 2540mm/min, 50mm/min a click, File or 250 to 2500mm/min">
+<img src="docs/images/pierceHeightScene.png" width="240" alt="Pierce Height setting screen"> <img src="docs/images/torchModeScene.png" width="240" alt="Torch Mode setting screen: Relay, On / Off, PWM, Plasma Spindle"> <img src="docs/images/frameSpeedScene.png" width="240" alt="Frame Speed setting screen: 2540mm/min, 50mm/min a click, File or 250 to 2540mm/min">
 
 Values are shown in the units chosen on the Status screen and are always stored in mm. They are saved on the pendant and survive a restart.
 
