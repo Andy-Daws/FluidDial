@@ -21,6 +21,10 @@
 // Z Jog: Enabled / Disabled, whether the Jog screen shows (and can jog) Z
 // (z_jog_enable, Settings.h).
 //
+// THC: Enabled / Disabled, whether a torch height controller is fitted
+// (thc_enable, Settings.h). Disabled greys out the THC icon on the main
+// menu. Its screen works like Z Axis: centre Next, right Select.
+//
 // Frame Speed: the feed Framing traces at (frame_speed_mm_min,
 // PlasmaSettings.h): "File" (the file's highest cutting feed) or a fixed
 // speed, 50 mm/min (2 in/min) a click; File sits below the lowest speed.
@@ -28,7 +32,7 @@
 #include "Scene.h"
 #include "PlasmaSettings.h"
 #include "GcodeState.h"  // pierce_height_mm
-#include "Settings.h"    // z_home_enable
+#include "Settings.h"    // z_home_enable, z_jog_enable, thc_enable
 #include <string>
 #include <cstdio>
 #include <cmath>
@@ -36,9 +40,9 @@
 extern Scene menuScene;
 
 namespace {
-    enum Item { PierceHeight, TorchDelay, TorchMode, CutHeight, ZAxis, ZJog, FrameSpeed, NUM_ITEMS };
+    enum Item { PierceHeight, TorchDelay, TorchMode, CutHeight, ZAxis, ZJog, FrameSpeed, THC, NUM_ITEMS };
 
-    // Z Axis choices, in list order
+    // Z Axis / Z Jog / THC choices, in list order
     const char* const Z_CHOICES[] = { "Enabled", "Disabled" };
     constexpr int     NUM_Z_CHOICES = 2;
 
@@ -165,6 +169,8 @@ namespace {
                 return "Z Jog";
             case FrameSpeed:
                 return "Frame Speed";
+            case THC:
+                return "THC";
         }
         return "";
     }
@@ -187,6 +193,8 @@ namespace {
                 return Z_CHOICES[z_jog_enable ? 0 : 1];
             case FrameSpeed:
                 return speed_text(frame_speed_mm_min);
+            case THC:
+                return Z_CHOICES[thc_enable ? 0 : 1];
         }
         return "";
     }
@@ -210,7 +218,8 @@ class PlasmaValueScene : public Scene {
                 return (float)(int)torch_spindle;
             case ZAxis:
             case ZJog:
-                return 0;  // changed only by Enter
+            case THC:
+                return 0;  // changed only by Enter / Select
             case FrameSpeed:
                 return (float)frame_speed_mm_min;
             default:
@@ -230,7 +239,8 @@ class PlasmaValueScene : public Scene {
                 break;
             case ZAxis:
             case ZJog:
-                break;  // changed only by Enter
+            case THC:
+                break;  // changed only by Enter / Select
             case FrameSpeed:
                 frame_speed_mm_min = (int)v;
                 break;
@@ -240,13 +250,18 @@ class PlasmaValueScene : public Scene {
         }
     }
 
-    // List screens (Torch Mode, Z Axis): number of lines, the line in use,
-    // and each line's text
-    bool is_z() const { return _item == ZAxis || _item == ZJog; }
+    // List screens (Torch Mode, Z Axis, Z Jog, THC): number of lines, the
+    // line in use, and each line's text
+    bool is_z() const { return _item == ZAxis || _item == ZJog || _item == THC; }
+    // Z Axis and THC: centre Next, right Select (green)
+    bool next_select() const { return _item == ZAxis || _item == THC; }
     bool is_list() const { return _item == TorchMode || is_z(); }
     int  list_count() const { return is_z() ? NUM_Z_CHOICES : NUM_TORCH_SPINDLES; }
     int  list_in_use() const {
-        return _item == ZAxis ? (z_home_enable ? 0 : 1) : _item == ZJog ? (z_jog_enable ? 0 : 1) : (int)torch_spindle;
+        return _item == ZAxis  ? (z_home_enable ? 0 : 1)
+               : _item == ZJog ? (z_jog_enable ? 0 : 1)
+               : _item == THC  ? (thc_enable ? 0 : 1)
+                               : (int)torch_spindle;
     }
     const char* list_text(int i) const { return is_z() ? Z_CHOICES[i] : torch_spindle_label((TorchSpindle)i); }
 
@@ -272,9 +287,9 @@ public:
     // order matches PlasmaSetting), then back to Plasma Setup. Torch Mode:
     // the highlighted type. Z Axis: the highlighted choice (saved in the
     // pendant-wide settings).
-    // Z Axis: centre is Next (moves the highlight), right is Select (below).
+    // Z Axis, THC: centre is Next (moves the highlight), right is Select (below).
     void onDialButtonPress() override {
-        if (_item == ZAxis) {
+        if (next_select()) {
             _mode = (_mode + 1) % list_count();
             reDisplay();
             return;
@@ -305,6 +320,11 @@ public:
             pop_scene();
             return;
         }
+        if (_item == THC) {
+            set_thc_enable(_mode == 0);
+            pop_scene();
+            return;
+        }
         set(_orig);
         activate_at_top_level(&menuScene);
     }
@@ -316,12 +336,13 @@ public:
     //   Torch Delay   0.01 s steps,  0.10 to 0.50 s
     //   Torch Mode    moves the highlight in the list (Enter uses it)
     //   Cut Height    0.01 mm steps, 0.01 to 5.00 mm
-    //   Z Axis        moves the highlight: Enabled / Disabled
+    //   Z Axis, Z Jog, THC  moves the highlight: Enabled / Disabled
     void onEncoder(int delta) override {
         switch (_item) {
             case TorchMode:
             case ZAxis:
-            case ZJog: {
+            case ZJog:
+            case THC: {
                 int n = list_count();
                 _mode = ((_mode + delta) % n + n) % n;
                 break;
@@ -347,10 +368,10 @@ public:
         reDisplay();
     }
 
-    // Centre Enter green, right Exit red (buttons and legends). Z Axis: centre
-    // Next orange, right Select green, as on the Plasma Setup list.
+    // Centre Enter green, right Exit red (buttons and legends). Z Axis, THC:
+    // centre Next orange, right Select green, as on the Plasma Setup list.
     ButtonLook buttonLook(int i) override {
-        if (_item == ZAxis) {
+        if (next_select()) {
             return i == 2 ? ButtonLook::Green : ButtonLook::Normal;
         }
         if (i == 1) {
@@ -406,7 +427,7 @@ public:
             centered_text("loops round at each end", 192, LIGHTGREY, TINY);
         }
 
-        if (_item == ZAxis) {
+        if (next_select()) {
             drawButtonLegends("Back", "Select", "Next");
         } else {
             drawButtonLegends("Back", "Exit", "Enter", GREEN, RED);
@@ -423,16 +444,17 @@ PlasmaValueScene cutHeightScene(CutHeight);
 PlasmaValueScene zAxisScene(ZAxis);
 PlasmaValueScene zJogScene(ZJog);
 PlasmaValueScene frameSpeedScene(FrameSpeed);
+PlasmaValueScene thcEnableScene(THC);
 
 static Scene* const value_scenes[NUM_ITEMS] = { &pierceHeightScene, &torchDelayScene, &torchModeScene, &cutHeightScene,
-                                                &zAxisScene, &zJogScene, &frameSpeedScene };
+                                                &zAxisScene, &zJogScene, &frameSpeedScene, &thcEnableScene };
 
 // ── The list ────────────────────────────────────────────────────────────────
 
 class PlasmaSetupScene : public Scene {
-    static constexpr int TOP     = 72;  // centre of the first visible line
-    static constexpr int PITCH   = 21;  // the highlight's height: all seven settings fit
-    static constexpr int VISIBLE = 7;   // lines that fit above the buttons
+    static constexpr int TOP     = 71;  // centre of the first visible line
+    static constexpr int PITCH   = 19;  // the highlight's height: all eight settings fit
+    static constexpr int VISIBLE = 8;   // lines that fit above the buttons
 
     int _sel   = 0;
     int _first = 0;  // first visible item, when the list is longer than VISIBLE

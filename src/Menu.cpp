@@ -22,12 +22,17 @@ void RoundButton::show(const Point& where) {
 
 // Optimized v1 (no alpha blending, simpler)
 void ImageButton::show(const Point& where) {
+    // Selected: an orange ring (white washed out the light blue icons),
+    // about 4 px wide round the icon. Only a ring: the black disc inside
+    // keeps the icon's own black (transparent) text and lines black.
     if (_highlighted) {
-        drawFilledCircle(where, _radius + 2, _disabled ? DARKGREY : _outline_color);
         Point offsetPoint = where;
-        offsetPoint.x-=1;
-        offsetPoint.y+=1;
-        drawFilledCircle(offsetPoint, _radius + 2, _disabled ? DARKGREY : _outline_color);
+        offsetPoint.x -= 1;
+        offsetPoint.y += 1;
+        drawFilledCircle(where, _radius + 4, _disabled ? DARKGREY : HILITE_ORANGE);
+        drawFilledCircle(offsetPoint, _radius + 4, _disabled ? DARKGREY : HILITE_ORANGE);
+        drawFilledCircle(where, _radius, BLACK);
+        drawFilledCircle(offsetPoint, _radius, BLACK);
     }
     //drawFilledCircle(where, _radius - 1, BLACK);
 
@@ -36,6 +41,11 @@ void ImageButton::show(const Point& where) {
     // (MenuScene::onExit()). It is filled from the .raw file
     // (tools/png2raw.py), which needs no PNG decoder, as a 16-colour sprite
     // (1.8 KB). Black is transparent.
+    // A disabled icon is drawn greyed: its 16 colours turned to dim greys
+    // (black stays black, the transparent colour).
+    if (_img_cache != nullptr && _cache_grey != _disabled) {
+        release();  // enabled or disabled since the copy was made: make it again
+    }
     if (_img_cache == nullptr) {
         _img_cache = _no_copy ? nullptr : loadImageSprite(_filename, ICON_WH, ICON_WH);
         if (_img_cache == nullptr) {
@@ -43,6 +53,15 @@ void ImageButton::show(const Point& where) {
             // Not enough memory for a copy: draw from the file this time
             drawPngFile(_filename, where);
             return;
+        }
+        _cache_grey = _disabled;
+        if (_disabled && _img_cache->getColorDepth() == 4) {
+            auto* pal = _img_cache->getPalette();
+            for (int i = 0; pal != nullptr && i < 16; i++) {
+                int g = (pal[i].r * 30 + pal[i].g * 59 + pal[i].b * 11) / 100;  // brightness
+                g     = g * 45 / 100;                                             // dimmed
+                _img_cache->setPaletteColor(i, g, g, g);
+            }
         }
     }
     Point tp = where.to_display();

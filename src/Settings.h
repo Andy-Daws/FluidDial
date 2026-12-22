@@ -16,6 +16,11 @@ extern bool z_home_enable;
 // and Z Jog is greyed on Plasma Setup until Z Axis is enabled again.
 extern bool z_jog_enable;
 
+// THC enable: whether a torch height controller (SmartTHC-ESP32) is fitted.
+// Default off. Saved as NVS key "thcEnable". Set on Plasma Setup > THC.
+// When off, the THC icon on the main menu is greyed out and does nothing.
+extern bool thc_enable;
+
 // Pendant units: inInches (FluidNCModel.h). Saved as NVS key "unitsInches"
 // (1 = inches, 0 = mm), default mm. Toggled by the orange "mm/in" button on
 // the Status screen, independent of FluidNC's G20/G21.
@@ -24,3 +29,4 @@ void set_pendant_inches(bool inches);  // sets inInches and saves it
 void load_global_settings();
 void set_z_home_enable(bool enable);  // sets the flag and saves it (off also turns Z Jog off)
 void set_z_jog_enable(bool enable);   // sets the flag and saves it
+void set_thc_enable(bool enable);     // sets the flag and saves it

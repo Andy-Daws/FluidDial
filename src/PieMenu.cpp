@@ -19,7 +19,10 @@ void PieMenu::calculatePositions() {
         angle -= dtheta;
     }
 
-    int layout_radius = display_short_side() / 2 - _item_radius - 3;
+    // 6 px clear of the edge: the selected icon's ring (Menu.cpp, 4 px
+    // outside the icon, drawn twice 1 px apart) then fits in the 240 px
+    // drawing area, top and bottom (it was 3: the ring was cut off)
+    int layout_radius = display_short_side() / 2 - _item_radius - 6;
     angle             = 90;
     for (size_t i = 0; i < num_items(); i++) {
         int x, y;

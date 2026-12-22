@@ -2,6 +2,7 @@
 #include "PieMenu.h"
 #include "System.h"
 #include "ConnectionScene.h"
+#include "Settings.h"  // thc_enable
 
 void noop(void* arg) {}
 
@@ -42,7 +43,7 @@ extern Scene multiJogScene;
 extern Scene framingFileScene;  // Framing: its file list first (FramingScene.cpp)
 extern Scene gcodeScene;
 extern Scene statusScene;
-extern Scene spareScene;
+extern Scene thcScene;
 extern Scene plasmaScene;
 
 extern Scene fileSelectScene;
@@ -60,7 +61,8 @@ IB gcodeButton("G-Code", &gcodeScene, "gcodetp.png");
 
 IB filesButton("Files", &fileSelectScene, "filestp.png");
 
-IB spareButton("Spare", &spareScene, "sparetp.png");
+// THC icon: the torch height controller screen (THCScene.cpp, SmartTHC-ESP32)
+IB spareButton("THC", &thcScene, "thctp.png");
 // The Connection Settings scene takes the About button's place
 extern ConnectionScene connectionScene;
 IB setupButton("Settings", &connectionScene, "abouttp.png");
@@ -114,12 +116,12 @@ public:
     }
 
     // Plasma logo in the centre of the ring of icons, in place of the
-    // selected item's name. The PNG is 90x90 (about 1.25x the width of "Status")
+    // selected item's name. The PNG is 81x81 (was 90x90, made 10% smaller)
     // and is kept in a sprite while the menu is open (onExit() gives it
     // back), filled from its .raw file (tools/png2raw.py). Black is the
     // transparent colour, as for the menu icons.
     static constexpr const char* CENTRE_ICON      = "plasmatp.png";
-    static constexpr int         CENTRE_ICON_SIZE = 90;
+    static constexpr int         CENTRE_ICON_SIZE = 81;
     LGFX_Sprite*                 _centre_icon     = nullptr;
 
     void menuBackground() override {
@@ -130,8 +132,10 @@ public:
         background();
         Point c = Point { 0, 0 }.to_display();
         if (_centre_selected) {
-            // White ring round the logo, like a highlighted menu icon
-            drawFilledCircle(c.x, c.y, CENTRE_ICON_SIZE / 2 + 2, WHITE);
+            // Orange ring round the logo, like a highlighted menu icon: the
+            // black disc inside keeps the logo's own black (transparent) parts
+            drawFilledCircle(c.x, c.y, CENTRE_ICON_SIZE / 2 + 5, HILITE_ORANGE);
+            drawFilledCircle(c.x, c.y, CENTRE_ICON_SIZE / 2 + 1, BLACK);
         }
         if (_centre_icon == nullptr) {
             _centre_icon = loadImageSprite(CENTRE_ICON, CENTRE_ICON_SIZE, CENTRE_ICON_SIZE);  // 16-colour, 4 KB
@@ -191,6 +195,10 @@ public:
         // See DISABLE_ICONS_WHEN_DISCONNECTED at the top of this file to reverse.
         enableIcons();
 #endif
+        // THC greyed out unless Plasma Setup > THC is Enabled
+        if (!thc_enable) {
+            spareButton.disable();
+        }
     }
     // Centre (the plasma logo): a tap opens the Plasma scene.
     void onTouchClick() override {

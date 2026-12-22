@@ -13,6 +13,7 @@
 #include "ESPNowPairingScene.h"
 #include "Settings.h"
 #include "PlasmaSettings.h"  // load_plasma_settings()
+#include "THC.h"             // load_thc_settings()
 extern Scene firstBootScene;
 static bool _espnow_started    = false;
 static bool _first_boot_active = false;
@@ -46,6 +47,7 @@ void setup() {
     init_system();
     load_global_settings();  // Settings.h: z_home_enable, ...
     load_plasma_settings();  // PlasmaSettings.h: pierce height, torch delay, ...
+    load_thc_settings();     // THC.h: set voltage, PID, ...
 
     display.setBrightness(brightnessScene.getBrightness());
 

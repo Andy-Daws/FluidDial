@@ -195,9 +195,11 @@ extern const GFXfont* font[];  // Text.cpp
 
 // Job progress bar: grey track, green fill for the percentage FluidNC last
 // reported (empty until it reports one). "0%" is left-justified at the left
-// screen edge and "100%" right-justified at the right edge; the bar fills the
-// space between with the same gap to each label. Labels are stretched 1.5x
-// vertically. y is the top of the bar. Used by Status and Plasma.
+// screen edge; the right label is the percentage the fill shows (0% to 100%),
+// right-justified at the right edge. The bar's width is set by "100%", so it
+// stays put as the number changes, with the same gap to each label. Labels
+// are stretched 1.5x vertically. y is the top of the bar. Used by Status,
+// Plasma, Simulate, Backup, Framing, Preview and Strip Z.
 void drawProgressBar(int y, int percent) {
     static constexpr int   height  = 15;    // was 10
     static constexpr int   margin  = 4;     // screen edge to label
@@ -211,16 +213,21 @@ void drawProgressBar(int y, int percent) {
     int bar_width = bar_right - bar_left;
     int mid_y     = y + height / 2;
 
+    int p   = percent >= 0 ? percent : myPercent;  // default: FluidNC's job %
+    int pct = p < 0 ? 0 : (p > 100 ? 100 : p);
+    char now[8];
+    snprintf(now, sizeof(now), "%d%%", pct);
+
     canvas.setTextSize(1.0f, label_v);
     canvas.setTextColor(LIGHTGREY);
     canvas.setTextDatum(middle_left);
     canvas.drawString("0%", margin, mid_y);
-    canvas.drawString("100%", bar_right + gap, mid_y);
+    canvas.setTextDatum(middle_right);
+    canvas.drawString(now, screen_w - margin, mid_y);
+    canvas.setTextDatum(middle_left);
     canvas.setTextSize(1);  // other drawing assumes unscaled text
 
     drawRect(bar_left, y, bar_width, height, height / 2, LIGHTGREY);
-    int p     = percent >= 0 ? percent : myPercent;  // default: FluidNC's job %
-    int pct   = p < 0 ? 0 : (p > 100 ? 100 : p);
     int width = (bar_width * pct) / 100;
     if (width > 0) {
         drawRect(bar_left, y, width, height, height / 2, GREEN);
