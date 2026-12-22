@@ -106,11 +106,14 @@ void loop() {
     }
     // fnc_poll() takes ONE byte per call, and a transport can receive
     // hundreds of bytes between loops (an ESP-NOW message is up to ~1.9 KB).
-    // Drain up to 64 per loop so the receive buffer cannot overflow and drop
-    // bytes (which would corrupt a JSON reply part-way); stop when it is
-    // empty, so the idle loop stays short (smooth jogging).
+    // Drain all that is waiting (up to the 2 KB receive buffer) so it cannot
+    // overflow and drop bytes (which would corrupt a JSON reply part-way);
+    // stop when it is empty, so the idle loop stays short (smooth jogging).
+    // (It was 64 a loop: with a ~40 ms redraw each loop that is under 2 KB/s,
+    // about what FluidNC sends while a job runs, so status reports queued up
+    // and the screen fell seconds behind the machine.)
     fnc_rx_begin();  // lines sent by the replies' handlers wait for fnc_rx_end()
-    for (int i = 0; i < 64; i++) {
+    for (int i = 0; i < 2048; i++) {
         fnc_poll();
         if (!fnc_rx_waiting()) {
             break;

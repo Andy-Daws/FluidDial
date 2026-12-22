@@ -13,6 +13,7 @@
 TorchSpindle torch_spindle = TorchSpindle::Relay;
 float        torch_delay_s = 0.25f;
 float        cut_height_mm = 1.5f;
+int          frame_speed_mm_min = 0;  // File
 float        wco_mm[6]     = { 0, 0, 0, 0, 0, 0 };
 
 // Parking pull-out distance: larger than any lift, so the lift always ends
@@ -48,6 +49,7 @@ static float        saved_pierce_mm = 3.8f;
 static float        saved_delay_s   = 0.25f;
 static TorchSpindle saved_mode      = TorchSpindle::Relay;
 static float        saved_cut_mm    = 0.0f;
+static int          saved_frame_mm  = 0;
 
 static bool open_plasma_nvs() {
     if (!plasma_nvs) {
@@ -61,6 +63,7 @@ void load_plasma_settings() {
     saved_delay_s   = torch_delay_s;
     saved_mode      = torch_spindle;
     saved_cut_mm    = cut_height_mm;
+    saved_frame_mm  = frame_speed_mm_min;
     if (open_plasma_nvs()) {  // else NVS unavailable: keep the defaults
         int32_t v;
         if (nvs_get_i32(plasma_nvs, "pierceUm", &v) == ESP_OK) {
@@ -75,6 +78,9 @@ void load_plasma_settings() {
         if (nvs_get_i32(plasma_nvs, "cutUm", &v) == ESP_OK && cut_height_ok(v / 1000.0f)) {
             saved_cut_mm = v / 1000.0f;
         }
+        if (nvs_get_i32(plasma_nvs, "frameMm", &v) == ESP_OK && (v == 0 || v >= FRAME_SPEED_MIN_MM)) {
+            saved_frame_mm = v > FRAME_SPEED_MAX_MM ? FRAME_SPEED_MAX_MM : v;  // saved under an older, higher limit
+        }
     }
     use_saved_plasma_settings();
 }
@@ -84,6 +90,7 @@ void use_saved_plasma_settings() {
     torch_delay_s    = saved_delay_s;
     torch_spindle    = saved_mode;
     cut_height_mm    = saved_cut_mm;
+    frame_speed_mm_min = saved_frame_mm;
 }
 
 void save_plasma_setting(PlasmaSetting s) {
@@ -104,6 +111,11 @@ void save_plasma_setting(PlasmaSetting s) {
             saved_mode = torch_spindle;
             key        = "torchMode";
             v          = (int32_t)torch_spindle;
+            break;
+        case PlasmaSetting::FrameSpeed:
+            saved_frame_mm = frame_speed_mm_min;
+            key            = "frameMm";
+            v              = frame_speed_mm_min;
             break;
         default:
             saved_cut_mm = cut_height_mm;

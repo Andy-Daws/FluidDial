@@ -20,6 +20,10 @@
 //
 // Z Jog: Enabled / Disabled, whether the Jog screen shows (and can jog) Z
 // (z_jog_enable, Settings.h).
+//
+// Frame Speed: the feed Framing traces at (frame_speed_mm_min,
+// PlasmaSettings.h): "File" (the file's highest cutting feed) or a fixed
+// speed, 50 mm/min (2 in/min) a click; File sits below the lowest speed.
 
 #include "Scene.h"
 #include "PlasmaSettings.h"
@@ -32,7 +36,7 @@
 extern Scene menuScene;
 
 namespace {
-    enum Item { PierceHeight, TorchDelay, TorchMode, CutHeight, ZAxis, ZJog, NUM_ITEMS };
+    enum Item { PierceHeight, TorchDelay, TorchMode, CutHeight, ZAxis, ZJog, FrameSpeed, NUM_ITEMS };
 
     // Z Axis choices, in list order
     const char* const Z_CHOICES[] = { "Enabled", "Disabled" };
@@ -86,6 +90,47 @@ namespace {
         return buf;
     }
 
+    // Frame speed in the pendant's units: 50 mm/min steps (250 to 2500), or
+    // 2 in/min steps (10 to 100); position 0 is "File" (stored as 0)
+    struct SpeedScale {
+        int lo, hi, step;  // in mm/min or in/min
+    };
+    SpeedScale speed_scale() { return inInches ? SpeedScale { 10, 100, 2 } : SpeedScale { FRAME_SPEED_MIN_MM, 2500, 50 }; }
+    int speed_positions() {
+        SpeedScale sc = speed_scale();
+        return (sc.hi - sc.lo) / sc.step + 2;  // + File
+    }
+    int speed_position(int mm_min) {
+        if (mm_min <= 0) {
+            return 0;
+        }
+        SpeedScale sc = speed_scale();
+        float      u  = inInches ? mm_min / 25.4f : (float)mm_min;
+        int        k  = (int)lroundf((u - sc.lo) / sc.step);
+        int        n  = speed_positions() - 2;
+        return 1 + (k < 0 ? 0 : k > n ? n : k);
+    }
+    int speed_at(int pos) {  // mm/min, 0 = File
+        if (pos <= 0) {
+            return 0;
+        }
+        SpeedScale sc = speed_scale();
+        int        u  = sc.lo + (pos - 1) * sc.step;
+        return inInches ? (int)lroundf(u * 25.4f) : u;
+    }
+    std::string speed_text(int mm_min) {
+        if (mm_min <= 0) {
+            return "File";
+        }
+        char buf[24];
+        if (inInches) {
+            snprintf(buf, sizeof(buf), "%din/min", (int)lroundf(mm_min / 25.4f));
+        } else {
+            snprintf(buf, sizeof(buf), "%dmm/min", mm_min);
+        }
+        return buf;
+    }
+
     // Lengths in the pendant's units: mm to 0.01, inches rounded to 0.001
     std::string length(float mm) {
         char buf[24];
@@ -111,6 +156,8 @@ namespace {
                 return "Z Axis";
             case ZJog:
                 return "Z Jog";
+            case FrameSpeed:
+                return "Frame Speed";
         }
         return "";
     }
@@ -131,6 +178,8 @@ namespace {
                 return Z_CHOICES[z_home_enable ? 0 : 1];
             case ZJog:
                 return Z_CHOICES[z_jog_enable ? 0 : 1];
+            case FrameSpeed:
+                return speed_text(frame_speed_mm_min);
         }
         return "";
     }
@@ -155,6 +204,8 @@ class PlasmaValueScene : public Scene {
             case ZAxis:
             case ZJog:
                 return 0;  // changed only by Enter
+            case FrameSpeed:
+                return (float)frame_speed_mm_min;
             default:
                 return cut_height_mm;
         }
@@ -173,6 +224,9 @@ class PlasmaValueScene : public Scene {
             case ZAxis:
             case ZJog:
                 break;  // changed only by Enter
+            case FrameSpeed:
+                frame_speed_mm_min = (int)v;
+                break;
             default:
                 cut_height_mm = v;
                 break;
@@ -223,10 +277,15 @@ public:
             pop_scene();
             return;
         }
+        if (_item == FrameSpeed) {
+            save_plasma_setting(PlasmaSetting::FrameSpeed);
+            pop_scene();
+            return;
+        }
         if (_item == TorchMode) {
             torch_spindle = (TorchSpindle)_mode;
         }
-        save_plasma_setting((PlasmaSetting)_item);
+        save_plasma_setting((PlasmaSetting)_item);  // (item order matches PlasmaSetting up to Cut Height)
         pop_scene();
     }
 
@@ -269,6 +328,12 @@ public:
             case CutHeight:
                 cut_height_mm = step_length(cut_height_mm, delta, CUT_MIN, CUT_MAX);
                 break;
+            case FrameSpeed: {
+                int n              = speed_positions();
+                int p              = ((speed_position(frame_speed_mm_min) + delta) % n + n) % n;
+                frame_speed_mm_min = speed_at(p);
+                break;
+            }
             default:
                 return;
         }
@@ -318,6 +383,12 @@ public:
         const char* step        = _item == PierceHeight || _item == CutHeight ? length_step
                                   : _item == TorchDelay                     ? "0.01s a click"
                                                                             : nullptr;
+        if (_item == FrameSpeed) {
+            centered_text("Turn the knob to adjust", 132, LIGHTGREY, TINY);
+            centered_text(inInches ? "2in/min a click" : "50mm/min a click", 152, LIGHTGREY, TINY);
+            centered_text(inInches ? "File, 10 to 100in/min" : "File, 250 to 2500mm/min", 172, LIGHTGREY, TINY);
+            centered_text("File: the file's fastest cut", 192, LIGHTGREY, TINY);
+        }
         if (step) {
             std::string range = _item == PierceHeight ? length_range(PIERCE_MIN, PIERCE_MAX)
                                 : _item == CutHeight  ? length_range(CUT_MIN, CUT_MAX)
@@ -344,16 +415,17 @@ PlasmaValueScene torchModeScene(TorchMode);
 PlasmaValueScene cutHeightScene(CutHeight);
 PlasmaValueScene zAxisScene(ZAxis);
 PlasmaValueScene zJogScene(ZJog);
+PlasmaValueScene frameSpeedScene(FrameSpeed);
 
 static Scene* const value_scenes[NUM_ITEMS] = { &pierceHeightScene, &torchDelayScene, &torchModeScene, &cutHeightScene,
-                                                &zAxisScene, &zJogScene };
+                                                &zAxisScene, &zJogScene, &frameSpeedScene };
 
 // ── The list ────────────────────────────────────────────────────────────────
 
 class PlasmaSetupScene : public Scene {
-    static constexpr int TOP     = 74;  // centre of the first visible line
-    static constexpr int PITCH   = 24;  // the highlight's height: all six settings fit
-    static constexpr int VISIBLE = 6;   // lines that fit above the buttons
+    static constexpr int TOP     = 72;  // centre of the first visible line
+    static constexpr int PITCH   = 21;  // the highlight's height: all seven settings fit
+    static constexpr int VISIBLE = 7;   // lines that fit above the buttons
 
     int _sel   = 0;
     int _first = 0;  // first visible item, when the list is longer than VISIBLE
@@ -434,11 +506,16 @@ public:
             int  y  = TOP + (i - _first) * PITCH;
             bool on = i == _sel;
             if (on) {
-                canvas.fillRoundRect(8, y - 12, 224, 24, 6, BLUE);
+                canvas.fillRoundRect(8, y - PITCH / 2, 224, PITCH, 6, BLUE);
             }
             bool grey = !usable(i);  // Z Jog without Z Axis
             text(item_name(i), 16, y, grey ? DARKGREY : on ? WHITE : LIGHTGREY, TINY, middle_left);
-            text(item_value(i).c_str(), 224, y, grey ? DARKGREY : WHITE, TINY, middle_right);
+            std::string v = item_value(i);
+            size_t      u = v.find("mm/min");
+            if (u != std::string::npos) {
+                v.replace(u, 6, "mm/m");  // "Frame Speed  2500mm/min" is too wide for the row
+            }
+            text(v.c_str(), 224, y, grey ? DARKGREY : WHITE, TINY, middle_right);
         }
 
         drawButtonLegends("Back", "Select", "Next");

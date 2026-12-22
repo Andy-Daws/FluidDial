@@ -16,7 +16,7 @@
 //              job's, lead-in included); if there is none, the convex hull of
 //              all the cutting moves
 // Z never moves: the frame is traced at the torch's present height. Every
-// move is a G1 at the frame feed, the highest feed (F) of the file's cutting
+// move is a G1 at the frame feed, Frame Speed on Plasma Setup, or ("File") the highest feed (F) of the file's cutting
 // moves (1000 mm/min if it gives none), in the file's units and work
 // coordinate system, ending back at the first point.
 // No torch command is sent.
@@ -36,6 +36,9 @@
 #include "GcodeState.h"
 #include "GcodeGeom.h"
 #include "Framing.h"
+#include "PlasmaSettings.h"  // frame_speed_mm_min (Plasma Setup)
+
+extern "C" void fnc_putchar(uint8_t ch);  // a frame line, sent without waiting
 #include "NVS.h"
 #include <vector>
 #include <string>
@@ -134,6 +137,19 @@ class FramingScene : public Scene {
 
     // Tracing
     std::vector<Pt> _trace;
+
+    // The dot while tracing: status reports come about every 200 ms and are
+    // already old when they arrive, so between them the dot is moved on
+    // along the frame's route at the frame feed x the speed (prediction).
+    // Each report puts it back on the reported position.
+    static constexpr uint32_t PREDICT_LAG_MS = 100;  // a report's age on arrival (estimate)
+    static constexpr uint32_t PREDICT_MAX_MS = 700;  // never predict further ahead than this
+    static constexpr uint32_t DOT_FRAME_MS   = 80;   // redraw this often while it moves
+    std::vector<Pt> _route;           // where the torch was at Run, then the trace, closed
+    int             _seg      = 0;    // route segment the last report was on (only moves forward)
+    Pt              _rep      = { 0, 0 };  // last reported work position, mm
+    uint32_t        _rep_ms   = 0;    // when it arrived
+    uint32_t        _dot_ms   = 0;    // last redraw for the dot
     int             _send        = 0;  // next line to send: 0 the modes, then each point, then the first again
     int             _total       = 0;
     int             _outstanding = 0;
@@ -148,7 +164,7 @@ class FramingScene : public Scene {
 
     static constexpr int      WINDOW       = 4;
     static constexpr int      RX_BYTES     = 200;
-    static constexpr uint32_t STATUS_MS    = 300;
+    static constexpr uint32_t STATUS_MS    = 1000;  // a backup: FluidNC reports every 200 ms by itself ($RI=200)
     static constexpr uint32_t ACK_LOST_MS  = 5000;
     static constexpr uint32_t STOP_WAIT_MS = 3000;
 
@@ -394,7 +410,98 @@ private:
         _message.clear();
         save_settings();
         speed_reset();  // start at 100%
+        route_begin();
         send_some();
+    }
+
+    // ── The dot's prediction ───────────────────────────────────────────────
+    static Pt work_pos() {
+        // myAxes: work position, e4, in the pendant's units
+        Pt p { myAxes[0] / 10000.0f, myAxes[1] / 10000.0f };
+        if (inInches) {
+            p.x *= 25.4f;
+            p.y *= 25.4f;
+        }
+        return p;
+    }
+
+    // p projected onto segment a-b: t (0..1) along it; returns the squared distance
+    static float project(const Pt& a, const Pt& b, const Pt& p, float& t) {
+        float dx = b.x - a.x, dy = b.y - a.y;
+        float l2 = dx * dx + dy * dy;
+        t        = l2 > 0 ? ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2 : 0;
+        t        = t < 0 ? 0 : t > 1 ? 1 : t;
+        float qx = a.x + t * dx - p.x, qy = a.y + t * dy - p.y;
+        return qx * qx + qy * qy;
+    }
+
+    void route_begin() {
+        _route.clear();
+        _route.reserve(_trace.size() + 2);
+        _route.push_back(work_pos());  // the move to the first point starts here
+        _route.insert(_route.end(), _trace.begin(), _trace.end());
+        _route.push_back(_trace.front());  // closed
+        _seg    = 0;
+        _rep    = _route.front();
+        _rep_ms = millis();
+    }
+
+    // A status report: the segment it is on. Searched forward only (so a
+    // frame that passes near itself does not jump back), and only as far
+    // as the torch could have gone since the last report, plus 5 mm, counted
+    // from where it was then (not from the start of its segment: a RECTangle
+    // side is longer than that, so the dot never got past the first move)
+    void route_report() {
+        Pt       p     = work_pos();
+        int      n     = (int)_route.size() - 1;  // segments
+        int      best  = _seg;
+        float    bd    = 1e30f, t;
+        uint32_t since = millis() - _rep_ms + PREDICT_LAG_MS;
+        float    reach = frame_feed_mm() * SPEED_MAX / 100.0f / 60000.0f * since * 1.5f + 5.0f;  // mm
+        float    along = 0;  // route length from the last report's point
+        if (_seg < n) {
+            float t0;
+            project(_route[_seg], _route[_seg + 1], _rep, t0);
+            along = -t0 * hypotf(_route[_seg + 1].x - _route[_seg].x, _route[_seg + 1].y - _route[_seg].y);
+        }
+        for (int k = _seg; k < n && along <= reach; ++k) {
+            float d = project(_route[k], _route[k + 1], p, t);
+            if (d < bd - 1e-6f) {
+                bd   = d;
+                best = k;
+            }
+            along += hypotf(_route[k + 1].x - _route[k].x, _route[k + 1].y - _route[k].y);
+        }
+        _seg    = best;
+        _rep    = p;
+        _rep_ms = millis();
+    }
+
+    // Where the torch is now, as far as can be told: the last report moved on
+    // along the route (while it runs)
+    Pt dot_pos() {
+        int n = (int)_route.size() - 1;
+        if (state != Cycle || _stopping || n < 1 || _seg >= n) {
+            return _rep;  // held, stopping or done: as reported
+        }
+        uint32_t age = millis() - _rep_ms + PREDICT_LAG_MS;
+        age          = age > PREDICT_MAX_MS ? PREDICT_MAX_MS : age;
+        float d      = frame_feed_mm() * _speed / 100.0f / 60000.0f * age;  // mm
+        float t;
+        project(_route[_seg], _route[_seg + 1], _rep, t);
+        Pt a { _route[_seg].x + t * (_route[_seg + 1].x - _route[_seg].x),
+               _route[_seg].y + t * (_route[_seg + 1].y - _route[_seg].y) };
+        for (int k = _seg; k < n; ++k) {
+            const Pt& b   = _route[k + 1];
+            float     rem = hypotf(b.x - a.x, b.y - a.y);
+            if (d <= rem) {
+                float f = rem > 0 ? d / rem : 0;
+                return Pt { a.x + f * (b.x - a.x), a.y + f * (b.y - a.y) };
+            }
+            d -= rem;
+            a = b;
+        }
+        return a;  // the end of the route
     }
 
     std::string line_text(int i) {
@@ -421,7 +528,14 @@ private:
             if (_outstanding && _out_bytes + len > RX_BYTES) {
                 break;
             }
-            send_line(s.c_str());
+            // Straight out, as Simulate and Backup do: send_line() first waits
+            // for the "ok" to the line before (one line at a time), and from
+            // inside ack() it held the whole frame in one call, so the screen
+            // was not redrawn until the trace was nearly done
+            for (char c : s) {
+                fnc_putchar((uint8_t)c);
+            }
+            fnc_putchar('\n');
             _line_bytes[(_acked + _outstanding) % 8] = len;
             _out_bytes += len;
             ++_outstanding;
@@ -518,6 +632,10 @@ private:
             _status_req = now;
             fnc_realtime(StatusReport);
         }
+        if (state == Cycle && now - _dot_ms >= DOT_FRAME_MS) {
+            _dot_ms = now;
+            request_redisplay();  // the dot moves on between reports
+        }
         if (_stopping) {
             // Held to a stop (or waited long enough): reset, so no alarm
             if ((state == Hold && hold_complete) || now - _stop_ms > STOP_WAIT_MS) {
@@ -537,6 +655,9 @@ private:
     }
 
     void onDROChange() override {
+        if (tracing()) {
+            route_report();
+        }
         if (tracing() && _send >= _total && _outstanding == 0) {
             _idle_seen = state == Idle ? _idle_seen + 1 : 0;
         }
@@ -684,8 +805,14 @@ private:
         return buf;
     }
 
-    // The frame feed (100%), mm/min
-    float frame_feed_mm() { return _max_feed_mm > 0 ? _max_feed_mm : DEFAULT_FEED_MM; }
+    // The frame feed (100%), mm/min: Frame Speed on Plasma Setup, or with
+    // "File" there, the file's highest cutting feed (DEFAULT_FEED_MM if none)
+    float frame_feed_mm() {
+        if (frame_speed_mm_min > 0) {
+            return (float)frame_speed_mm_min;
+        }
+        return _max_feed_mm > 0 ? _max_feed_mm : DEFAULT_FEED_MM;
+    }
 
 
     // The frame drawn in the box, the job's shape to scale
@@ -716,14 +843,10 @@ private:
             canvas.fillCircle(X(f[0]), Y(f[0]), 3, GREEN);  // where the frame starts and ends
             return;
         }
-        // While tracing the dot follows the torch: the work position from
-        // the status reports (myAxes: e4, in the pendant's units), kept
-        // inside the box
-        Pt  at { myAxes[0] / 10000.0f, myAxes[1] / 10000.0f };
-        if (inInches) {
-            at.x *= 25.4f;
-            at.y *= 25.4f;
-        }
+        // While tracing the dot follows the torch: the reported position,
+        // moved on along the route between reports (dot_pos()), kept inside
+        // the box
+        Pt  at = dot_pos();
         int dx = X(at), dy = Y(at);
         dx     = dx < BOX_X + 4 ? BOX_X + 4 : dx > BOX_X + BOX_W - 5 ? BOX_X + BOX_W - 5 : dx;
         dy     = dy < BOX_Y + 4 ? BOX_Y + 4 : dy > BOX_Y + BOX_H - 5 ? BOX_Y + BOX_H - 5 : dy;
