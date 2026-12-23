@@ -25,7 +25,7 @@ Wi-Fi (WebSocket), its captive-portal setup and Wi-Fi OTA updates were removed b
   - pause with a Z lift and torch relight;
   - **Backup**, which restarts a paused cut from an earlier line.
 - **Plasma Setup:** pierce height, torch delay, torch mode, cut height, Z Axis, Z Jog, frame speed and THC. These are saved on the pendant, and a program's header can override the first four for that job.
-- **THC** (in progress): screens for a torch height controller, [SmartTHC](https://github.com/guiguijke/SmartTHC) ported to an ESP32 with its own ESP-NOW radio. The THC screen shows its running values, and THC Setup edits its settings. The ESP-NOW link to the THC is not written yet.
+- **THC** (in progress): screens for a torch height controller, [SmartTHC](https://github.com/guiguijke/SmartTHC) ported to an ESP32-S3 DevKit with an external antenna and its own ESP-NOW radio. The THC screen shows its running values, and THC Setup edits its settings. The ESP-NOW link to the THC is not written yet.
 - **Pendant SD card** (optional): holds a copy of the loaded file. This means there is no file-size limit for the running-code display, and Simulate reads the copy.
 - **Battery indicator** (experimental, `CYD_BATTERY_ADC`): the voltage is shown on the Settings screen.
 - **Power off:** hold the red button for 5 s. The pendant goes into deep sleep, and a press of the red button wakes it.
@@ -363,7 +363,13 @@ Opened by the **THC** icon on the main menu (Plasma Setup > THC must be Enabled)
 | Speed | The X/Y speed: yellow below the speed threshold, where the THC holds the height |
 | THC Link | OK (green), or No link (red) when no report has come for 1 s |
 
-The THC is a separate board: [SmartTHC](https://github.com/guiguijke/SmartTHC) ported to an ESP32 (the SmartTHC-ESP32 fork), on FluidNC's ESP-NOW channel. The pendant's side of that link is not written yet, so the values show "--" and **No link** for now. In Idle, the orange **Setup** (centre) opens THC Setup.
+The THC is a separate board: [SmartTHC](https://github.com/guiguijke/SmartTHC) ported to an **ESP32-S3-DevKitC-1U** (the [SmartTHC-ESP32](https://github.com/Andy-Daws/SmartTHC-ESP32) fork, branch Version_1).
+
+- **Hardware:** no display or encoder. An external 2.4 GHz antenna goes on the board's u.FL socket, and the board sits in a 3D-printed plastic box on the outside of the controller enclosure. The pin map and wiring are in the fork's [ESP32-S3-Hardware.md](https://github.com/Andy-Daws/SmartTHC-ESP32/blob/Version_1/ESP32-S3-Hardware.md).
+- **Link:** the THC has its own ESP-NOW radio on FluidNC's channel. The pendant talks to FluidNC and to the THC, and FluidNC is not changed. Only status and settings go over the radio; the height control is local and wired.
+- **Standalone:** the THC saves its settings, so it keeps working without the pendant.
+
+The THC firmware port and the pendant's side of the link are not written yet, so the values show "--" and **No link** for now. In Idle, the orange **Setup** (centre) opens THC Setup.
 
 <img src="docs/images/thcScene.png" width="240" alt="THC screen in Idle: Arc Voltage, Set Voltage 110.0V, State, Z Correction, Speed, THC Link No link; Back, Setup and Pause">
 

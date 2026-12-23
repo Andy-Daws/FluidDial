@@ -1,8 +1,9 @@
 // Copyright (c) 2026 - FluidDial plasma pendant
 // Use of this source code is governed by a GPLv3 license that can be found in the LICENSE file.
 
-// THC: the torch height controller (SmartTHC-ESP32, its own ESP32-S3 on
-// FluidNC's ESP-NOW channel). The pendant shows its running values (the THC
+// THC: the torch height controller (SmartTHC-ESP32: an ESP32-S3-DevKitC-1U
+// with an external antenna on its u.FL socket, no display, in its own box
+// outside the controller enclosure, on FluidNC's ESP-NOW channel). The pendant shows its running values (the THC
 // screen, THCScene.cpp) and edits its settings (THC Setup,
 // THCSetupScene.cpp).
 //
