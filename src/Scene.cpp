@@ -7,6 +7,7 @@
 #include "PauseHome.h"
 #include "DryRun.h"  // dryrun_abort()
 #include "Backup.h"  // backup_abort()
+#include "Framing.h"  // framing_abort()
 #include "Drawing.h"
 #include "Text.h"
 
@@ -437,6 +438,7 @@ void dispatch_events() {
             fnc_realtime(Reset);
             dryrun_abort();  // a Simulate dry run sends nothing more
             backup_abort();  // nor a Backup restart
+            framing_abort(); // nor a frame
         } else if (button == 2 && pressed) {
             // Physical yellow (right) button = Pause / Resume, on every screen:
             // the safety-door command while a job runs; Cycle Start to resume

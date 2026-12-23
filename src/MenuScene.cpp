@@ -2,6 +2,7 @@
 #include "PieMenu.h"
 #include "System.h"
 #include "ConnectionScene.h"
+#include "Settings.h"  // thc_enable
 
 void noop(void* arg) {}
 
@@ -39,10 +40,10 @@ extern Scene homingScene;
 //extern Scene joggingScene;
 //extern Scene joggingScene2;
 extern Scene multiJogScene;
-extern Scene framingScene;
+extern Scene framingFileScene;  // Framing: its file list first (FramingScene.cpp)
 extern Scene gcodeScene;
 extern Scene statusScene;
-extern Scene cameraScene;
+extern Scene thcScene;
 extern Scene plasmaScene;
 
 extern Scene fileSelectScene;
@@ -53,14 +54,15 @@ Scene& jogScene = multiJogScene;
 IB statusButton("Status", &statusScene, "statustp.png");
 IB homingButton("Homing", &homingScene, "hometp.png");
 IB jogButton("Jog", &jogScene, "jogtp.png");
-IB framingButton("Framing", &framingScene, "framingtp.png");
+IB framingButton("Framing", &framingFileScene, "framingtp.png");
 // G-Code, in the place the Simulate icon had (Simulate is opened from a
 // file's Preview). Icon: Freepik, see GcodeScene.cpp.
 IB gcodeButton("G-Code", &gcodeScene, "gcodetp.png");
 
 IB filesButton("Files", &fileSelectScene, "filestp.png");
 
-IB cameraButton("Camera", &cameraScene, "cameratp.png");
+// THC icon: the torch height controller screen (THCScene.cpp, SmartTHC-ESP32)
+IB spareButton("THC", &thcScene, "thctp.png");
 // The Connection Settings scene takes the About button's place
 extern ConnectionScene connectionScene;
 IB setupButton("Settings", &connectionScene, "abouttp.png");
@@ -114,12 +116,12 @@ public:
     }
 
     // Plasma logo in the centre of the ring of icons, in place of the
-    // selected item's name. The PNG is 90x90 (about 1.25x the width of "Status")
+    // selected item's name. The PNG is 81x81 (was 90x90, made 10% smaller)
     // and is kept in a sprite while the menu is open (onExit() gives it
     // back), filled from its .raw file (tools/png2raw.py). Black is the
     // transparent colour, as for the menu icons.
     static constexpr const char* CENTRE_ICON      = "plasmatp.png";
-    static constexpr int         CENTRE_ICON_SIZE = 90;
+    static constexpr int         CENTRE_ICON_SIZE = 81;
     LGFX_Sprite*                 _centre_icon     = nullptr;
 
     void menuBackground() override {
@@ -130,8 +132,10 @@ public:
         background();
         Point c = Point { 0, 0 }.to_display();
         if (_centre_selected) {
-            // White ring round the logo, like a highlighted menu icon
-            drawFilledCircle(c.x, c.y, CENTRE_ICON_SIZE / 2 + 2, WHITE);
+            // Orange ring round the logo, like a highlighted menu icon: the
+            // black disc inside keeps the logo's own black (transparent) parts
+            drawFilledCircle(c.x, c.y, CENTRE_ICON_SIZE / 2 + 5, HILITE_ORANGE);
+            drawFilledCircle(c.x, c.y, CENTRE_ICON_SIZE / 2 + 1, BLACK);
         }
         if (_centre_icon == nullptr) {
             _centre_icon = loadImageSprite(CENTRE_ICON, CENTRE_ICON_SIZE, CENTRE_ICON_SIZE);  // 16-colour, 4 KB
@@ -161,7 +165,7 @@ public:
         framingButton.disable();
         gcodeButton.disable();
         filesButton.disable();
-        cameraButton.disable();
+        spareButton.disable();
         setupButton.enable();
     }
     void enableIcons() {
@@ -171,7 +175,7 @@ public:
         framingButton.enable();
         gcodeButton.enable();
         filesButton.enable();
-        cameraButton.enable();
+        spareButton.enable();
         setupButton.enable();
     }
     void onEntry(void* arg) {
@@ -191,6 +195,10 @@ public:
         // See DISABLE_ICONS_WHEN_DISCONNECTED at the top of this file to reverse.
         enableIcons();
 #endif
+        // THC greyed out unless Plasma Setup > THC is Enabled
+        if (!thc_enable) {
+            spareButton.disable();
+        }
     }
     // Centre (the plasma logo): a tap opens the Plasma scene.
     void onTouchClick() override {
@@ -236,14 +244,14 @@ Scene* initMenus() {
     // Items are placed clockwise from the top, in the order added. This order
     // matches the home screen layout: Status at top, Framing top-right,
     // G-Code right, Jog bottom-right, Homing bottom, Files bottom-left,
-    // Camera left, Settings top-left.
+    // Spare left, Settings top-left.
     menuScene.addItem(&statusButton);
     menuScene.addItem(&framingButton);
     menuScene.addItem(&gcodeButton);
     menuScene.addItem(&jogButton);
     menuScene.addItem(&homingButton);
     menuScene.addItem(&filesButton);
-    menuScene.addItem(&cameraButton);
+    menuScene.addItem(&spareButton);
     menuScene.addItem(&setupButton);
 
     return &menuScene;

@@ -20,11 +20,19 @@
 //
 // Z Jog: Enabled / Disabled, whether the Jog screen shows (and can jog) Z
 // (z_jog_enable, Settings.h).
+//
+// THC: Enabled / Disabled, whether a torch height controller is fitted
+// (thc_enable, Settings.h). Disabled greys out the THC icon on the main
+// menu. Its screen works like Z Axis: centre Next, right Select.
+//
+// Frame Speed: the feed Framing traces at (frame_speed_mm_min,
+// PlasmaSettings.h): "File" (the file's highest cutting feed) or a fixed
+// speed, 50 mm/min (2 in/min) a click; File sits below the lowest speed.
 
 #include "Scene.h"
 #include "PlasmaSettings.h"
 #include "GcodeState.h"  // pierce_height_mm
-#include "Settings.h"    // z_home_enable
+#include "Settings.h"    // z_home_enable, z_jog_enable, thc_enable
 #include <string>
 #include <cstdio>
 #include <cmath>
@@ -32,9 +40,9 @@
 extern Scene menuScene;
 
 namespace {
-    enum Item { PierceHeight, TorchDelay, TorchMode, CutHeight, ZAxis, ZJog, NUM_ITEMS };
+    enum Item { PierceHeight, TorchDelay, TorchMode, CutHeight, ZAxis, ZJog, FrameSpeed, THC, NUM_ITEMS };
 
-    // Z Axis choices, in list order
+    // Z Axis / Z Jog / THC choices, in list order
     const char* const Z_CHOICES[] = { "Enabled", "Disabled" };
     constexpr int     NUM_Z_CHOICES = 2;
 
@@ -86,6 +94,54 @@ namespace {
         return buf;
     }
 
+    // Frame speed in the pendant's units: 50 mm/min steps (250 to 2500, then
+    // FRAME_SPEED_MAX_MM, 2540 = 100 in/min, as the top step), or 2 in/min
+    // steps (10 to 100); position 0 is "File" (stored as 0)
+    struct SpeedScale {
+        int lo, hi, step;  // in mm/min or in/min
+    };
+    SpeedScale speed_scale() { return inInches ? SpeedScale { 10, 100, 2 } : SpeedScale { FRAME_SPEED_MIN_MM, 2500, 50 }; }
+    int speed_positions() {
+        SpeedScale sc = speed_scale();
+        return (sc.hi - sc.lo) / sc.step + 2 + (inInches ? 0 : 1);  // + File (+ 2540 in mm)
+    }
+    int speed_position(int mm_min) {
+        if (mm_min <= 0) {
+            return 0;
+        }
+        if (!inInches && mm_min > speed_scale().hi) {
+            return speed_positions() - 1;  // the top step, 2540
+        }
+        SpeedScale sc = speed_scale();
+        float      u  = inInches ? mm_min / 25.4f : (float)mm_min;
+        int        k  = (int)lroundf((u - sc.lo) / sc.step);
+        int        n  = (sc.hi - sc.lo) / sc.step;
+        return 1 + (k < 0 ? 0 : k > n ? n : k);
+    }
+    int speed_at(int pos) {  // mm/min, 0 = File
+        if (pos <= 0) {
+            return 0;
+        }
+        if (!inInches && pos == speed_positions() - 1) {
+            return FRAME_SPEED_MAX_MM;  // the top step, 2540
+        }
+        SpeedScale sc = speed_scale();
+        int        u  = sc.lo + (pos - 1) * sc.step;
+        return inInches ? (int)lroundf(u * 25.4f) : u;
+    }
+    std::string speed_text(int mm_min) {
+        if (mm_min <= 0) {
+            return "File";
+        }
+        char buf[24];
+        if (inInches) {
+            snprintf(buf, sizeof(buf), "%din/min", (int)lroundf(mm_min / 25.4f));
+        } else {
+            snprintf(buf, sizeof(buf), "%dmm/min", mm_min);
+        }
+        return buf;
+    }
+
     // Lengths in the pendant's units: mm to 0.01, inches rounded to 0.001
     std::string length(float mm) {
         char buf[24];
@@ -111,6 +167,10 @@ namespace {
                 return "Z Axis";
             case ZJog:
                 return "Z Jog";
+            case FrameSpeed:
+                return "Frame Speed";
+            case THC:
+                return "THC";
         }
         return "";
     }
@@ -131,6 +191,10 @@ namespace {
                 return Z_CHOICES[z_home_enable ? 0 : 1];
             case ZJog:
                 return Z_CHOICES[z_jog_enable ? 0 : 1];
+            case FrameSpeed:
+                return speed_text(frame_speed_mm_min);
+            case THC:
+                return Z_CHOICES[thc_enable ? 0 : 1];
         }
         return "";
     }
@@ -154,7 +218,10 @@ class PlasmaValueScene : public Scene {
                 return (float)(int)torch_spindle;
             case ZAxis:
             case ZJog:
-                return 0;  // changed only by Enter
+            case THC:
+                return 0;  // changed only by Enter / Select
+            case FrameSpeed:
+                return (float)frame_speed_mm_min;
             default:
                 return cut_height_mm;
         }
@@ -172,20 +239,29 @@ class PlasmaValueScene : public Scene {
                 break;
             case ZAxis:
             case ZJog:
-                break;  // changed only by Enter
+            case THC:
+                break;  // changed only by Enter / Select
+            case FrameSpeed:
+                frame_speed_mm_min = (int)v;
+                break;
             default:
                 cut_height_mm = v;
                 break;
         }
     }
 
-    // List screens (Torch Mode, Z Axis): number of lines, the line in use,
-    // and each line's text
-    bool is_z() const { return _item == ZAxis || _item == ZJog; }
+    // List screens (Torch Mode, Z Axis, Z Jog, THC): number of lines, the
+    // line in use, and each line's text
+    bool is_z() const { return _item == ZAxis || _item == ZJog || _item == THC; }
+    // Z Axis and THC: centre Next, right Select (green)
+    bool next_select() const { return _item == ZAxis || _item == THC; }
     bool is_list() const { return _item == TorchMode || is_z(); }
     int  list_count() const { return is_z() ? NUM_Z_CHOICES : NUM_TORCH_SPINDLES; }
     int  list_in_use() const {
-        return _item == ZAxis ? (z_home_enable ? 0 : 1) : _item == ZJog ? (z_jog_enable ? 0 : 1) : (int)torch_spindle;
+        return _item == ZAxis  ? (z_home_enable ? 0 : 1)
+               : _item == ZJog ? (z_jog_enable ? 0 : 1)
+               : _item == THC  ? (thc_enable ? 0 : 1)
+                               : (int)torch_spindle;
     }
     const char* list_text(int i) const { return is_z() ? Z_CHOICES[i] : torch_spindle_label((TorchSpindle)i); }
 
@@ -211,9 +287,9 @@ public:
     // order matches PlasmaSetting), then back to Plasma Setup. Torch Mode:
     // the highlighted type. Z Axis: the highlighted choice (saved in the
     // pendant-wide settings).
-    // Z Axis: centre is Next (moves the highlight), right is Select (below).
+    // Z Axis, THC: centre is Next (moves the highlight), right is Select (below).
     void onDialButtonPress() override {
-        if (_item == ZAxis) {
+        if (next_select()) {
             _mode = (_mode + 1) % list_count();
             reDisplay();
             return;
@@ -223,10 +299,15 @@ public:
             pop_scene();
             return;
         }
+        if (_item == FrameSpeed) {
+            save_plasma_setting(PlasmaSetting::FrameSpeed);
+            pop_scene();
+            return;
+        }
         if (_item == TorchMode) {
             torch_spindle = (TorchSpindle)_mode;
         }
-        save_plasma_setting((PlasmaSetting)_item);
+        save_plasma_setting((PlasmaSetting)_item);  // (item order matches PlasmaSetting up to Cut Height)
         pop_scene();
     }
 
@@ -236,6 +317,11 @@ public:
     void onGreenButtonPress() override {
         if (_item == ZAxis) {
             set_z_home_enable(_mode == 0);
+            pop_scene();
+            return;
+        }
+        if (_item == THC) {
+            set_thc_enable(_mode == 0);
             pop_scene();
             return;
         }
@@ -250,12 +336,13 @@ public:
     //   Torch Delay   0.01 s steps,  0.10 to 0.50 s
     //   Torch Mode    moves the highlight in the list (Enter uses it)
     //   Cut Height    0.01 mm steps, 0.01 to 5.00 mm
-    //   Z Axis        moves the highlight: Enabled / Disabled
+    //   Z Axis, Z Jog, THC  moves the highlight: Enabled / Disabled
     void onEncoder(int delta) override {
         switch (_item) {
             case TorchMode:
             case ZAxis:
-            case ZJog: {
+            case ZJog:
+            case THC: {
                 int n = list_count();
                 _mode = ((_mode + delta) % n + n) % n;
                 break;
@@ -269,16 +356,22 @@ public:
             case CutHeight:
                 cut_height_mm = step_length(cut_height_mm, delta, CUT_MIN, CUT_MAX);
                 break;
+            case FrameSpeed: {
+                int n              = speed_positions();
+                int p              = ((speed_position(frame_speed_mm_min) + delta) % n + n) % n;
+                frame_speed_mm_min = speed_at(p);
+                break;
+            }
             default:
                 return;
         }
         reDisplay();
     }
 
-    // Centre Enter green, right Exit red (buttons and legends). Z Axis: centre
-    // Next orange, right Select green, as on the Plasma Setup list.
+    // Centre Enter green, right Exit red (buttons and legends). Z Axis, THC:
+    // centre Next orange, right Select green, as on the Plasma Setup list.
     ButtonLook buttonLook(int i) override {
-        if (_item == ZAxis) {
+        if (next_select()) {
             return i == 2 ? ButtonLook::Green : ButtonLook::Normal;
         }
         if (i == 1) {
@@ -318,6 +411,12 @@ public:
         const char* step        = _item == PierceHeight || _item == CutHeight ? length_step
                                   : _item == TorchDelay                     ? "0.01s a click"
                                                                             : nullptr;
+        if (_item == FrameSpeed) {
+            centered_text("Turn the knob to adjust", 132, LIGHTGREY, TINY);
+            centered_text(inInches ? "2in/min a click" : "50mm/min a click", 152, LIGHTGREY, TINY);
+            centered_text(inInches ? "File, 10 to 100in/min" : "File, 250 to 2540mm/min", 172, LIGHTGREY, TINY);
+            centered_text("File: the file's fastest cut", 192, LIGHTGREY, TINY);
+        }
         if (step) {
             std::string range = _item == PierceHeight ? length_range(PIERCE_MIN, PIERCE_MAX)
                                 : _item == CutHeight  ? length_range(CUT_MIN, CUT_MAX)
@@ -328,7 +427,7 @@ public:
             centered_text("loops round at each end", 192, LIGHTGREY, TINY);
         }
 
-        if (_item == ZAxis) {
+        if (next_select()) {
             drawButtonLegends("Back", "Select", "Next");
         } else {
             drawButtonLegends("Back", "Exit", "Enter", GREEN, RED);
@@ -344,16 +443,18 @@ PlasmaValueScene torchModeScene(TorchMode);
 PlasmaValueScene cutHeightScene(CutHeight);
 PlasmaValueScene zAxisScene(ZAxis);
 PlasmaValueScene zJogScene(ZJog);
+PlasmaValueScene frameSpeedScene(FrameSpeed);
+PlasmaValueScene thcEnableScene(THC);
 
 static Scene* const value_scenes[NUM_ITEMS] = { &pierceHeightScene, &torchDelayScene, &torchModeScene, &cutHeightScene,
-                                                &zAxisScene, &zJogScene };
+                                                &zAxisScene, &zJogScene, &frameSpeedScene, &thcEnableScene };
 
 // ── The list ────────────────────────────────────────────────────────────────
 
 class PlasmaSetupScene : public Scene {
-    static constexpr int TOP     = 74;  // centre of the first visible line
-    static constexpr int PITCH   = 30;  // one line of text plus a blank line
-    static constexpr int VISIBLE = 5;   // lines that fit above the buttons
+    static constexpr int TOP     = 71;  // centre of the first visible line
+    static constexpr int PITCH   = 19;  // the highlight's height: all eight settings fit
+    static constexpr int VISIBLE = 8;   // lines that fit above the buttons
 
     int _sel   = 0;
     int _first = 0;  // first visible item, when the list is longer than VISIBLE
@@ -369,19 +470,44 @@ public:
         pop_scene();
     }
 
+    // Z Jog is greyed, and skipped, while Z Axis is disabled (it is off then)
+    static bool usable(int i) { return i != ZJog || z_home_enable; }
+
+    // The next usable setting from i, steps of dir (+1 / -1), wrapping round
+    static int step(int i, int dir) {
+        for (int k = 0; k < NUM_ITEMS; ++k) {
+            i = ((i + dir) % NUM_ITEMS + NUM_ITEMS) % NUM_ITEMS;
+            if (usable(i)) {
+                break;
+            }
+        }
+        return i;
+    }
+
     // Centre: Next, wrapping to the top after the last setting
-    void onDialButtonPress() override { select((_sel + 1) % NUM_ITEMS); }
+    void onDialButtonPress() override { select(step(_sel, 1)); }
 
     // Right: Select, the highlighted setting's screen
-    void onGreenButtonPress() override { push_scene(value_scenes[_sel]); }
+    void onGreenButtonPress() override {
+        if (usable(_sel)) {
+            push_scene(value_scenes[_sel]);
+        }
+    }
 
     // Hand wheel: up and down the list, wrapping past either end
     void onEncoder(int delta) override {
-        int n = (_sel + delta) % NUM_ITEMS;
-        if (n < 0) {
-            n += NUM_ITEMS;
+        int n = _sel;
+        for (int k = 0; k < (delta < 0 ? -delta : delta); ++k) {
+            n = step(n, delta < 0 ? -1 : 1);
         }
         select(n);
+    }
+
+    // Back from Z Axis set to Disabled with Z Jog next highlighted: move off it
+    void onEntry(void* arg) override {
+        if (!usable(_sel)) {
+            _sel = step(_sel, -1);
+        }
     }
 
     void onStateChange(state_t old_state) override { request_redisplay(); }
@@ -409,10 +535,16 @@ public:
             int  y  = TOP + (i - _first) * PITCH;
             bool on = i == _sel;
             if (on) {
-                canvas.fillRoundRect(8, y - 12, 224, 24, 6, BLUE);
+                canvas.fillRoundRect(8, y - PITCH / 2, 224, PITCH, 6, BLUE);
             }
-            text(item_name(i), 16, y, on ? WHITE : LIGHTGREY, TINY, middle_left);
-            text(item_value(i).c_str(), 224, y, WHITE, TINY, middle_right);
+            bool grey = !usable(i);  // Z Jog without Z Axis
+            text(item_name(i), 12, y, grey ? DARKGREY : on ? WHITE : LIGHTGREY, TINY, middle_left);
+            std::string v = item_value(i);
+            size_t      u = v.find("mm/min");
+            if (u != std::string::npos) {
+                v.replace(u, 6, "mm/m");  // "Frame Speed  2500mm/min" is too wide for the row
+            }
+            text(v.c_str(), 228, y, grey ? DARKGREY : WHITE, TINY, middle_right);
         }
 
         drawButtonLegends("Back", "Select", "Next");

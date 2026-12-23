@@ -17,6 +17,7 @@
 #include "RunCode.h"  // runcode_job_status()
 #include "DryRun.h"   // dryrun_ack()
 #include "Backup.h"   // backup_ack()
+#include "Framing.h"  // framing_ack()
 #include "PlasmaSettings.h"  // wco_mm, cut_height_mm
 #include "Settings.h"        // z_home_enable
 
@@ -71,7 +72,7 @@ std::map<const char *, state_t, cmp_str>  state_map = {
     { "Jog", Jog },
     { "Home", Homing },
     { "Door:0", DoorClosed },  // paused (parked): ready to resume
-    { "Door:1", DoorOpen },    // door ajar
+    { "Door:1", DoorClosed },  // parked, door "ajar": paused too (Backup, Resume, Abort work)
     { "Door:2", DoorOpen },    // parking: Z lifting
     { "Door:3", DoorOpen },    // resuming: Z returning
     { "Check", CheckMode },
@@ -89,6 +90,28 @@ bool decode_state_string(const char* state_string, state_t& state) {
         }
     }
     return false;
+}
+
+// The pendant's pause is FluidNC's safety-door event, so its Door:n states
+// are shown as what they mean for a paused job
+bool hold_labels = false;
+
+const char* state_label() {
+    if (hold_labels && strncmp(my_state_string, "Hold:", 5) == 0) {
+        return my_state_string[5] == '0' ? "Paused" : "Stopped";
+    }
+    if (strncmp(my_state_string, "Door:", 5) == 0) {
+        switch (my_state_string[5]) {
+            case '0':  // parked, ready to resume
+            case '1':  // parked, door still "open"
+                return "Paused";
+            case '2':
+                return "Parking";
+            case '3':
+                return "Resuming";
+        }
+    }
+    return my_state_string;
 }
 
 void set_disconnected_state() {
@@ -517,6 +540,7 @@ extern "C" void show_error(int error) {
     config_request_error(error);  // a settings request for a setting that does not exist
     dryrun_ack(false, error);     // Simulate's dry run: a line was rejected
     backup_ack(false, error);     // Backup's restart: the same
+    framing_ack(false, error);    // Framing: a frame move was rejected
     if (s_jog_window > 0) {
         --s_jog_window;  // a rejected jog  ends 1 outstanding line
     }
@@ -536,6 +560,7 @@ extern "C" void show_ok() {
 #endif
     dryrun_ack(true);  // Simulate's dry run: a line was taken
     backup_ack(true);  // Backup's restart: the same
+    framing_ack(true); // Framing: a frame move was taken
     if (s_jog_window > 0) {
         --s_jog_window;
     }

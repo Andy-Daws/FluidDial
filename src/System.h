@@ -39,6 +39,10 @@ void init_fnc_uart(int uart_num, int tx_pin, int rx_pin);
 // and legend colour, RGB565 of (0, 120, 255). Image: data/blue_button.png.
 #define BUTTON_BLUE 0x03DF
 
+// Ring round the selected main-menu icon: dark orange, RGB565 of (210, 90, 0)
+// (ORANGE, 255,165,0, was too close to the Jog and Plasma icons)
+#define HILITE_ORANGE 0xD2C0
+
 #ifndef PURPLE
 #    define PURPLE 0xA9FF
 #endif

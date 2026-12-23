@@ -1,15 +1,19 @@
-"""Render README.md as a stand-alone web page for GitHub Pages.
+"""Render a Markdown file as a stand-alone web page for GitHub Pages.
 
-    python tools/readme_page.py <out_dir>
+    python tools/readme_page.py <out_dir> [--src FILE] [--root DIR] [--branch NAME] [--note HTML]
 
 Writes <out_dir>/index.html and copies docs/images next to it, so the page
-at https://andy-daws.github.io/FluidDial/readme/ shows the README with its
-pictures. Links to other files in the repository (docs/ESP-NOW.md, CLAUDE.md,
-...) point to them on GitHub. Needs the "markdown" package (pip install
-markdown); run by .github/workflows/installer.yml.
+shows the file with its pictures. Links to other files in the repository
+point to them on GitHub, on --branch. Defaults: README.md of this checkout on
+Version_3, published at https://andy-daws.github.io/FluidDial/readme/.
+--root renders a file from another checkout (the S3 page renders
+docs/S3-Wiring.md from a worktree of the s3-35b branch). Needs the "markdown"
+package (pip install markdown); run by .github/workflows/installer.yml.
 """
 
+import argparse
 import html
+import posixpath
 import re
 import shutil
 import sys
@@ -18,8 +22,8 @@ from pathlib import Path
 import markdown
 
 REPO = "https://github.com/Andy-Daws/FluidDial"
-BRANCH = "Version_3"
-ROOT = Path(__file__).resolve().parent.parent
+HERE = Path(__file__).resolve().parent.parent
+DEFAULT_NOTE = 'To flash a pendant, use the <a href="../">web installer</a>.'
 
 TEMPLATE = """<!doctype html>
 <html lang="en">
@@ -62,7 +66,7 @@ TEMPLATE = """<!doctype html>
 </head>
 <body>
 <main>
-<p class="source">From the <a href="{repo}">FluidDial repository</a> on GitHub. To flash a pendant, use the <a href="../">web installer</a>.</p>
+<p class="source">From the <a href="{repo}">FluidDial repository</a> on GitHub. {note}</p>
 {body}
 </main>
 </body>
@@ -70,33 +74,46 @@ TEMPLATE = """<!doctype html>
 """
 
 
-def repo_link(path):
-    """A link to a file in the repository, on GitHub."""
-    return f"{REPO}/blob/{BRANCH}/{path}"
+def fix_links(text, src_dir, images, branch):
+    """Point Markdown links to repository files (not pictures) to GitHub.
 
-
-def fix_links(text):
-    # Markdown links to repository files, not pictures: point them to GitHub
+    src_dir: the Markdown file's folder, relative to the repository root.
+    images: the docs/images folder as the Markdown file links to it.
+    """
     def md_link(m):
         label, target = m.group(1), m.group(2)
-        if re.match(r"(https?:|mailto:|#)", target) or target.startswith("docs/images/"):
+        if re.match(r"(https?:|mailto:|#)", target) or target.startswith(images + "/"):
             return m.group(0)
-        return f"[{label}]({repo_link(target)})"
+        path = posixpath.normpath(posixpath.join(src_dir, target))
+        return f"[{label}]({REPO}/blob/{branch}/{path})"
 
     return re.sub(r"(?<!!)\[([^\]]*)\]\(([^)\s]+)\)", md_link, text)
 
 
 def main():
-    out = Path(sys.argv[1] if len(sys.argv) > 1 else "_site/readme")
+    ap = argparse.ArgumentParser()
+    ap.add_argument("out", nargs="?", default="_site/readme")
+    ap.add_argument("--src", default="README.md", help="Markdown file, relative to --root")
+    ap.add_argument("--root", default=str(HERE), help="repository checkout to read from")
+    ap.add_argument("--branch", default="Version_3", help="branch for links to GitHub")
+    ap.add_argument("--note", default=DEFAULT_NOTE, help="HTML after the source line")
+    a = ap.parse_args()
+    root, out = Path(a.root).resolve(), Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    text = (ROOT / "README.md").read_text(encoding="utf-8")
+    src = root / a.src
+    src_dir = posixpath.dirname(a.src.replace("\\", "/"))
+    images = posixpath.relpath("docs/images", src_dir or ".")
+    text = src.read_text(encoding="utf-8")
     first = re.search(r"^#\s+(.+)$", text, re.M)
     title = first.group(1).strip() if first else "FluidDial"
-    body = markdown.markdown(fix_links(text), extensions=["tables", "fenced_code", "sane_lists"])
+    body = markdown.markdown(fix_links(text, src_dir, images, a.branch),
+                             extensions=["tables", "fenced_code", "sane_lists", "toc"])
+    # A diagram opens full size when clicked
+    body = re.sub(r'(<img [^>]*src="([^"]+\.svg)"[^>]*>)', r'<a href="\2">\1</a>', body)
     (out / "index.html").write_text(
-        TEMPLATE.format(title=html.escape(title), repo=REPO, body=body), encoding="utf-8"
+        TEMPLATE.format(title=html.escape(title), repo=REPO, note=a.note, body=body), encoding="utf-8"
     )
-    shutil.copytree(ROOT / "docs" / "images", out / "docs" / "images", dirs_exist_ok=True)
+    shutil.copytree(root / "docs" / "images", out / images, dirs_exist_ok=True)
     print(f"wrote {out / 'index.html'}")
 
 

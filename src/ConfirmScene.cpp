@@ -5,8 +5,12 @@
 
 extern const GFXfont* font[];  // Text.cpp
 
+static bool s_no_back_next = false;  // set by confirm_no_back()
+void        confirm_no_back() { s_no_back_next = true; }
+
 class ConfirmScene : public Scene {
     std::string _msg;
+    bool        _no_back = false;  // red No, no Back (confirm_no_back())
 
     // The message box, centred on the 240-px canvas
     static constexpr int BOX_X   = 10;
@@ -52,7 +56,17 @@ class ConfirmScene : public Scene {
 
 public:
     ConfirmScene() : Scene("Confirm") {}
-    void onEntry(void* arg) { _msg = (const char*)arg; }
+    void onEntry(void* arg) {
+        _msg            = (const char*)arg;
+        _no_back        = s_no_back_next;
+        s_no_back_next  = false;
+    }
+    ButtonLook buttonLook(int i) override {
+        if (_no_back) {
+            return i == 0 ? ButtonLook::Red : i == 1 ? ButtonLook::Blanked : ButtonLook::Normal;
+        }
+        return ButtonLook::Normal;
+    }
     void reDisplay() {
         background();
 
@@ -89,7 +103,11 @@ public:
             }
         }
 
-        drawButtonLegends("No", "Yes", "Back");
+        if (_no_back) {
+            drawButtonLegends("No", "Yes", "", ORANGE, GREEN, RED);
+        } else {
+            drawButtonLegends("No", "Yes", "Back");
+        }
 
         refreshDisplay();
     }
@@ -98,6 +116,10 @@ public:
         dbg_printf("ConfirmScene: Yes pressed\r\n");
         pop_scene((void*)"Confirmed");
     }
-    void onDialButtonPress() { pop_scene(nullptr); }
+    void onDialButtonPress() {
+        if (!_no_back) {
+            pop_scene(nullptr);
+        }
+    }
 };
 ConfirmScene confirmScene;

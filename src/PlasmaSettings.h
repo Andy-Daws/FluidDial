@@ -67,12 +67,20 @@ constexpr float CUT_HEIGHT_MIN_MM = 0.01f;
 constexpr float CUT_HEIGHT_MAX_MM = 5.0f;
 inline bool     cut_height_ok(float mm) { return mm >= CUT_HEIGHT_MIN_MM && mm <= CUT_HEIGHT_MAX_MM; }
 
+// Framing speed, mm/min: the feed the frame is traced at (Framing). 0 =
+// "File": the file's highest cutting feed (1000 mm/min if it gives none).
+// Set on Plasma Setup; a program's header does not change it.
+extern int frame_speed_mm_min;
+constexpr int FRAME_SPEED_MIN_MM = 250;    // mm/min (10 in/min in inches)
+constexpr int FRAME_SPEED_MAX_MM = 2540;   // mm/min (100 in/min), the top step in mm and inches
+
 // NVS keys (whole numbers, so no rounding drift):
 //   pierceUm   pierce_height_mm in micrometres
 //   delayMs    torch_delay_s in milliseconds
 //   torchMode  torch_spindle (0 Relay, 1 OnOff, 2 PWM, 3 PlasmaSpindle)
 //   cutUm      cut_height_mm in micrometres
-enum class PlasmaSetting : uint8_t { PierceHeight, TorchDelay, TorchMode, CutHeight };
+//   frameMm    frame_speed_mm_min (0 = File)
+enum class PlasmaSetting : uint8_t { PierceHeight, TorchDelay, TorchMode, CutHeight, FrameSpeed };
 void load_plasma_settings();                // once at start-up; missing keys keep the defaults
 void save_plasma_setting(PlasmaSetting s);  // the value in use becomes the saved one
 void use_saved_plasma_settings();           // the saved values back into use

@@ -6,6 +6,7 @@
 
 bool z_home_enable = false;
 bool z_jog_enable  = true;
+bool thc_enable    = false;
 
 static nvs_handle_t settings_nvs = 0;
 
@@ -26,7 +27,11 @@ void load_global_settings() {
 
     v = z_jog_enable ? 1 : 0;
     nvs_get_i32(settings_nvs, "zJogEnable", &v);
-    z_jog_enable = v != 0;
+    z_jog_enable = v != 0 && z_home_enable;  // no Z jog without the Z axis
+
+    v = thc_enable ? 1 : 0;
+    nvs_get_i32(settings_nvs, "thcEnable", &v);
+    thc_enable = v != 0;
 
     v = inInches ? 1 : 0;
     nvs_get_i32(settings_nvs, "unitsInches", &v);
@@ -39,12 +44,23 @@ void set_z_home_enable(bool enable) {
         nvs_set_i32(settings_nvs, "zHomeEnable", enable ? 1 : 0);
         nvs_commit(settings_nvs);
     }
+    if (!enable && z_jog_enable) {
+        set_z_jog_enable(false);  // no Z jog without the Z axis (re-enabling Z Axis leaves it off)
+    }
 }
 
 void set_z_jog_enable(bool enable) {
     z_jog_enable = enable;
     if (open_settings()) {
         nvs_set_i32(settings_nvs, "zJogEnable", enable ? 1 : 0);
+        nvs_commit(settings_nvs);
+    }
+}
+
+void set_thc_enable(bool enable) {
+    thc_enable = enable;
+    if (open_settings()) {
+        nvs_set_i32(settings_nvs, "thcEnable", enable ? 1 : 0);
         nvs_commit(settings_nvs);
     }
 }

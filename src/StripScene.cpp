@@ -99,7 +99,8 @@ bool strip_z_line(const std::string& raw, std::string& out, int& z_words) {
             continue;
         }
         if (letter == 'G') {
-            int g = (int)lroundf(strtof(raw.c_str() + num, nullptr) * 10);  // G38.2 -> 382
+            const char* e;
+            int g = (int)lroundf(gcode_num(raw.c_str() + num, &e) * 10);  // G38.2 -> 382 (not strtof(): "G0X1" is hex)
             if (g >= 380 && g < 390) {
                 return false;
             }
@@ -150,6 +151,8 @@ class StripScene : public Scene {
     std::string _out;      // the copy, on the pendant's card
     std::string _message;
     int         _next      = 0;  // next raw line to ask for
+    uint32_t    _bytes     = 0;  // file bytes read (lines + 1 per line end), for the bar
+    uint32_t    _size      = 0;  // the file's size (from the Files list), 0 if not known
     int         _z_words   = 0;
     int         _dropped   = 0;
     uint32_t    _req_ms    = 0;
@@ -187,6 +190,8 @@ public:
         _out.clear();
         _message.clear();
         _next = _z_words = _dropped = _retries = 0;
+        _bytes = 0;
+        _size  = fileInfo.fileSize > 0 ? (uint32_t)fileInfo.fileSize : 0;  // the file chosen on Files
         _phase = Phase::Reading;
         if (state != Idle) {
             stop("FluidNC must be Idle to read the file");
@@ -222,6 +227,7 @@ public:
         }
         std::string buf, line;
         for (auto const& raw : lines) {
+            _bytes += raw.size() + 1;
             if (strip_z_line(raw, line, _z_words)) {
                 buf += line;
                 buf += '\n';
@@ -310,34 +316,44 @@ public:
 
     void onStateChange(state_t old_state) override { request_redisplay(); }
 
+    static const int NAME_Y = 96, BAR_Y = 118, INFO_Y = 152;  // as the Preview
+
+    int percent() {
+        if (_size == 0) {
+            return 0;
+        }
+        uint32_t p = (uint32_t)((uint64_t)_bytes * 100 / _size);
+        return p > 100 ? 100 : (int)p;  // line ends may be CRLF: the count is approximate
+    }
+
     void reDisplay() override {
         background();
         drawMenuTitle(current_scene->name());
         drawStatus();
-        auto_text(_name, 120, 92, 224, WHITE, SMALL, middle_center);
+        auto_text(_name, 120, NAME_Y, 224, WHITE, SMALL, middle_center);
         char buf[48];
         switch (_phase) {
             case Phase::Reading:
-                snprintf(buf, sizeof(buf), "Reading... %d lines", _next);
-                centered_text(buf, 130, LIGHTGREY, TINY);
+                // The loading bar, as on the Preview
+                drawProgressBar(BAR_Y, percent());
+                snprintf(buf, sizeof(buf), "Loading: %d lines", _next);
+                centered_text(buf, INFO_Y, LIGHTGREY, TINY);
                 break;
             case Phase::Done:
-                centered_text("Saved on the pendant's card:", 122, GREEN, TINY);
-                auto_text(_out, 120, 142, 224, WHITE, TINY, middle_center);
-                snprintf(buf, sizeof(buf), "%d lines, %d Z words removed", _next, _z_words);
-                centered_text(buf, 168, LIGHTGREY, TINY);
-                snprintf(buf, sizeof(buf), "%d lines left out", _dropped);
-                centered_text(buf, 188, LIGHTGREY, TINY);
+                drawProgressBar(BAR_Y, 100);
+                snprintf(buf, sizeof(buf), "Loaded: %d lines", _next);
+                centered_text(buf, INFO_Y, LIGHTGREY, TINY);
                 if (!_message.empty()) {
-                    centered_text(_message.c_str(), 208, RED, TINY);
+                    centered_text(_message.c_str(), INFO_Y + 30, RED, TINY);
                 }
                 break;
             case Phase::Stopped:
                 centered_text(_message.c_str(), 140, RED, TINY);
                 break;
         }
+        // Simulate and Run always labelled; greyed until the copy can be run
         bool go = can_stream();
-        drawButtonLegends(_phase == Phase::Reading ? "Cancel" : "Back", go ? "Run" : "", go ? "Simulate" : "");
+        drawButtonLegends(_phase == Phase::Reading ? "Cancel" : "Back", "Run", "Simulate", go ? ORANGE : DARKGREY, go ? GREEN : DARKGREY);
         drawError();
         refreshDisplay();
         _drawn_ms = millis();

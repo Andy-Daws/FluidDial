@@ -31,8 +31,16 @@ struct GState {
 // blank or comment-only line, and for '$' / '%' lines, which are not G-code.
 std::string gcode_clean(const std::string& raw);
 
+// A G-code number at p: optional sign, digits, optional '.' and digits. *end
+// is set past it (to p if there is none). Use this, not strtof(): with the
+// spaces removed, "G0X1.5" would read as the hex float "0X1.5", losing the
+// G0 and the X word.
+float gcode_num(const char* p, const char** end);
+
 // Follow one raw file line
 void gstate_line(GState& s, const std::string& raw);
+// The same for a line already passed through gcode_clean() (not cleaned again)
+void gstate_line_clean(GState& s, const std::string& code);
 
 // Pierce height, mm (work Z above the material surface), used by Backup and
 // parking when the table has a powered Z (Z Axis Enabled on Plasma

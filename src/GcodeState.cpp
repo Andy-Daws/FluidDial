@@ -11,6 +11,38 @@
 
 float pierce_height_mm = 3.8f;  // 0.15"
 
+float gcode_num(const char* p, const char** end) {
+    const char* q   = p;
+    bool        neg = false;
+    if (*q == '+' || *q == '-') {
+        neg = *q == '-';
+        ++q;
+    }
+    double v = 0, scale = 1;
+    bool   digits = false, point = false;
+    for (;; ++q) {
+        if (*q >= '0' && *q <= '9') {
+            digits = true;
+            if (point) {
+                scale /= 10;
+                v += (*q - '0') * scale;
+            } else {
+                v = v * 10 + (*q - '0');
+            }
+        } else if (*q == '.' && !point) {
+            point = true;
+        } else {
+            break;
+        }
+    }
+    if (!digits) {
+        *end = p;
+        return 0;
+    }
+    *end = q;
+    return (float)(neg ? -v : v);
+}
+
 std::string gcode_clean(const std::string& raw) {
     std::string out;
     int         depth = 0;  // inside ( ... )
@@ -43,7 +75,10 @@ std::string gcode_clean(const std::string& raw) {
 }
 
 void gstate_line(GState& s, const std::string& raw) {
-    std::string code = gcode_clean(raw);
+    gstate_line_clean(s, gcode_clean(raw));
+}
+
+void gstate_line_clean(GState& s, const std::string& code) {
     if (code.empty()) {
         return;
     }
@@ -58,8 +93,8 @@ void gstate_line(GState& s, const std::string& raw) {
         if (!isalpha((unsigned char)letter)) {
             continue;
         }
-        char* end;
-        float v = strtof(p, &end);
+        const char* end;
+        float       v = gcode_num(p, &end);
         if (end == p) {
             continue;  // a letter without a number
         }

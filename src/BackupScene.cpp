@@ -690,6 +690,7 @@ public:
     }
 
     bool moving(uint32_t now) const { return state != Idle || now - _jog_ms < MOVE_MS; }
+    bool _shown_positioned = false;  // positioned() as last seen by onPoll()
 
     // Positioned at the start of the chosen line, nothing moving
     bool positioned(uint32_t now) const {
@@ -968,6 +969,14 @@ public:
         }
         if (stepping()) {
             step_poll(now);
+            // "Moving..." -> Run: a short move is Idle again before
+            // MOVE_MS is up, so no state change redraws the screen when
+            // positioned() turns true
+            bool pos = positioned(now);
+            if (pos != _shown_positioned) {
+                _shown_positioned = pos;
+                request_redisplay();
+            }
             return;
         }
         if (_phase == Phase::Loading) {
@@ -1026,9 +1035,9 @@ public:
         leave();
     }
 
-    // Right button, yellow, as the physical yellow button: "Run" restarts
+    // Right button, as the physical yellow button: green "Run" restarts
     // from the chosen line once the table is at its start; while the
-    // restarted job runs, "Pause" (safety door: FluidNC parks) and "Resume"
+    // restarted job runs, yellow "Pause" (safety door: FluidNC parks) and "Resume"
     // (Cycle Start). Greyed otherwise (see buttonLook()).
     bool can_run() { return _phase == Phase::Ready && positioned(millis()); }
     bool can_pause() { return restarting() && state == Cycle; }
@@ -1136,7 +1145,7 @@ public:
             return ButtonLook::Red;  // Abort
         }
         if (i == 2) {
-            return (can_run() || can_pause() || can_resume()) ? ButtonLook::Yellow : ButtonLook::Blanked;
+            return can_run() ? ButtonLook::Green : (can_pause() || can_resume()) ? ButtonLook::Yellow : ButtonLook::Blanked;  // Run green
         }
         return ButtonLook::Normal;
     }
@@ -1175,7 +1184,7 @@ public:
         if (_phase == Phase::Finishing && _outstanding == 0) {
             _idle_seen = state == Idle ? _idle_seen + 1 : 0;
         }
-        reDisplay();
+        request_redisplay();  // merged with other redraws (~30 ms)
     }
 
     // ── Display ─────────────────────────────────────────────────────────────
@@ -1214,7 +1223,7 @@ public:
                 if (positioned(now)) {
                     return loaded(_sel) && start_of(_sel).torch != 5 ? "Run: restart here (torch on)" : "Run: restart here (torch off)";
                 }
-                return "Moving...";
+                return "";  // moving to the line's start: Run appears once there
             default: return _message;
         }
     }
@@ -1251,7 +1260,7 @@ public:
         }
 
         const char* right = can_run() ? "Run" : can_pause() ? "Pause" : can_resume() ? "Resume" : "";
-        drawButtonLegends(restarting() ? "" : "Back", right, "Abort", RED, YELLOW);  // Abort red (centre), right yellow
+        drawButtonLegends(restarting() ? "" : "Back", right, "Abort", RED, can_run() ? GREEN : YELLOW);  // Abort red (centre); Run green, Pause / Resume yellow
         drawError();
         refreshDisplay();
         update_button_states();

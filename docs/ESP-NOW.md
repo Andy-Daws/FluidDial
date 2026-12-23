@@ -4,7 +4,7 @@ ESP-NOW is a new, optional connection mode for FluidDial that lets the pendant c
 
 Pairing uses P-256 elliptic-curve key exchange and authenticated messages to establish a unique encrypted ESP-NOW key for each pendant and controller.
 
-> **Flash the firmware:** Use the **[ESP-NOW Preview Installer](https://figamore.github.io/FluidDial)** to flash this experimental build onto your M5Dial or CYD pendant, as well as your FluidNC ESP32.
+> **Flash the firmware:** flash the pendant (CYD) with this fork's **[web installer](https://andy-daws.github.io/FluidDial/)**; ESP-NOW is built in. FluidNC needs its own ESP-NOW build: see [Requirements](#requirements).
 
 ## Contents
 
@@ -42,15 +42,15 @@ This feature was added in response to user interest in a simpler, potentially mo
 
 ## Pairing steps
 
-1. Flash the [ESP-NOW preview firmware](https://figamore.github.io/FluidDial) onto your pendant.
+1. Flash the pendant with this fork's [web installer](https://andy-daws.github.io/FluidDial/), and FluidNC with the ESP-NOW build in [Requirements](#requirements).
 1. On first boot (or from Connection Settings), select **ESP-NOW** as the connection mode.
 1. Leave FluidDial on the **ESP-NOW Pairing** screen.
 
-<img src="images/espNowPairingScene.jpg" width="240" alt="FluidDial waiting for the FluidNC ESP-NOW pairing command">
+<img src="images/espNowPairingScene.png" width="240" alt="FluidDial ESP-NOW Pairing screen: Waiting, run $espnow/pair in FluidNC, Back">
 
 4. Open a pairing window on FluidNC using one of these methods:
    - In a FluidNC terminal, run `$espnow/pair`.
-   - In [FigUI](https://github.com/figamore/gifui), open **Settings > ESP-NOW** and select **Pair Pendant**.
+   - In [FigUI](https://github.com/figamore/FigUI), open **Settings > ESP-NOW** and select **Pair Pendant**.
    <img src="images/webUIPairingScene.png" width="720" alt="FigUI ESP-NOW settings showing Pair Pendant and paired pendant controls">
 1. Wait for FluidDial to connect. Both devices save the pairing automatically.
 
@@ -58,9 +58,9 @@ This feature was added in response to user interest in a simpler, potentially mo
 
 ## Pairing multiple machines
 
-FluidDial can save profiles for multiple FluidNC machines. Open **Connection Settings > Machines** to select an existing machine, choose **Pair New** to add another one, or use **Forget** to delete the selected profile from the pendant.
+FluidDial can save profiles for multiple FluidNC machines. Open **Connection Settings > Pair'd** (the ESP-NOW Machines list) to select an existing machine, choose **Pair New** to add another one, or use **Forget** to delete the selected profile from the pendant.
 
-<img src="images/espNowMachineScene.jpg" width="480" alt="FluidDial ESP-NOW machine list with Use and Forget controls">
+<img src="images/espNowMachineScene.png" width="240" alt="FluidDial ESP-NOW machine list: one saved machine and Pair New, with Back, Forget and Use">
 
 FluidNC also stores its own list of paired pendants. FigUI can list and remove individual pendants or **Unpair All** from **Settings > ESP-NOW**. The equivalent FluidNC terminal commands are:
 
