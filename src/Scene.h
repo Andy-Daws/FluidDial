@@ -76,7 +76,7 @@ public:
     virtual bool showButtons() { return true; }
     // How on-screen button i (0 purple, 1 orange, 2 green) is drawn:
     //   Normal  - its usual colour and image
-    //   Blanked - plain dark grey, no image (like the lockout look)
+    //   Blanked - plain dark grey, no image
     //   Blue    - blue, data/blue_button.png
     //   Red     - red, data/red_button.png
     //   Green   - green, data/green_button.png

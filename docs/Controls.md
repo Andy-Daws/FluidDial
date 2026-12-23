@@ -30,21 +30,15 @@ to the on-screen button handlers (`PHYSICAL_BUTTONS_DRIVE_SCENES` is 0).
 
 | Button | Action | When |
 |---|---|---|
-| Red, GPIO4 | Reset (Ctrl-X) to FluidNC: motion stops, the machine goes into Alarm. Held for 5 s: power off (deep sleep); a press wakes it | Always, even when the UI is locked |
-| Yellow, GPIO16 | While a job runs, the safety-door command: FluidNC parks (Z up, torch off). Cycle Start (resume) when held or parked. A scene can take the press instead (`onPauseButton()`): Backup uses it for Run, and Framing for a plain Feed Hold / resume, as parking would move Z | Pause always; resume not while locked |
-| Blue, GPIO17 | Back to the saved Pause Home position (X / Y at rapid, Z at 1000 mm/min) | Idle only, not locked, and only after Pause Home or Home has been pressed |
-| Hand-wheel push button, GPIO35 | Passed to the scene (`onRotaryButtonPress()`): on the home screen it opens the highlighted icon, including the centre plasma logo | Not while locked. Capacitive CYD only; needs an external pull-up |
-| Hand wheel | Passed to the scene (`onEncoder()`): moves a selection, jogs, or changes a value, depending on the screen | Not while locked |
+| Red, GPIO4 | Reset (Ctrl-X) to FluidNC: motion stops, the machine goes into Alarm. Held for 5 s: power off (deep sleep); a press wakes it | Always |
+| Yellow, GPIO16 | While a job runs, the safety-door command: FluidNC parks (Z up, torch off). Cycle Start (resume) when held or parked. A scene can take the press instead (`onPauseButton()`): Backup uses it for Run, and Framing for a plain Feed Hold / resume, as parking would move Z | Always |
+| Blue, GPIO17 | Back to the saved Pause Home position (X / Y at rapid, Z at 1000 mm/min) | Idle only, and only after Pause Home or Home has been pressed |
+| Hand-wheel push button, GPIO35 | Passed to the scene (`onRotaryButtonPress()`): on the home screen it opens the highlighted icon, including the centre plasma logo | Capacitive CYD only; needs an external pull-up |
+| Hand wheel | Passed to the scene (`onEncoder()`): moves a selection, jogs, or changes a value, depending on the screen | Always |
 
 **Button Test screen** (Settings, More, More): the hard-wired buttons only
 report to the screen (`capturesPhysicalButtons()`), so none of the actions
 above happen there; each press is counted instead.
-
-## Lockout switch
-
-A switch on GPIO34 (the photoresistor pad) locks the UI while it is on.
-Touch, the hand wheel and its push button, the blue button and resume are then
-ignored. The red button and Feed Hold still work.
 
 The red button is a software stop sent over the pendant link, not a
 safety-rated hardware E-stop.
