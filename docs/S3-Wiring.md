@@ -2,7 +2,7 @@
 
 Planned wiring for the port to the **Waveshare ESP32-S3-Touch-LCD-3.5B** (SKU 31137, 8 MB PSRAM, 320×480). There is no board yet, so check every pin against the real board before soldering.
 
-<img src="images/s3Wiring.svg" alt="ESP32-S3 pendant wiring: EN11 hand-wheel encoder and its push switch, the three P9 buttons, lockout switch and FluidNC UART to the Waveshare ESP32-S3-Touch-LCD-3.5B header">
+<img src="images/s3Wiring.svg" alt="ESP32-S3 pendant wiring: EN11 hand-wheel encoder and its push switch, the three P9 buttons and FluidNC UART to the Waveshare ESP32-S3-Touch-LCD-3.5B header">
 
 ## Pin map
 
@@ -14,10 +14,9 @@ Planned wiring for the port to the **Waveshare ESP32-S3-Touch-LCD-3.5B** (SKU 31
 | Blue (centre) button | 40 | 17 |
 | Yellow (right) button | 41 | 16 |
 | Rotary push button (the EN11's push switch) | 42 (internal pull-up) | 35 (needs an external pull-up) |
-| Lockout switch | 21 | 34 |
 | FluidNC UART, pendant TX → FluidNC RX | 17 (UART1) | 3 (UART0) |
 | FluidNC UART, pendant RX ← FluidNC TX | 18 (UART1) | 1 (UART0) |
-| Ground: encoder common (C), push switch, buttons, lockout switch, FluidNC GND | GND | GND |
+| Ground: encoder common (C), push switch, buttons, FluidNC GND | GND | GND |
 
 - **Don't use:** GPIO45 and GPIO46 are strapping pins; leave them unconnected.
 - The FluidNC UART runs at 1,000,000 baud (`FNC_BAUD`) and is only needed in wired mode, not with ESP-NOW. On the S3, UART1 leaves the USB port free for flashing and debug output.
@@ -36,7 +35,7 @@ Planned wiring for the port to the **Waveshare ESP32-S3-Touch-LCD-3.5B** (SKU 31
 | Carrier to display header (J5) | Amphenol FCI 67997-132HLF | 2×16 male pin header, 2.54 mm pitch, through-hole, vertical. 5.84 mm mating pins, 2.54 mm body, 3.05 mm tails. On the front of the carrier PCB, plugs into the display's 2×16 socket. | The display's 2×16 header (pad 1 = 5V, pad 2 = BAT) |
 | Button headers (J1–J3) | Molex 70543-0248 (×3) | SL 2-pin vertical shrouded header, 2.54 mm pitch, through-hole, friction lock. On the back of the carrier, one under each button. | Red, blue and yellow P9 buttons |
 | Button cable housings | Molex 50-57-9402 (×3) | SL 2-circuit crimp housing, mates with 70543-0248. | Button leads |
-| Off-board header (J4) | Molex 70543-0250 | SL 4-pin vertical shrouded header, 2.54 mm pitch, through-hole. On the back of the carrier, beside the encoder. Pin use not decided yet. | Off-board wiring (to be decided) |
+| FluidNC UART header (J4) | Molex 70543-0250 | SL 4-pin vertical shrouded header, 2.54 mm pitch, through-hole. On the back of the carrier. Same pin order as the CYD's P1: 1 FluidNC 5 V (to the display's 5V pin), 2 pendant RX ← FluidNC TX (GPIO18), 3 pendant TX → FluidNC RX (GPIO17), 4 GND. | FluidNC controller, wired mode |
 | J4 cable housing | Molex 50-57-9404 | SL 4-circuit crimp housing, mates with 70543-0250. | J4 cable |
 | SL crimp terminals | Molex 16-02-0102 (10 for J1–J4, plus spares) | SL female crimp terminal, 22–24 AWG, tin. | Button and J4 leads |
 | Battery header (J6) | JST B2B-PH-K-S(LF)(SN) | PH 2.0 mm 2-pin header, top entry, through-hole, 2 A. On the back of the carrier; + (pad 2) and − (square pad 1) marked on the silkscreen. | Battery lead |

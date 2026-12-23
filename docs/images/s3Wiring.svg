@@ -37,10 +37,6 @@
 <path d="M619 656 l-12 -6 v12 z" fill="#00838f"/>
 <rect x="632" y="642" width="96" height="28" rx="6" fill="#e9c46a" stroke="none" stroke-width="1"/>
 <text x="680" y="661" font-size="13" fill="#16181d" text-anchor="middle" font-weight="700">GPIO42</text>
-<line x1="396" y1="752" x2="619" y2="752" stroke="#6d4c41" stroke-width="3" stroke-linecap="round"/>
-<path d="M619 752 l-12 -6 v12 z" fill="#6d4c41"/>
-<rect x="632" y="738" width="96" height="28" rx="6" fill="#e9c46a" stroke="none" stroke-width="1"/>
-<text x="680" y="757" font-size="13" fill="#16181d" text-anchor="middle" font-weight="700">GPIO21</text>
 <line x1="396" y1="912" x2="619" y2="912" stroke="#16181d" stroke-width="3" stroke-linecap="round"/>
 <rect x="632" y="898" width="96" height="28" rx="6" fill="#d9dce2" stroke="none" stroke-width="1"/>
 <text x="680" y="917" font-size="13" fill="#16181d" text-anchor="middle" font-weight="700">GND</text>
@@ -74,13 +70,10 @@
 <rect x="96" y="628" width="300" height="56" rx="10" fill="#fff" stroke="#00838f" stroke-width="2"/>
 <text x="112" y="651.0" font-size="15" fill="#16181d" text-anchor="start" font-weight="700">Rotary push button</text>
 <text x="112" y="671.0" font-size="15" fill="#16181d" text-anchor="start">EN11 push switch, other side to GND</text>
-<rect x="96" y="724" width="300" height="56" rx="10" fill="#fff" stroke="#6d4c41" stroke-width="2"/>
-<text x="112" y="747.0" font-size="15" fill="#16181d" text-anchor="start" font-weight="700">Lockout switch</text>
-<text x="112" y="767.0" font-size="15" fill="#16181d" text-anchor="start">Was GPIO34 on the CYD</text>
 <rect x="96" y="864" width="300" height="96" rx="10" fill="#eceef2" stroke="#16181d" stroke-width="2"/>
 <text x="112" y="897.0" font-size="15" fill="#16181d" text-anchor="start" font-weight="700">GND</text>
 <text x="112" y="917.0" font-size="15" fill="#16181d" text-anchor="start">Encoder common, push switch,</text>
-<text x="112" y="937.0" font-size="15" fill="#16181d" text-anchor="start">buttons and lockout switch</text>
+<text x="112" y="937.0" font-size="15" fill="#16181d" text-anchor="start">and buttons</text>
 <rect x="1204" y="224" width="340" height="184" rx="10" fill="#fff" stroke="#c9ced8" stroke-width="1"/>
 <text x="1220" y="271.0" font-size="15" fill="#16181d" text-anchor="start" font-weight="700">FluidNC controller, wired UART</text>
 <text x="1220" y="291.0" font-size="15" fill="#c2185b" text-anchor="start">Pendant TX 17 → FluidNC RX</text>

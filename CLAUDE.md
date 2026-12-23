@@ -49,7 +49,6 @@ Useful dev flag (commented out in `platformio.ini`): `-DDEV_SKIP_TO_SCENE=<scene
 | TFT DC | 2 |
 | TFT CS | 15 |
 | Board-select / BOOT button | 0 (read at startup) |
-| Lockout switch input (photoresistor pad) | 34 |
 | Battery ADC (`CYD_BATTERY_ADC`) | 39 (multiplier 1534/1000, 11 dB attenuation) |
 
 ### Per variant (set in `init_resistive_cyd()` / `init_capacitive_cyd()`)

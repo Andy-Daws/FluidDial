@@ -170,7 +170,7 @@ static void button_mode_scene_change() {
     reset_button_legends();
 }
 
-// Button i can be picked: not blanked (lockout, or the scene greys it) and labelled
+// Button i can be picked: not blanked or hidden by the scene, and labelled
 static bool button_usable(int i) {
     return current_scene && current_scene->buttonLook(i) != Scene::ButtonLook::Blanked &&
            current_scene->buttonLook(i) != Scene::ButtonLook::Hidden && button_has_legend(i);
@@ -247,7 +247,7 @@ static void button_mode_encoder(int delta) {
     }
 }
 
-// Hand-wheel button pushed (not while the UI is locked)
+// Hand-wheel button pushed
 static void rotary_button_pressed() {
     if (s_focus >= 0) {
         int slot = s_focus;
@@ -278,7 +278,7 @@ static void button_mode_poll() {
         return;
     }
     if (s_focus >= num_slots() || (millis() - s_button_mode_ms) >= BUTTON_MODE_TIMEOUT_MS ||
-        !current_scene->showButtons() || ui_locked()) {
+        !current_scene->showButtons()) {
         button_mode_off();
     } else if (!slot_usable(s_focus)) {
         button_mode_move(1);  // e.g. the scene relabelled or blanked it
@@ -405,20 +405,17 @@ void dispatch_events() {
 
         if (s_focus >= 0) {
             // Hand-wheel button mode: the wheel moves the ring, not the scene
-            if (!ui_locked()) {
-                button_mode_encoder(encoderDelta);
-            }
+            button_mode_encoder(encoderDelta);
         } else {
             int16_t scaledDelta = current_scene->scale_encoder(encoderDelta);
-            if (scaledDelta && !ui_locked()) {
+            if (scaledDelta) {
                 current_scene->onEncoder(scaledDelta);
             }
         }
     }
     button_mode_poll();
 
-    // Hard-wired push buttons. Read on every pass, even while the UI is
-    // locked, so the red stop button always works.
+    // Hard-wired push buttons, read on every pass
     bool pressed;
     int  button;
     if (switch_button_touched(pressed, button)) {
@@ -443,8 +440,7 @@ void dispatch_events() {
             // Physical yellow (right) button = Pause / Resume, on every screen:
             // the safety-door command while a job runs; Cycle Start to resume
             // a paused (held or parked) job.
-            // Hold always works; Resume is ignored while the UI is locked.
-            if (current_scene && !ui_locked() && current_scene->onPauseButton()) {
+            if (current_scene && current_scene->onPauseButton()) {
                 // used by the scene (Backup: restart from the chosen line)
             } else if (state == Cycle) {
                 // Pause with the safety-door command: FluidNC stops, lifts Z
@@ -452,7 +448,7 @@ void dispatch_events() {
                 // PlasmaSettings.h); resume relights it and lowers Z
                 fnc_realtime(SafetyDoorEvent);
                 fnc_realtime(StatusReport);
-            } else if (job_paused() && !ui_locked()) {
+            } else if (job_paused()) {
                 fnc_realtime(CycleStart);
                 fnc_realtime(StatusReport);
             } else {
@@ -461,24 +457,21 @@ void dispatch_events() {
         } else if (button == 1 && pressed) {
             // Physical blue (centre) button = go to Pause Home, on every
             // screen: rapid back to the X, Y, Z saved with the Pause Home
-            // button on the Homing scene. Idle only, not while the UI is
-            // locked, and nothing until Pause Home or the green Home button
-            // has been pressed (see goto_pause_home()).
-            if (state == Idle && !ui_locked()) {
+            // button on the Homing scene. Idle only, and nothing until Pause
+            // Home or the green Home button has been pressed (see
+            // goto_pause_home()).
+            if (state == Idle) {
                 goto_pause_home();
             }
             fnc_realtime(StatusReport);
         } else if (button == 3 && pressed) {
             // Hand-wheel push button: button mode on screens with on-screen
             // buttons (see rotary_button_pressed()); otherwise passed to the
-            // scene (the home screen opens the highlighted icon). Not while
-            // the UI is locked.
-            if (!ui_locked()) {
-                rotary_button_pressed();
-            }
+            // scene (the home screen opens the highlighted icon).
+            rotary_button_pressed();
         }
 #if PHYSICAL_BUTTONS_DRIVE_SCENES
-        else if (!ui_locked()) {
+        else {
             dispatch_button(pressed, button);
         }
 #endif
@@ -490,9 +483,7 @@ void dispatch_events() {
         power_off();
     }
 
-    if (!ui_locked()) {
-        dispatch_touch();
-    }
+    dispatch_touch();
 
     current_scene->onPoll();
 

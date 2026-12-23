@@ -20,15 +20,6 @@
 
 #include "Transport.h"
 
-// This pin is connected to a photoresistor that is ostensibly used
-// for ambient light sensing.  It is possible to repurpose it as a UI
-// lock by connecting a normally-open switch between the photoresistor
-// and 3V3. Some people use the pushbutton switch on the side of the
-// CYD that is supposed to control battery charging, cutting the
-// traces that connect it to the battery circuit and running a wire
-// over to the photoresistor.
-int lockout_pin = GPIO_NUM_34;
-
 #ifndef CYD_BATTERY_ADC_PIN
 #    define CYD_BATTERY_ADC_PIN GPIO_NUM_39
 #endif
@@ -205,7 +196,6 @@ void init_capacitive_cyd() {
     setBacklightPin(GPIO_NUM_27);
 
     analogSetPinAttenuation(CYD_BATTERY_ADC_PIN, ADC_11db);
-    pinMode(lockout_pin, INPUT);
 
     enc_a = GPIO_NUM_22;
     enc_b = GPIO_NUM_21;
@@ -246,8 +236,6 @@ void init_resistive_cyd() {
     }
 
     setBacklightPin(GPIO_NUM_21);
-
-    pinMode(lockout_pin, INPUT);
 
     enc_a = GPIO_NUM_22;
     enc_b = GPIO_NUM_27;
@@ -406,7 +394,7 @@ static void initButtons() {
     for (int i = 0; i < 3; i++) {
         initButton(i);
     }
-    // Greyed-out button for locked state
+    // Greyed-out button (ButtonLook::Blanked)
     initLockedButton();
 }
 
@@ -452,15 +440,10 @@ void reinit_fnc_uart() {
     init_fnc_uart(FNC_UART_NUM, PND_TX_FNC_RX_PIN, PND_RX_FNC_TX_PIN);
 }
 
-int last_locked = -1;
-
-// How button i is drawn: blanked by the lockout switch, else as the scene
-// asks; a button the scene leaves unlabelled does nothing, so it is blanked
-// too (greyed, no image), the same on every screen
+// How button i is drawn: as the scene asks; a button the scene leaves
+// unlabelled does nothing, so it is blanked (greyed, no image), the same on
+// every screen
 static Scene::ButtonLook button_look(int i) {
-    if (last_locked == 1) {
-        return Scene::ButtonLook::Blanked;
-    }
     Scene::ButtonLook look = current_scene ? current_scene->buttonLook(i) : Scene::ButtonLook::Normal;
     if (look != Scene::ButtonLook::Hidden && !button_has_legend(i)) {
         return Scene::ButtonLook::Blanked;
@@ -676,17 +659,6 @@ struct button_debounce_t {
 
 bool    touch_debounce = false;
 int32_t touch_timeout  = 0;
-
-bool ui_locked(bool redrawButtonsFlag) {
-    bool locked = digitalRead(lockout_pin);
-    if ((int)locked != last_locked) {
-        last_locked = locked;
-        if (redrawButtonsFlag && current_scene && current_scene->showButtons()) {
-            redrawButtons();
-        }
-    }
-    return locked;
-}
 
 bool in_rect(Point test, Point xy, Point wh) {
     return test.x >= xy.x && test.x < (xy.x + wh.x) && test.y >= xy.y && test.y < (xy.y + wh.y);

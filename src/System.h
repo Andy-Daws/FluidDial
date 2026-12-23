@@ -124,8 +124,8 @@ void next_layout(int delta);
 extern int32_t layout_num;
 extern int num_layouts;
 void redrawButtons();
-// Redraw the on-screen buttons only if a button's look (lockout, or
-// Scene::buttonLook()) differs from what is on screen.
+// Redraw the on-screen buttons only if a button's look (Scene::buttonLook())
+// differs from what is on screen.
 void update_button_states();
 // Hand-wheel button mode (Scene.cpp): the on-screen button ringed for the
 // next hand-wheel push (0 purple, 1 orange, 2 green), or -1 when the mode is off.
@@ -135,5 +135,3 @@ int scene_focus();  // scene target ringed by the hand wheel, -1 = none (Scene.h
 // hide the buttons (the home screen). Returns false when the current scene
 // shows its buttons; the caller then draws the status in the sprite instead.
 bool drawStatusInButtonStrip();
-
-bool ui_locked(bool redrawButtonsFlag = true);
