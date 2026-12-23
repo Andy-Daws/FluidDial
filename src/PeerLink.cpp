@@ -6,6 +6,8 @@
 
 
 #include "ESPNowCrypto.h"
+#include "ThcLink.h"          // the THC's packets (0x40-0x4F) go to ThcLink.cpp
+#include "ThcLinkProtocol.h"
 #include "FluidNCModel.h"
 #include "System.h"
 #include "Scene.h"
@@ -1088,6 +1090,10 @@ static void on_data_recv(const uint8_t* src,
 #endif
     if (!src || !data || len < 1 || len > 250) return;
     uint8_t pkt_type = data[0];
+    if (thclink::isThcPacket(pkt_type)) {
+        thc_link_on_receive(src, data, len);
+        return;
+    }
     QueueHandle_t queue = nullptr;
 
     if (pkt_type == PKT_PAIR_RESULT) {
@@ -1249,6 +1255,7 @@ void espnow_init() {
     }
 
     _espnow_ready = true;
+    thc_link_init();  // the THC is a second peer on the same channel
     if (has_selected_profile()) {
         begin_reconnecting();
     } else {
@@ -1259,6 +1266,7 @@ void espnow_init() {
 void espnow_poll() {
     if (!_espnow_ready) return;
     uint32_t now = millis();
+    thc_link_poll();
 
 #if ESP_IDF_VERSION_MAJOR < 5
     RssiSample sample;

@@ -25,7 +25,7 @@ Wi-Fi (WebSocket), its captive-portal setup and Wi-Fi OTA updates were removed b
   - pause with a Z lift and torch relight;
   - **Backup**, which restarts a paused cut from an earlier line.
 - **Plasma Setup:** pierce height, torch delay, torch mode, cut height, Z Axis, Z Jog, frame speed and THC. These are saved on the pendant, and a program's header can override the first four for that job.
-- **THC** (in progress): screens for a torch height controller, [SmartTHC](https://github.com/guiguijke/SmartTHC) ported to an ESP32-S3 DevKit with an external antenna and its own ESP-NOW radio. The THC screen shows its running values, and THC Setup edits its settings. The ESP-NOW link to the THC is not written yet.
+- **THC** (in progress): screens for a torch height controller, [SmartTHC](https://github.com/guiguijke/SmartTHC) ported to an ESP32-S3 DevKit with an external antenna and its own ESP-NOW radio. The THC screen shows its running values, and THC Setup edits its settings and pairs the THC. The ESP-NOW link is written but not yet tested on hardware.
 - **Pendant SD card** (optional): holds a copy of the loaded file. This means there is no file-size limit for the running-code display, and Simulate reads the copy.
 - **Battery indicator** (experimental, `CYD_BATTERY_ADC`): the voltage is shown on the Settings screen.
 - **Power off:** hold the red button for 5 s. The pendant goes into deep sleep, and a press of the red button wakes it.
@@ -369,13 +369,13 @@ The THC is a separate board: [SmartTHC](https://github.com/guiguijke/SmartTHC) p
 - **Link:** the THC has its own ESP-NOW radio on FluidNC's channel. The pendant talks to FluidNC and to the THC, and FluidNC is not changed. Only status and settings go over the radio; the height control is local and wired.
 - **Standalone:** the THC saves its settings, so it keeps working without the pendant.
 
-The THC firmware port and the pendant's side of the link are not written yet, so the values show "--" and **No link** for now. In Idle, the orange **Setup** (centre) opens THC Setup.
+The link works in ESP-NOW mode only (in UART mode the screen shows **No link** and the THC runs on its saved settings), and has not been tested on hardware yet. Until the THC is paired and heard, the values show "--" and **No link**. In Idle, the orange **Setup** (centre) opens THC Setup.
 
 <img src="docs/images/thcScene.png" width="240" alt="THC screen in Idle: Arc Voltage, Set Voltage 110.0V, State, Z Correction, Speed, THC Link No link; Back, Setup and Pause">
 
 ### THC Setup
 
-Lists SmartTHC's seven settings and works like Plasma Setup: the hand wheel or **Next** moves the highlight, **Select** opens a setting, and **Back** returns to THC. On a setting's screen the hand wheel changes the value (looping round at each end), **Enter** (green) saves it, **Back** returns without the change, and **Exit** (red) goes to the main menu without the change.
+Lists SmartTHC's seven settings, then **Pair THC**, and works like Plasma Setup: the hand wheel or **Next** moves the highlight, **Select** opens a setting, and **Back** returns to THC. On a setting's screen the hand wheel changes the value (looping round at each end), **Enter** (green) saves it, **Back** returns without the change, and **Exit** (red) goes to the main menu without the change.
 
 | Setting | Range | Default |
 |---|---|---|
@@ -387,7 +387,9 @@ Lists SmartTHC's seven settings and works like Plasma Setup: the hand wheel or *
 | PID Ki | 0 to 50, 0.5 a click | 7.5 |
 | PID Kd | 0 to 100, 0.5 a click | 2.0 |
 
-The ranges, steps and defaults are SmartTHC's. The values are saved on the pendant; they will be sent to the THC once the link exists. The THC keeps its own saved copy, so it also works without the pendant.
+The ranges, steps and defaults are SmartTHC's. The THC's own saved settings are the reference: while it is linked, the list shows the values the THC is using. **Enter** saves a value on the pendant and sends it to the THC, which checks it, uses it and saves it; a value sent while the THC is not heard goes when it is. V Correction is only accepted with the arc off; otherwise "THC busy: change it after the cut" shows at the top for a few seconds. The THC keeps its saved copy, so it also works without the pendant.
+
+**Pair THC** (the last line) opens the pairing screen. If the THC is not paired, the search starts at once: power the THC on, or hold its BOOT button for 3 seconds, and it accepts pairing for 2 minutes after that. Its LED is cyan while it accepts pairing. Once paired, the screen shows the THC's address and firmware, with **Re-pair** (centre) and **Forget** (red, right). The pairing uses a P-256 key exchange and an encrypted ESP-NOW peer, and each setting change carries its own authentication tag, so it can't be replayed. The protocol is in [src/ThcLinkProtocol.h](src/ThcLinkProtocol.h); the same file is in the THC firmware.
 
 <img src="docs/images/thcSetupScene.png" width="240" alt="THC Setup list: Set Voltage 110V, V Correction 1.00, Cut Speed 1300mm/m, Speed Thresh 80%, PID Kp 30, Ki 7.5, Kd 2.0; Back, Next and Select"> <img src="docs/images/thcSetVoltageScene.png" width="240" alt="Set Voltage setting screen: 110V, 1V a click, 50V to 200V">
 

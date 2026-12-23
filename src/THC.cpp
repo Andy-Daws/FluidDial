@@ -7,11 +7,14 @@
 #include "THC.h"
 #include "FluidNCModel.h"  // inInches
 #include "NVS.h"
+#include "ThcLink.h"
 #include <Arduino.h>  // millis()
 #include <cmath>
 #include <cstdio>
 
 ThcStatus thc_status;
+int       thc_editing_param = -1;
+uint32_t  thc_params_changes = 0;
 
 bool thc_linked() {
     return thc_status.rx_ms != 0 && millis() - thc_status.rx_ms < THC_LINK_TIMEOUT_MS;
@@ -130,7 +133,8 @@ void load_thc_settings() {
     }
 }
 
-void save_thc_param(int p) {
+void thc_cache_param(int p) {
+    ++thc_params_changes;
     if (!thc_nvs) {
         thc_nvs = nvs_init("thc");
     }
@@ -138,5 +142,9 @@ void save_thc_param(int p) {
         nvs_set_i32(thc_nvs, PARAMS[p].key, (int32_t)lroundf(thc_params[p] * 1000.0f));
         nvs_commit(thc_nvs);
     }
-    // TODO (ESP-NOW link): send the changed setting to the THC
+}
+
+void save_thc_param(int p) {
+    thc_cache_param(p);
+    thc_link_send_param(p);  // waits for the link if the THC is not heard yet
 }

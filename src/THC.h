@@ -7,11 +7,13 @@
 // screen, THCScene.cpp) and edits its settings (THC Setup,
 // THCSetupScene.cpp).
 //
-// The ESP-NOW link to the THC is not written yet: thc_status stays empty
-// (the THC screen shows "--" and "No link") until thc_status_received() is
-// called with a report. The settings are saved in the pendant's NVS
-// (namespace "thc"), to be sent to the THC once the link exists; the THC
-// keeps its own saved copy so it also works without the pendant.
+// The ESP-NOW link to the THC (ThcLink.cpp, ESP-NOW mode only) fills
+// thc_status from the THC's reports; with no report for THC_LINK_TIMEOUT_MS
+// the THC screen shows "--" and "No link". The THC's saved settings are the
+// reference: the link copies them into thc_params (and the pendant's NVS
+// cache, namespace "thc"), and a setting stored on THC Setup is sent to the
+// THC. The THC keeps its own saved copy, so it also works without the
+// pendant.
 
 #pragma once
 
@@ -62,4 +64,12 @@ std::string thc_param_step_hint(int p);              // "1V a click"
 std::string thc_param_range_hint(int p);             // "50V to 200V"
 
 void load_thc_settings();        // once at start-up; missing keys keep the defaults
-void save_thc_param(int p);      // thc_params[p] to NVS
+void save_thc_param(int p);      // thc_params[p] to NVS, and send it to the THC
+void thc_cache_param(int p);     // thc_params[p] to NVS only (a value from the THC)
+
+// The setting whose screen is open (ThcValueScene), or -1: the link does not
+// overwrite it with the THC's value while it is being edited
+extern int thc_editing_param;
+
+// Counts changes to the stored settings, so screens know to redraw
+extern uint32_t thc_params_changes;
