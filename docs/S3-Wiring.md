@@ -8,8 +8,8 @@ Planned wiring for the port to the **Waveshare ESP32-S3-Touch-LCD-3.5B** (SKU 31
 
 | Function | S3 GPIO | CYD GPIO (capacitive) |
 |---|---|---|
-| Hand-wheel encoder (EN11) A | 47 | 22 |
-| Hand-wheel encoder (EN11) B | 48 | 21 |
+| Hand-wheel encoder (EN11) A, through the carrier's filter | 47 | 22 |
+| Hand-wheel encoder (EN11) B, through the carrier's filter | 48 | 21 |
 | Red (left) button | 39 | 4 |
 | Blue (centre) button | 40 | 17 |
 | Yellow (right) button | 41 | 16 |
@@ -25,7 +25,7 @@ Planned wiring for the port to the **Waveshare ESP32-S3-Touch-LCD-3.5B** (SKU 31
 
 | Part | Part number | Description | Wired to |
 |---|---|---|---|
-| Rotary encoder with push switch | TT Electronics (BI Technologies) EN11-HSM1BF20 | 11 mm mechanical incremental encoder, 2-bit Gray code. Top adjust, with push switch, threaded bushing (hex nut and washer included). 20 detents, 20 pulses per revolution. 7 mm bushing, 20 mm flatted shaft. Rated 5 V DC / 10 mA; IP65. | A → GPIO47, B → GPIO48, common → GND. Switch → GPIO42 and GND. |
+| Rotary encoder with push switch | TT Electronics (BI Technologies) EN11-HSM1BF20 | 11 mm mechanical incremental encoder, 2-bit Gray code. Top adjust, with push switch, threaded bushing (hex nut and washer included). 20 detents, 20 pulses per revolution. 7 mm bushing, 20 mm flatted shaft. Rated 5 V DC / 10 mA; IP65. | A and B through the filter (R1–R4, C1–C2) to GPIO47 and GPIO48, common → GND. Switch → GPIO42 and GND. |
 | Red (left) button | OTTO Controls P9-211121 | P9 sealed pushbutton, momentary. Raised dome, threaded case, standard finish. Solder terminals. N.O., standard snap action. Black case, red button. | GPIO39 and GND |
 | Blue (centre) button | OTTO Controls P9-111126 | P9 sealed pushbutton, momentary. Flush dome, threaded case, standard finish. Solder terminals. N.O., standard snap action. Black case, blue button. | GPIO40 and GND |
 | Yellow (right) button | OTTO Controls P9-111124 | P9 sealed pushbutton, momentary. Flush dome, threaded case, standard finish. Solder terminals. N.O., standard snap action. Black case, yellow button. | GPIO41 and GND |
@@ -38,11 +38,13 @@ Planned wiring for the port to the **Waveshare ESP32-S3-Touch-LCD-3.5B** (SKU 31
 | FluidNC UART header (J4) | Molex 70543-0250 | SL 4-pin vertical shrouded header, 2.54 mm pitch, through-hole. On the back of the carrier. Same pin order as the CYD's P1: 1 FluidNC 5 V (to the display's 5V pin), 2 pendant RX ← FluidNC TX (GPIO18), 3 pendant TX → FluidNC RX (GPIO17), 4 GND. | FluidNC controller, wired mode |
 | J4 cable housing | Molex 50-57-9404 | SL 4-circuit crimp housing, mates with 70543-0250. | J4 cable |
 | SL crimp terminals | Molex 16-02-0102 (10 for J1–J4, plus spares) | SL female crimp terminal, 22–24 AWG, tin. | Button and J4 leads |
+| Encoder filter resistors (R1–R4) | 10 kΩ, 1/4 W axial, through-hole (×4) | Mounted upright on the back of the carrier (2.54 mm pad pitch, 2.5 mm body diameter at most). R1/R2 pull A/B up to 3.3 V, R3/R4 are the series resistors. | Encoder A and B |
+| Encoder filter capacitors (C1–C2) | 10 nF (0.01 µF) ceramic disc, through-hole (×2) | 2.5 mm lead pitch, 3 mm disc at most, 50 V or more. On the back of the carrier, from each filtered line to GND. | GPIO47 and GPIO48 |
 | Battery header (J6) | JST B2B-PH-K-S(LF)(SN) | PH 2.0 mm 2-pin header, top entry, through-hole, 2 A. On the back of the carrier; + (pad 2) and − (square pad 1) marked on the silkscreen. | Battery lead |
 | Battery plug (only if the cell has bare leads) | JST PHR-2 housing + 2 × SPH-002T-P0.5S contacts | PH 2.0 mm 2-pin housing and 24–30 AWG crimp contacts. | Battery lead |
 | USB-C panel extension | Generic Type-C 3.1 female to male panel mount FPC cable, 0.1 m, IP67, threaded, with cover (Amazon listing: "Type C 3.1 Female to Male Panel Mount 0.1m FPC Cable IP67 Threaded USB C 3.1 Panel Mount Connector with Cover") | Waterproof (IP67) threaded panel-mount USB-C female socket with a dust cover, on a thin FPC ribbon to a male plug. USB 3.1, so it carries USB 2.0 data for flashing and charging. The ribbon folds to fit the space behind the display. | The display's USB-C socket |
 
-- **Encoder:** its contacts are passive, so it needs no supply. The firmware sets the A and B pins to `INPUT_PULLUP`, and the switch pin uses an internal pull-up. TT's datasheet shows a recommended filter circuit for the outputs; add it if the count jumps.
+- **Encoder:** its contacts are passive, so it needs no supply. The carrier has TT's recommended filter on A and B: a 10 kΩ pull-up, a 10 kΩ series resistor and 10 nF to GND on each. The pull-ups go to 3.3 V, not the datasheet's 5 V, because the S3's GPIOs are 3.3 V only. The firmware's internal pull-ups on A and B are left on, and the push switch uses only its internal pull-up.
 - **Battery:** check the plug is JST PH 2.0 (2.0 mm pitch) to fit J6, and that the cell has a protection board. Seen from the plug's keyed back, the cell's red wire is on the left, which puts it on J6 pad 2 (+). Check the polarity with a meter before plugging it in: red should read about +3.7 V on J6's + pin. It sits behind the carrier between the top and middle posts (93.94 mm gap, 65 mm inside the case), so it needs a space of at least 3.5 mm behind the carrier for J5's pin tails (3 mm). J6 sits below that space, between the left-hand middle post and the USB-C plug area.
 - **Connectors:** check the SL housings and crimp terminals against Molex's mating-parts list for the 70543 headers before ordering, and order spare terminals. The 67997-132HLF's 3D model on the carrier is TE 1-103542-5, edited to the 67997 sizes.
 - **USB-C cable:** the ribbon's male plug is straight, not right-angle. Check that the plug and the ribbon's first fold fit inside the 20 mm no-go area below the display's socket, and fold the ribbon gently rather than creasing it. At 0.1 m, check the ribbon reaches from the display's socket to where the panel socket sits in the case wall. The panel socket needs a round hole and nut seat in the case wall, sized from the cable's drawing.
@@ -67,6 +69,6 @@ Planned wiring for the port to the **Waveshare ESP32-S3-Touch-LCD-3.5B** (SKU 31
 
 - The V2 schematic numbers the 2×16 female header columns the other way round from Waveshare's pinout picture. Follow the GPIO names on the silkscreen, not the header pin numbers.
 - Buttons and switches are active-low: one side to the GPIO, the other to GND. The firmware uses `INPUT_PULLUP`.
-- The EN11's contacts are passive, so it needs no supply wire: the firmware's pull-ups on A, B and the push switch do the rest. The GPIOs are 3.3 V only, so don't connect any of them to 5 V.
-- The board is powered by USB-C or its battery (AXP2101 charger).
+- The EN11's contacts are passive, so it needs no supply wire: the carrier's filter pulls A and B up to 3.3 V, and the push switch uses the firmware's pull-up. The GPIOs are 3.3 V only, so don't connect any of them to 5 V.
+- The board is powered by USB-C or its battery (AXP2101 charger). In wired mode, FluidNC's 5 V on J4 pin 1 also feeds the display's 5V pin, as on the CYD. Check on the real board whether that pin is isolated from USB VBUS before plugging in USB and the J4 cable at the same time.
 
