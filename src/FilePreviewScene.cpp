@@ -20,6 +20,11 @@
 // line with a Z word and asks "Z code found ... Load it anyway?". Yes reads
 // on (no more questions for this file); No drops the read and goes back to
 // Files. (G-Code > Strip 'Z' Code makes a copy without the Z moves.)
+//
+// Probe check: with THC Enabled (Plasma Setup), Run on a file without a probe
+// line (G38.x) asks "No Z probing found ... Run it anyway?" every time. The
+// THC holds the height it starts from, so that must have been probed. No
+// stays on the Preview.
 
 #include <string>
 #include "Scene.h"
@@ -28,7 +33,7 @@
 #include "PlasmaSettings.h"  // plasma_config_for_run()
 #include "GcodeState.h"     // header_apply()
 #include "PendantSD.h"
-#include "Settings.h"       // z_home_enable (Z Axis)
+#include "Settings.h"       // z_home_enable (Z Axis), thc_enable
 #include <map>
 #include <cstring>
 #include <cctype>
@@ -98,6 +103,7 @@ class FilePreviewScene : public Scene {
     // Z check (Z Axis disabled): the question is open / was answered Yes
     bool                  _z_asking       = false;
     bool                  _z_accepted     = false;
+    bool                  _probe_asking   = false;  // the probe question is open
     std::string           _z_msg;           // kept alive while ConfirmScene shows it
     uint32_t              _scan_shown     = 0;  // last progress redraw
 
@@ -130,6 +136,18 @@ class FilePreviewScene : public Scene {
     void run_job() {
         plasma_config_for_run();  // parking and torch delay, from the pendant's settings
         send_linef("$SD/Run=%s", _filename.c_str());
+    }
+    // THC enabled, and the file (read) has no probing
+    bool no_probe() { return thc_enable && runcode_ready() && !runcode_has_probe(); }
+    // Run the job, or ask first; the answer comes back in onEntry()
+    void run_or_ask() {
+        if (no_probe()) {
+            _probe_asking = true;
+            push_scene(&confirmScene, (void*)"No Z probing found, but THC is enabled. Run it anyway?");
+            return;
+        }
+        run_job();
+        reDisplay();
     }
     // FluidNC answers $File/ShowSome only when Idle or in Alarm
     bool can_read() { return state == Idle || state == Alarm; }
@@ -173,6 +191,20 @@ public:
     void onEntry(void* arg) {
         _req        = Req::None;  // a reply due before leaving is not waited for
         _sim_wanted = false;
+        if (_probe_asking) {
+            // Back from the probe question: Yes runs the job, No stays here
+            _probe_asking = false;
+            if (!arg || strcmp((const char*)arg, "Confirmed") == 0) {
+                if (arg && state == Idle && runcode_ready() && runcode_path() == _filename) {
+                    run_job();
+                } else if (!_loaded) {
+                    scan_cancel();  // read into RAM for this Run only
+                }
+                update_button_states();
+                return;
+            }
+            // (the question was left another way, and this is a new file)
+        }
         if (_z_asking) {
             // Back from the Z question: Yes reads on, No goes back to Files
             _z_asking = false;
@@ -225,7 +257,8 @@ public:
                 runcode_finish();
                 if (_scanning) {
                     _scanning = false;
-                    run_job();
+                    run_or_ask();
+                    return;
                 } else {
                     _loading = false;
                     _loaded  = runcode_on_sd();  // (the card failed part-way: read again at Run)
@@ -390,8 +423,7 @@ public:
         _fetch_due = false;
         if (_loaded && runcode_ready() && runcode_path() == _filename) {
             header_apply();  // the file's plasma settings, as read when loading
-            run_job();
-            reDisplay();
+            run_or_ask();
             return;
         }
         _loaded   = false;
@@ -451,6 +483,9 @@ public:
                 } else if (_loaded) {
                     drawProgressBar(BAR_Y, 100);
                     centered_text(("Loaded: " + std::to_string(runcode_lines_read()) + " lines").c_str(), INFO_Y, LIGHTGREY, TINY);
+                    if (no_probe()) {
+                        centered_text("No Z probing, THC is enabled", INFO_Y + 20, YELLOW, TINY);
+                    }
                 } else {
                     // No card: the file is read when Run is pressed
                     centered_text("Run reads the file first", INFO_Y, LIGHTGREY, TINY);

@@ -52,6 +52,7 @@ namespace {
     // The file's header is read for the pierce height (GcodeState.h)
     const uint32_t HEADER_LINES = 200;
 
+    bool     _has_probe  = false;  // a line with G38.x has been read
     uint32_t _start_free = 0;  // free heap when runcode_begin() ran
 
     // On the pendant's SD card (PendantSD.h), when one is fitted: the scan
@@ -254,6 +255,7 @@ void runcode_clear() {
     _eol                  = 1;
     _ready = _truncated = _job_seen = false;
     _keep                          = false;
+    _has_probe                     = false;
     _state                         = GState();
     std::vector<GState>().swap(_checks);
     sd_close();
@@ -305,6 +307,9 @@ void runcode_add_line(const std::string& raw) {
     // Cleaned once, for the card copy, the G-code state and the toolpath
     std::string clean = gcode_clean(raw);
     _cum_all += raw.size();
+    if (clean.find("G38") != std::string::npos) {
+        _has_probe = true;
+    }
     uint32_t n = _raw_count++;
     if (n < HEADER_LINES) {
         header_line(raw);
@@ -393,6 +398,7 @@ void runcode_finish() {
 }
 
 bool               runcode_ready() { return _ready; }
+bool               runcode_has_probe() { return _has_probe; }
 const std::string& runcode_path() { return _path; }
 int                runcode_count() { return _on_sd ? _sd_count : (int)_lines.size(); }
 bool               runcode_truncated() { return _truncated; }

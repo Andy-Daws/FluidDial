@@ -34,6 +34,7 @@ void runcode_job_status(bool active);
 
 bool               runcode_ready();       // a finished scan is held
 const std::string& runcode_path();        // the file it is for
+bool               runcode_has_probe();   // a line read so far probes (G38.x)
 int                runcode_count();       // code lines held
 bool               runcode_truncated();   // file too big: only its start is held
 int                runcode_lines_read();  // raw lines added so far (scan progress)

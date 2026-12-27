@@ -31,7 +31,7 @@ void load_global_settings() {
 
     v = thc_enable ? 1 : 0;
     nvs_get_i32(settings_nvs, "thcEnable", &v);
-    thc_enable = v != 0;
+    thc_enable = v != 0 && z_home_enable;  // no THC without the Z axis
 
     v = inInches ? 1 : 0;
     nvs_get_i32(settings_nvs, "unitsInches", &v);
@@ -46,6 +46,9 @@ void set_z_home_enable(bool enable) {
     }
     if (!enable && z_jog_enable) {
         set_z_jog_enable(false);  // no Z jog without the Z axis (re-enabling Z Axis leaves it off)
+    }
+    if (!enable && thc_enable) {
+        set_thc_enable(false);  // nor a THC, which works by moving Z
     }
 }
 

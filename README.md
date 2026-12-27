@@ -180,6 +180,7 @@ Browse and load G-code files. The list is read from FluidNC each time Files is o
 - With a card in the pendant's SD slot, reading starts at once and the code is copied to the card, with comments and blank lines left out. While it is read, **Run** and **Simulate** are greyed; the bar shows the percentage and the lines read, then "Loaded".
 - Without a card, the file is read into RAM when Run is pressed (the bar shows the progress, and Cancel stops it), which limits how much of a large file is kept.
 - **Z check:** if **Z Axis** is Disabled on Plasma Setup and the file has a Z move, reading stops at the first one and asks "Z code found, but Z Axis is disabled. Load it anyway?" with its line number. **Yes** reads on (no more questions for that file); **No** drops the file and goes back to Files. To make a copy without the Z moves, use G-Code > Strip 'Z' Code.
+- **Probe check:** if **THC** is Enabled on Plasma Setup and the file has no probe line (G38.x), the Preview shows "No Z probing, THC is enabled" once the file is loaded, and **Run** asks "No Z probing found, but THC is enabled. Run it anyway?". **Yes** runs the job; **No** stays on the Preview. Simulate does not ask.
 
 The Preview's buttons:
 - **Purple:** Back.
@@ -261,7 +262,7 @@ Opened by Setup on the Plasma screen in Idle. It lists the plasma settings.
 | Z Axis | Enabled / Disabled | A powered Z: Homing, parking, Backup and Simulate follow it |
 | Z Jog | Enabled / Disabled | Shows or hides Z on the Jog screen. Needs Z Axis: disabling Z Axis also disables Z Jog, and Z Jog is greyed (and skipped) on the list until Z Axis is enabled again; it then stays Disabled until you enable it |
 | Frame Speed | File, or 250 to 2540 mm/min (10 to 100 in/min), 50 mm/min (2 in/min) a click, with 2540 (100 in/min) as the top mm step | The speed Framing traces at. **File** (the default) uses the file's highest cutting feed, up to 100 in/min. A program's header does not change it |
-| THC | Enabled / Disabled | Whether a torch height controller is fitted. Disabled (the default) greys out the THC icon on the main menu |
+| THC | Enabled / Disabled | Whether a torch height controller is fitted. Disabled (the default) greys out the THC icon on the main menu. Needs Z Axis, like Z Jog: disabling Z Axis also disables THC and greys it on the list; it then stays Disabled until you enable it. It also needs Z probing (see [THC](#thc)) |
 
 <img src="docs/images/plasmaSetupScene.png" width="240" alt="Plasma Setup list of settings with Back, Next and Select">
 
@@ -362,6 +363,8 @@ Opened by the **THC** icon on the main menu (Plasma Setup > THC must be Enabled)
 | Z Correction | How far the THC has moved Z from the cut height |
 | Speed | The X/Y speed: yellow below the speed threshold, where the THC holds the height |
 | THC Link | OK (green), or No link (red) when no report has come for 1 s |
+
+> **Note: the THC needs a powered Z axis and Z probing.** Leave **THC** Disabled on Plasma Setup if the machine has no Z axis (**Z Axis** Disabled), or if Z probing is not enabled. The THC works by moving Z, and it starts from the cut height, which is only correct if the program probes the material before each pierce. The pendant helps with both: disabling **Z Axis** also disables THC, and with THC Enabled, **Run** on a file without a probe line (G38.x) asks "No Z probing found, but THC is enabled. Run it anyway?". It only looks for a probe line anywhere in the file, so it does not check that every pierce is probed, and it cannot see probing done in a macro. Disabling THC on the pendant only greys out the THC icon; it does not switch off a THC that is fitted, so turn that off at its own enable switch.
 
 The THC is a separate board: [SmartTHC](https://github.com/guiguijke/SmartTHC) ported to an **ESP32-S3-DevKitC-1U**.
 
