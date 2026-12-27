@@ -390,11 +390,26 @@ Lists SmartTHC's seven settings, then **Pair THC**, and works like Plasma Setup:
 | PID Ki | 0 to 50, 0.5 a click | 7.5 |
 | PID Kd | 0 to 100, 0.5 a click | 2.0 |
 
-The ranges, steps and defaults are SmartTHC's. The THC's own saved settings are the reference: while it is linked, the list shows the values the THC is using. **Enter** saves a value on the pendant and sends it to the THC, which checks it, uses it and saves it; a value sent while the THC is not heard goes when it is. V Correction is only accepted with the arc off; otherwise "THC busy: change it after the cut" shows at the top for a few seconds. The THC keeps its saved copy, so it also works without the pendant.
+The ranges, steps and defaults are SmartTHC's. The THC's own saved settings are the reference: while it is linked, the list shows the values the THC is using. **Enter** saves a value on the pendant and sends it to the THC, which checks it, uses it and saves it; a value sent while the THC is not heard goes when it is. V Correction is only accepted with the arc off; otherwise "THC busy: try after cut" shows at the top for a few seconds. The THC keeps its saved copy, so it also works without the pendant.
 
 **Pair THC** (the last line) opens the pairing screen. If the THC is not paired, the search starts at once: power the THC on, or hold its BOOT button for 3 seconds, and it accepts pairing for 2 minutes after that. Its LED is cyan while it accepts pairing. Once paired, the screen shows the THC's address and firmware, with **Re-pair** (centre) and **Forget** (red, right). The pairing uses a P-256 key exchange and an encrypted ESP-NOW peer, and each setting change carries its own authentication tag, so it can't be replayed. The protocol is in [src/ThcLinkProtocol.h](src/ThcLinkProtocol.h); the same file is in the THC firmware.
 
 <img src="docs/images/thcSetupScene.png" width="240" alt="THC Setup list: Set Voltage 110V, V Correction 1.00, Cut Speed 1300mm/m, Speed Thresh 80%, PID Kp 30, Ki 7.5, Kd 2.0; Back, Next and Select"> <img src="docs/images/thcSetVoltageScene.png" width="240" alt="Set Voltage setting screen: 110V, 1V a click, 50V to 200V">
+
+### THC display
+
+An optional 2.8" screen for the THC itself: a resistive **ESP32-2432S028R** CYD running the `thcdisplay` build of this firmware. It has only the THC running screen and THC Setup, and works alongside the pendant. It has not been tested on hardware yet.
+
+- **Wiring:** its **P1** socket goes to the THC controller board's DISPLAY socket with a 4-wire 1.25 mm cable, pin 1 to pin 1: 5 V, TX, RX, GND. Check the cable first: some are made with the order reversed, which would put 5 V on the wrong pin. There is no pairing.
+- **Running screen:** the THC state, the measured arc voltage, the set voltage, Z correction and speed. **Setup** (centre) opens THC Setup when the THC is in Idle or Fault. When a cut starts, the display goes back to the running screen.
+- **THC Setup:** tap a line to open it, then tap or hold **-** and **+**. They stop at each end of the range. **Enter** sends the value to the THC, which saves it. With no link, the value is not changed.
+
+```sh
+pio run -e thcdisplay -t upload      # firmware
+pio run -e thcdisplay -t uploadfs    # button images
+```
+
+Unplug the P1 cable before connecting USB: they share the serial port and the 5 V supply.
 
 ---
 
@@ -414,7 +429,7 @@ This firmware is licensed under the GNU GPL v3 (see [LICENSE](LICENSE)). It buil
 
 ## Building and Flashing from Source
 
-Requires [PlatformIO](https://platformio.org/), either the PlatformIO IDE extension for VS Code or the CLI. There is one environment, `cyddial`. It handles both resistive and capacitive CYDs, with the buttons and ESP-NOW enabled.
+Requires [PlatformIO](https://platformio.org/), either the PlatformIO IDE extension for VS Code or the CLI. The pendant's environment is `cyddial`. It handles both resistive and capacitive CYDs, with the buttons and ESP-NOW enabled. A second one, `thcdisplay`, is only for the optional [THC display](#thc-display).
 
 ```sh
 pio run -e cyddial -t upload             # build and flash the firmware
