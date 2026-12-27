@@ -363,9 +363,9 @@ Opened by the **THC** icon on the main menu (Plasma Setup > THC must be Enabled)
 | Speed | The X/Y speed: yellow below the speed threshold, where the THC holds the height |
 | THC Link | OK (green), or No link (red) when no report has come for 1 s |
 
-The THC is a separate board: [SmartTHC](https://github.com/guiguijke/SmartTHC) ported to an **ESP32-S3-DevKitC-1U** (the [SmartTHC-ESP32](https://github.com/Andy-Daws/SmartTHC-ESP32) fork, branch Version_1).
+The THC is a separate board: [SmartTHC](https://github.com/guiguijke/SmartTHC) ported to an **ESP32-S3-DevKitC-1U**.
 
-- **Hardware:** no display or encoder. An external 2.4 GHz antenna goes on the board's u.FL socket, and the board sits in a 3D-printed plastic box on the outside of the controller enclosure. The pin map and wiring are in the fork's [ESP32-S3-Hardware.md](https://github.com/Andy-Daws/SmartTHC-ESP32/blob/Version_1/ESP32-S3-Hardware.md).
+- **Hardware:** no display or encoder. An external 2.4 GHz antenna goes on the board's u.FL socket, and the board sits in a 3D-printed plastic box on the outside of the controller enclosure.
 - **Link:** the THC has its own ESP-NOW radio on FluidNC's channel. The pendant talks to FluidNC and to the THC, and FluidNC is not changed. Only status and settings go over the radio; the height control is local and wired.
 - **Standalone:** the THC saves its settings, so it keeps working without the pendant.
 
