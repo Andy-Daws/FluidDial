@@ -124,6 +124,8 @@ void next_layout(int delta);
 extern int32_t layout_num;
 extern int num_layouts;
 void redrawButtons();
+// Forget what is drawn, so that the next update_button_states() draws them all
+void invalidateButtons();
 // Redraw the on-screen buttons only if a button's look (Scene::buttonLook())
 // differs from what is on screen.
 void update_button_states();

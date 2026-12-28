@@ -195,7 +195,8 @@ public:
     void onEntry(void* arg) override {
         _was_running = jobRunning();
         // Opened while already Idle: Setup at once
-        _idle_since  = idle_no_job() ? (millis() - SETUP_DELAY_MS) | 1 : 0;
+        // (+ 1: the | 1 can add a millisecond, which showed Setup greyed first)
+        _idle_since  = idle_no_job() ? (millis() - SETUP_DELAY_MS - 1) | 1 : 0;
         _setup_shown = setup_ready();
         _run_seen    = jobRunning();
     }
