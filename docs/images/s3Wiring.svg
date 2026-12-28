@@ -57,7 +57,7 @@
 <text x="920" y="676" font-size="13" fill="#e3e8e5" text-anchor="middle" font-weight="700">GPIO46</text>
 <rect x="96" y="224" width="300" height="128" rx="10" fill="#fff" stroke="#c9ced8" stroke-width="1"/>
 <text x="112" y="253.0" font-size="15" fill="#16181d" text-anchor="start" font-weight="700">Hand-wheel encoder</text>
-<text x="112" y="273.0" font-size="15" fill="#16181d" text-anchor="start">TT EN11-HSM1BF20 · 20 detents</text>
+<text x="112" y="273.0" font-size="15" fill="#16181d" text-anchor="start">Bourns PEC11R-4225F-S0024</text>
 <text x="112" y="293.0" font-size="15" fill="#2e7d32" text-anchor="start">A → filter → GPIO47</text>
 <text x="112" y="313.0" font-size="15" fill="#6a1b9a" text-anchor="start">B → filter → GPIO48</text>
 <text x="112" y="333.0" font-size="15" fill="#16181d" text-anchor="start">Common (C) → GND</text>
@@ -69,7 +69,7 @@
 <text x="112" y="565.0" font-size="15" fill="#16181d" text-anchor="start" font-weight="700">Yellow button (right) · P9-111124</text>
 <rect x="96" y="628" width="300" height="56" rx="10" fill="#fff" stroke="#00838f" stroke-width="2"/>
 <text x="112" y="651.0" font-size="15" fill="#16181d" text-anchor="start" font-weight="700">Rotary push button</text>
-<text x="112" y="671.0" font-size="15" fill="#16181d" text-anchor="start">EN11 push switch, other side to GND</text>
+<text x="112" y="671.0" font-size="15" fill="#16181d" text-anchor="start">PEC11R push switch, other side to GND</text>
 <rect x="96" y="864" width="300" height="96" rx="10" fill="#eceef2" stroke="#16181d" stroke-width="2"/>
 <text x="112" y="897.0" font-size="15" fill="#16181d" text-anchor="start" font-weight="700">GND</text>
 <text x="112" y="917.0" font-size="15" fill="#16181d" text-anchor="start">Encoder common, push switch,</text>
@@ -81,7 +81,7 @@
 <text x="1220" y="331.0" font-size="15" fill="#16181d" text-anchor="start">Common GND</text>
 <text x="1220" y="351.0" font-size="15" fill="#16181d" text-anchor="start">UART1 at 1,000,000 baud.</text>
 <text x="1220" y="371.0" font-size="15" fill="#16181d" text-anchor="start">Not needed when using ESP-NOW.</text>
-<text x="1220" y="393.0" font-size="13" fill="#4a4f5a" text-anchor="start">J4 (CYD P1 order): 1 5V, 2 RX, 3 TX, 4 GND</text>
+<text x="1220" y="393.0" font-size="13" fill="#4a4f5a" text-anchor="start">J4: 1 TX, 2 RX, 3 GND (FluidNC's names)</text>
 <rect x="1204" y="628" width="340" height="56" rx="10" fill="#e3e6ea" stroke="#9aa1ad" stroke-width="1"/>
 <text x="1220" y="651.0" font-size="15" fill="#16181d" text-anchor="start" font-weight="700">GPIO45, GPIO46</text>
 <text x="1220" y="671.0" font-size="15" fill="#16181d" text-anchor="start">Strapping pins: leave unconnected</text>
@@ -99,5 +99,5 @@
 <text x="112" y="1022.75" font-size="14" fill="#16181d" text-anchor="start" font-weight="700">Before wiring</text>
 <text x="112" y="1041.75" font-size="14" fill="#16181d" text-anchor="start">The V2 schematic numbers the 2×16 header columns the other way round from Waveshare's pinout picture, so follow the GPIO names on the silkscreen.</text>
 <text x="112" y="1060.75" font-size="14" fill="#16181d" text-anchor="start">Buttons and switches are active-low: one side to the GPIO, the other to GND (firmware uses INPUT_PULLUP).</text>
-<text x="112" y="1079.75" font-size="14" fill="#16181d" text-anchor="start">The EN11's contacts are passive: it needs no supply wire, and the firmware's pull-ups on A, B and the push switch do the rest.</text>
+<text x="112" y="1079.75" font-size="14" fill="#16181d" text-anchor="start">The PEC11R's contacts are passive: it needs no supply wire, and the firmware's pull-ups on A, B and the push switch do the rest.</text>
 </svg>
