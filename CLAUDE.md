@@ -39,7 +39,7 @@ pio device monitor                       # serial monitor, 115200 baud (with esp
 
 Transports to FluidNC (`src/Transport.h`): wired UART (the default) or ESP-NOW, chosen on the first-boot screen or with Settings > Switch Mode. The Wi-Fi/WebSocket link, its access-point setup page and the Wi-Fi OTA update were removed (unreliable; as in dJOS1475/FluidDial-CYD v2.2.0). Firmware is updated over USB or with the web installer. The OTA partition layout is unchanged.
 
-Useful dev flag (commented out in `platformio.ini`): `-DDEV_SKIP_TO_SCENE=<sceneInstance>`. Others still in the code: `-DDEV_SKIP_TO_ESPNOW_PAIRING`, `-DDEV_SIMULATED_CONNECT`.
+Useful dev flag (commented out in `platformio.ini`): `-DDEV_SKIP_TO_SCENE=<sceneInstance>`. Others still in the code: `-DDEV_SKIP_TO_ESPNOW_PAIRING`, `-DDEV_SIMULATED_CONNECT`, `-DDEV_ALARM_TEST` (pretends a low battery).
 
 ## CYD pin assignments
 
@@ -52,6 +52,7 @@ Useful dev flag (commented out in `platformio.ini`): `-DDEV_SKIP_TO_SCENE=<scene
 | TFT CS | 15 |
 | Board-select / BOOT button | 0 (read at startup) |
 | Battery ADC (`CYD_BATTERY_ADC`) | 39 (multiplier 1534/1000, 11 dB attenuation) |
+| Speaker (SPEAK connector, `Beeper.cpp`, low battery alarm) | 26 (DAC 2) |
 
 ### Per variant (set in `init_resistive_cyd()` / `init_capacitive_cyd()`)
 

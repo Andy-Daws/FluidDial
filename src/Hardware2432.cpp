@@ -12,6 +12,7 @@
 
 #include "Hardware2432.hpp"
 #include "Drawing.h"
+#include "BatteryAlarm.h"
 #include "NVS.h"
 #include "Scene.h"
 
@@ -733,6 +734,9 @@ void update_events() {
         }
         touch.update(ms);
     }
+#ifdef CYD_BATTERY_ADC
+    battery_alarm_poll(touch.getCount() > 0);
+#endif
 }
 
 void ackBeep() {}

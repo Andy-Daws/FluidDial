@@ -3,6 +3,7 @@
 
 #include "System.h"
 #include "Drawing.h"
+#include "BatteryAlarm.h"
 #include "FluidNCModel.h"
 #include "RunCode.h"  // drawRunningCode()
 #include "alarm.h"
@@ -644,6 +645,9 @@ static void drawSignalOverlay() {
 void refreshDisplay() {
     drawSignalOverlay();
     drawBatteryLevelOverlay();
+#ifdef CYD_BATTERY_ADC
+    battery_alarm_draw();
+#endif
     display.startWrite();
     canvas.pushSprite(sprite_offset.x, sprite_offset.y);
     display.endWrite();
