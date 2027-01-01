@@ -454,90 +454,124 @@ static int         drawn_looks[n_buttons] = { -1, -1, -1 };  // as last drawn; -
 static std::string drawn_values[n_buttons];                 // Hidden buttons' text as last drawn
 static int drawn_focus             = -1;                // button_focus() as last drawn
 
-void redrawButtons() {
-    bool show   = !current_scene || current_scene->showButtons();
-    drawn_focus = button_focus();
-    display.startWrite();
-    for (int i = 0; i < n_buttons; i++) {
-        Point             position = layout->buttonsXY + layout->buttonOffset(i);
-        Scene::ButtonLook look     = button_look(i);
-        drawn_looks[i]             = (int)look;
-        display.fillRect(position.x, position.y, button_w, button_h, BLACK);
-        drawn_values[i].clear();
-        if (show && look == Scene::ButtonLook::Hidden) {
-            // No button: the scene's value in its place
-            drawn_values[i] = current_scene ? current_scene->buttonValue(i) : "";
-            extern const GFXfont* font[];  // Text.cpp
-            // Largest font that fits the button's space: MEDIUM is too wide
-            // for "100%", whose "%" was cut off by the next button's box
-            static constexpr int VALUE_MARGIN = 4;
-            fontnum_t            fn           = MEDIUM;
-            display.setFont(font[fn]);
-            for (fontnum_t smaller : { SMALL, TINY }) {
-                if (display.textWidth(drawn_values[i].c_str()) <= button_w - VALUE_MARGIN) {
-                    break;
-                }
-                fn = smaller;
-                display.setFont(font[fn]);
+// Draws button i with its top left corner at (at) of dst
+static void draw_button(LovyanGFX& dst, Point at, int i, Scene::ButtonLook look, bool focused) {
+    bool show = !current_scene || current_scene->showButtons();
+    dst.fillRect(at.x, at.y, button_w, button_h, BLACK);
+    drawn_values[i].clear();
+    if (show && look == Scene::ButtonLook::Hidden) {
+        // No button: the scene's value in its place
+        drawn_values[i] = current_scene ? current_scene->buttonValue(i) : "";
+        extern const GFXfont* font[];  // Text.cpp
+        // Largest font that fits the button's space: MEDIUM is too wide
+        // for "100%", whose "%" was cut off by the next button's box
+        static constexpr int VALUE_MARGIN = 4;
+        fontnum_t            fn           = MEDIUM;
+        dst.setFont(font[fn]);
+        for (fontnum_t smaller : { SMALL, TINY }) {
+            if (dst.textWidth(drawn_values[i].c_str()) <= button_w - VALUE_MARGIN) {
+                break;
             }
-            display.setTextColor(WHITE, BLACK);
-            display.setTextDatum(middle_center);
-            display.drawString(drawn_values[i].c_str(), position.x + button_half_wh, position.y + button_half_wh);
-            continue;
+            fn = smaller;
+            dst.setFont(font[fn]);
         }
-        if (show) {
-            int fill = look == Scene::ButtonLook::Blanked  ? DARKGREY
-                       : look == Scene::ButtonLook::Blue   ? BUTTON_BLUE
-                       : look == Scene::ButtonLook::Red    ? RED
-                       : look == Scene::ButtonLook::Green  ? GREEN
-                       : look == Scene::ButtonLook::Yellow ? YELLOW
-                       : look == Scene::ButtonLook::Orange ? ORANGE
-                                                           : button_colors[i];
-            display.fillCircle(position.x + button_half_wh, position.y + button_half_wh, 28, fill);
-            if (look != Scene::ButtonLook::Blanked) {
-                const char* filename = look == Scene::ButtonLook::Blue     ? "/blue_button.png"
-                                       : look == Scene::ButtonLook::Red    ? "/red_button.png"
-                                       : look == Scene::ButtonLook::Green  ? "/green_button.png"
-                                       : look == Scene::ButtonLook::Yellow ? "/yellow_button.png"
-                                       : look == Scene::ButtonLook::Orange ? "/orange_button.png"
-                                       : (i == 0)                          ? "/purple_button.png"
-                                       : (i == 1)                          ? "/orange_button.png"
-                                                                           : "/green_button.png";
-                // The .raw copy (tools/png2raw.py) needs no PNG decoder and
-                // its ~43 KB of heap; opaque, as the image covers the fill
-                // circle and its soft edge lies on the black outside it
-                mem_mark("other");
-                if (!drawRawFile(&display, filename, position.x + 10, position.y + 10, false, false)) {
-                    display.drawPngFile(LittleFS, filename, position.x + 10, position.y + 10, 60, 60, 0, 0, 0.0f, 0.0f, datum_t::top_left);
-                }
-                mem_mark(filename);
+        dst.setTextColor(WHITE, BLACK);
+        dst.setTextDatum(middle_center);
+        dst.drawString(drawn_values[i].c_str(), at.x + button_half_wh, at.y + button_half_wh);
+        return;
+    }
+    if (show) {
+        int fill = look == Scene::ButtonLook::Blanked  ? DARKGREY
+                   : look == Scene::ButtonLook::Blue   ? BUTTON_BLUE
+                   : look == Scene::ButtonLook::Red    ? RED
+                   : look == Scene::ButtonLook::Green  ? GREEN
+                   : look == Scene::ButtonLook::Yellow ? YELLOW
+                   : look == Scene::ButtonLook::Orange ? ORANGE
+                                                       : button_colors[i];
+        dst.fillCircle(at.x + button_half_wh, at.y + button_half_wh, 28, fill);
+        if (look != Scene::ButtonLook::Blanked) {
+            const char* filename = look == Scene::ButtonLook::Blue     ? "/blue_button.png"
+                                   : look == Scene::ButtonLook::Red    ? "/red_button.png"
+                                   : look == Scene::ButtonLook::Green  ? "/green_button.png"
+                                   : look == Scene::ButtonLook::Yellow ? "/yellow_button.png"
+                                   : look == Scene::ButtonLook::Orange ? "/orange_button.png"
+                                   : (i == 0)                          ? "/purple_button.png"
+                                   : (i == 1)                          ? "/orange_button.png"
+                                                                       : "/green_button.png";
+            // The .raw copy (tools/png2raw.py) needs no PNG decoder and
+            // its ~43 KB of heap; opaque, as the image covers the fill
+            // circle and its soft edge lies on the black outside it
+            mem_mark("other");
+            if (!drawRawFile(&dst, filename, at.x + 10, at.y + 10, false, false)) {
+                dst.drawPngFile(LittleFS, filename, at.x + 10, at.y + 10, 60, 60, 0, 0, 0.0f, 0.0f, datum_t::top_left);
             }
-            // Hand-wheel button mode: white ring around the button a push will press
-            if (i == drawn_focus && look != Scene::ButtonLook::Blanked) {
-                for (int r = 34; r <= 37; r++) {
-                    display.drawCircle(position.x + button_half_wh, position.y + button_half_wh, r, WHITE);
-                }
+            mem_mark(filename);
+        }
+        // Hand-wheel button mode: white ring around the button a push will press
+        if (focused && look != Scene::ButtonLook::Blanked) {
+            for (int r = 34; r <= 37; r++) {
+                dst.drawCircle(at.x + button_half_wh, at.y + button_half_wh, r, WHITE);
             }
         }
     }
-    display.endWrite();
+}
+
+// Draws the buttons whose bit is set in mask. Each is made up in a sprite and
+// copied to the screen in one go: drawn directly, the blanked square and then
+// the image coming in from LittleFS a few rows at a time are seen as a flicker.
+static void draw_buttons(uint32_t mask) {
+    // 12.8 KB, only while drawing; not when that would leave the radio short
+    static constexpr size_t MIN_FREE_BLOCK = 24 * 1024;
+    LGFX_Sprite             box(&display);
+    box.setColorDepth(16);
+    bool buffered = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) >= MIN_FREE_BLOCK && box.createSprite(button_w, button_h);
+
+    drawn_focus = button_focus();
+    for (int i = 0; i < n_buttons; i++) {
+        if (!(mask & (1u << i))) {
+            continue;
+        }
+        Point             position = layout->buttonsXY + layout->buttonOffset(i);
+        Scene::ButtonLook look     = button_look(i);
+        drawn_looks[i]             = (int)look;
+        if (buffered) {
+            draw_button(box, Point(0, 0), i, look, i == drawn_focus);
+        }
+        display.startWrite();
+        if (buffered) {
+            box.pushSprite(position.x, position.y);
+        } else {
+            draw_button(display, position, i, look, i == drawn_focus);
+        }
+        display.endWrite();
+    }
+}
+
+void redrawButtons() {
+    draw_buttons((1u << n_buttons) - 1);
+}
+
+void invalidateButtons() {
+    for (int& look : drawn_looks) {
+        look = -1;
+    }
 }
 
 void update_button_states() {
     if (!current_scene || !current_scene->showButtons()) {
         return;
     }
-    if (button_focus() != drawn_focus) {
-        redrawButtons();
-        return;
-    }
+    int      focus = button_focus();
+    uint32_t mask  = 0;
     for (int i = 0; i < n_buttons; i++) {
         Scene::ButtonLook look = button_look(i);
-        if ((int)look != drawn_looks[i] ||
+        if ((int)look != drawn_looks[i] || (i == focus) != (i == drawn_focus) ||
             (look == Scene::ButtonLook::Hidden && current_scene->buttonValue(i) != drawn_values[i])) {
-            redrawButtons();
-            return;
+            mask |= 1u << i;
         }
+    }
+    if (mask) {
+        draw_buttons(mask);
     }
 }
 

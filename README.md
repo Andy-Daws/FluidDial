@@ -182,6 +182,7 @@ Browse and load G-code files. The list is read from FluidNC each time Files is o
 - With a card in the pendant's SD slot, reading starts at once and the code is copied to the card, with comments and blank lines left out. While it is read, **Run** and **Simulate** are greyed; the bar shows the percentage and the lines read, then "Loaded".
 - Without a card, the file is read into RAM when Run is pressed (the bar shows the progress, and Cancel stops it), which limits how much of a large file is kept.
 - **Z check:** if **Z Axis** is Disabled on Plasma Setup and the file has a Z move, reading stops at the first one and asks "Z code found, but Z Axis is disabled. Load it anyway?" with its line number. **Yes** reads on (no more questions for that file); **No** drops the file and goes back to Files. To make a copy without the Z moves, use G-Code > Strip 'Z' Code.
+- **Probe check:** if **THC** is Enabled on Plasma Setup and the file has no probe line (G38.x), the Preview shows "No Z probing, THC is enabled" once the file is loaded, and **Run** asks "No Z probing found, but THC is enabled. Run it anyway?". **Yes** runs the job; **No** stays on the Preview. Simulate does not ask.
 
 The Preview's buttons:
 - **Purple:** Back.
@@ -263,7 +264,7 @@ Opened by Setup on the Plasma screen in Idle. It lists the plasma settings.
 | Z Axis | Enabled / Disabled | A powered Z: Homing, parking, Backup and Simulate follow it |
 | Z Jog | Enabled / Disabled | Shows or hides Z on the Jog screen. Needs Z Axis: disabling Z Axis also disables Z Jog, and Z Jog is greyed (and skipped) on the list until Z Axis is enabled again; it then stays Disabled until you enable it |
 | Frame Speed | File, or 250 to 2540 mm/min (10 to 100 in/min), 50 mm/min (2 in/min) a click, with 2540 (100 in/min) as the top mm step | The speed Framing traces at. **File** (the default) uses the file's highest cutting feed, up to 100 in/min. A program's header does not change it |
-| THC | Enabled / Disabled | Whether a torch height controller is fitted. Disabled (the default) greys out the THC icon on the main menu |
+| THC | Enabled / Disabled | Whether a torch height controller is fitted. Disabled (the default) greys out the THC icon on the main menu. Needs Z Axis, like Z Jog: disabling Z Axis also disables THC and greys it on the list; it then stays Disabled until you enable it. It also needs Z probing (see [THC](#thc)) |
 
 <img src="docs/images/plasmaSetupScene.png" width="240" alt="Plasma Setup list of settings with Back, Next and Select">
 
@@ -365,9 +366,11 @@ Opened by the **THC** icon on the main menu (Plasma Setup > THC must be Enabled)
 | Speed | The X/Y speed: yellow below the speed threshold, where the THC holds the height |
 | THC Link | OK (green), or No link (red) when no report has come for 1 s |
 
-The THC is a separate board: [SmartTHC](https://github.com/guiguijke/SmartTHC) ported to an **ESP32-S3-DevKitC-1U** (the [SmartTHC-ESP32](https://github.com/Andy-Daws/SmartTHC-ESP32) fork, branch Version_1).
+> **Note: the THC needs a powered Z axis and Z probing.** Leave **THC** Disabled on Plasma Setup if the machine has no Z axis (**Z Axis** Disabled), or if Z probing is not enabled. The THC works by moving Z, and it starts from the cut height, which is only correct if the program probes the material before each pierce. The pendant helps with both: disabling **Z Axis** also disables THC, and with THC Enabled, **Run** on a file without a probe line (G38.x) asks "No Z probing found, but THC is enabled. Run it anyway?". It only looks for a probe line anywhere in the file, so it does not check that every pierce is probed, and it cannot see probing done in a macro. Disabling THC on the pendant only greys out the THC icon; it does not switch off a THC that is fitted, so turn that off at its own enable switch.
 
-- **Hardware:** no display or encoder. An external 2.4 GHz antenna goes on the board's u.FL socket, and the board sits in a 3D-printed plastic box on the outside of the controller enclosure. The pin map and wiring are in the fork's [ESP32-S3-Hardware.md](https://github.com/Andy-Daws/SmartTHC-ESP32/blob/Version_1/ESP32-S3-Hardware.md).
+The THC is a separate board: [SmartTHC](https://github.com/guiguijke/SmartTHC) ported to an **ESP32-S3-DevKitC-1U**.
+
+- **Hardware:** no display or encoder. An external 2.4 GHz antenna goes on the board's u.FL socket, and the board sits in a 3D-printed plastic box on the outside of the controller enclosure.
 - **Link:** the THC has its own ESP-NOW radio on FluidNC's channel. The pendant talks to FluidNC and to the THC, and FluidNC is not changed. Only status and settings go over the radio; the height control is local and wired.
 - **Standalone:** the THC saves its settings, so it keeps working without the pendant.
 
@@ -389,11 +392,26 @@ Lists SmartTHC's seven settings, then **Pair THC**, and works like Plasma Setup:
 | PID Ki | 0 to 50, 0.5 a click | 7.5 |
 | PID Kd | 0 to 100, 0.5 a click | 2.0 |
 
-The ranges, steps and defaults are SmartTHC's. The THC's own saved settings are the reference: while it is linked, the list shows the values the THC is using. **Enter** saves a value on the pendant and sends it to the THC, which checks it, uses it and saves it; a value sent while the THC is not heard goes when it is. V Correction is only accepted with the arc off; otherwise "THC busy: change it after the cut" shows at the top for a few seconds. The THC keeps its saved copy, so it also works without the pendant.
+The ranges, steps and defaults are SmartTHC's. The THC's own saved settings are the reference: while it is linked, the list shows the values the THC is using. **Enter** saves a value on the pendant and sends it to the THC, which checks it, uses it and saves it; a value sent while the THC is not heard goes when it is. V Correction is only accepted with the arc off; otherwise "THC busy: try after cut" shows at the top for a few seconds. The THC keeps its saved copy, so it also works without the pendant.
 
 **Pair THC** (the last line) opens the pairing screen. If the THC is not paired, the search starts at once: power the THC on, or hold its BOOT button for 3 seconds, and it accepts pairing for 2 minutes after that. Its LED is cyan while it accepts pairing. Once paired, the screen shows the THC's address and firmware, with **Re-pair** (centre) and **Forget** (red, right). The pairing uses a P-256 key exchange and an encrypted ESP-NOW peer, and each setting change carries its own authentication tag, so it can't be replayed. The protocol is in [src/ThcLinkProtocol.h](src/ThcLinkProtocol.h); the same file is in the THC firmware.
 
 <img src="docs/images/thcSetupScene.png" width="240" alt="THC Setup list: Set Voltage 110V, V Correction 1.00, Cut Speed 1300mm/m, Speed Thresh 80%, PID Kp 30, Ki 7.5, Kd 2.0; Back, Next and Select"> <img src="docs/images/thcSetVoltageScene.png" width="240" alt="Set Voltage setting screen: 110V, 1V a click, 50V to 200V">
+
+### THC display
+
+An optional 2.8" screen for the THC itself: a resistive **ESP32-2432S028R** CYD running the `thcdisplay` build of this firmware. It has only the THC running screen and THC Setup, and works alongside the pendant. It has not been tested on hardware yet.
+
+- **Wiring:** its **P1** socket goes to the THC controller board's DISPLAY socket with a 4-wire 1.25 mm cable, pin 1 to pin 1: 5 V, TX, RX, GND. Check the cable first: some are made with the order reversed, which would put 5 V on the wrong pin. There is no pairing.
+- **Running screen:** the THC state, the measured arc voltage, the set voltage, Z correction and speed. **Setup** (centre) opens THC Setup when the THC is in Idle or Fault. When a cut starts, the display goes back to the running screen.
+- **THC Setup:** tap a line to open it, then tap or hold **-** and **+**. They stop at each end of the range. **Enter** sends the value to the THC, which saves it. With no link, the value is not changed.
+
+```sh
+pio run -e thcdisplay -t upload      # firmware
+pio run -e thcdisplay -t uploadfs    # button images
+```
+
+Unplug the P1 cable before connecting USB: they share the serial port and the 5 V supply.
 
 ---
 
@@ -413,7 +431,7 @@ This firmware is licensed under the GNU GPL v3 (see [LICENSE](LICENSE)). It buil
 
 ## Building and Flashing from Source
 
-Requires [PlatformIO](https://platformio.org/), either the PlatformIO IDE extension for VS Code or the CLI. There is one environment, `cyddial`. It handles both resistive and capacitive CYDs, with the buttons and ESP-NOW enabled.
+Requires [PlatformIO](https://platformio.org/), either the PlatformIO IDE extension for VS Code or the CLI. The pendant's environment is `cyddial`. It handles both resistive and capacitive CYDs, with the buttons and ESP-NOW enabled. A second one, `thcdisplay`, is only for the optional [THC display](#thc-display).
 
 ```sh
 pio run -e cyddial -t upload             # build and flash the firmware

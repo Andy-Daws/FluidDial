@@ -23,7 +23,8 @@
 //
 // THC: Enabled / Disabled, whether a torch height controller is fitted
 // (thc_enable, Settings.h). Disabled greys out the THC icon on the main
-// menu. Its screen works like Z Axis: centre Next, right Select.
+// menu. Its screen works like Z Axis: centre Next, right Select. Like Z Jog,
+// it is off, and greyed on the list, while Z Axis is disabled.
 //
 // Frame Speed: the feed Framing traces at (frame_speed_mm_min,
 // PlasmaSettings.h): "File" (the file's highest cutting feed) or a fixed
@@ -470,8 +471,8 @@ public:
         pop_scene();
     }
 
-    // Z Jog is greyed, and skipped, while Z Axis is disabled (it is off then)
-    static bool usable(int i) { return i != ZJog || z_home_enable; }
+    // Z Jog and THC are greyed, and skipped, while Z Axis is disabled (they are off then)
+    static bool usable(int i) { return (i != ZJog && i != THC) || z_home_enable; }
 
     // The next usable setting from i, steps of dir (+1 / -1), wrapping round
     static int step(int i, int dir) {
@@ -537,7 +538,7 @@ public:
             if (on) {
                 canvas.fillRoundRect(8, y - PITCH / 2, 224, PITCH, 6, BLUE);
             }
-            bool grey = !usable(i);  // Z Jog without Z Axis
+            bool grey = !usable(i);  // Z Jog, THC without Z Axis
             text(item_name(i), 12, y, grey ? DARKGREY : on ? WHITE : LIGHTGREY, TINY, middle_left);
             std::string v = item_value(i);
             size_t      u = v.find("mm/min");

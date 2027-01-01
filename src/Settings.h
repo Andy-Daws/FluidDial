@@ -19,6 +19,8 @@ extern bool z_jog_enable;
 // THC enable: whether a torch height controller (SmartTHC-ESP32) is fitted.
 // Default off. Saved as NVS key "thcEnable". Set on Plasma Setup > THC.
 // When off, the THC icon on the main menu is greyed out and does nothing.
+// Always off while Z Axis is disabled, like Z Jog: the THC works by moving Z.
+// When on, Preview's Run asks first if the file has no probing (G38.x).
 extern bool thc_enable;
 
 // Pendant units: inInches (FluidNCModel.h). Saved as NVS key "unitsInches"
@@ -27,6 +29,6 @@ extern bool thc_enable;
 void set_pendant_inches(bool inches);  // sets inInches and saves it
 
 void load_global_settings();
-void set_z_home_enable(bool enable);  // sets the flag and saves it (off also turns Z Jog off)
+void set_z_home_enable(bool enable);  // sets the flag and saves it (off also turns Z Jog and THC off)
 void set_z_jog_enable(bool enable);   // sets the flag and saves it
 void set_thc_enable(bool enable);     // sets the flag and saves it

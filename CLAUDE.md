@@ -33,7 +33,9 @@ pio device monitor                       # serial monitor, 115200 baud (with esp
 
 ### Environment
 
-`cyddial` is the only environment: CYD with resistive and capacitive touch (detected at runtime), `CYD_BUTTONS`, `CYD_BATTERY_ADC`, `USE_ESPNOW`, `USE_LOVYANGFX`.
+`cyddial` is the pendant (the default): CYD with resistive and capacitive touch (detected at runtime), `CYD_BUTTONS`, `CYD_BATTERY_ADC`, `USE_ESPNOW`, `USE_LOVYANGFX`.
+
+`thcdisplay` is a separate firmware for an optional display on the THC controller board: a resistive ESP32-2432S028R wired by P1 (UART0, 115200, `src/ThcWire.h`), with only the THC running screen and THC Setup. Its code is in `src/thcdisplay/`; it shares `THC.cpp` and `THCSetupScene.cpp` (`#ifdef THC_DISPLAY`), so build both environments after changing those. `ThcWire.h` and `ThcLinkProtocol.h` must stay identical to the THC firmware's copies.
 
 Transports to FluidNC (`src/Transport.h`): wired UART (the default) or ESP-NOW, chosen on the first-boot screen or with Settings > Switch Mode. The Wi-Fi/WebSocket link, its access-point setup page and the Wi-Fi OTA update were removed (unreliable; as in dJOS1475/FluidDial-CYD v2.2.0). Firmware is updated over USB or with the web installer. The OTA partition layout is unchanged.
 

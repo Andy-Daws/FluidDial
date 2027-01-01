@@ -244,9 +244,9 @@ namespace {
         int p     = r.param;
         switch ((Result)r.result) {
             case Result::Ok: break;
-            case Result::Busy: set_notice("THC busy: change it after the cut"); break;
+            case Result::Busy: set_notice("THC busy: try after cut"); break;
             case Result::OutOfRange: set_notice("THC: value out of range"); break;
-            default: set_notice("THC did not take the setting"); break;
+            default: set_notice("THC refused the setting"); break;
         }
         // The value now in use (STATUS would bring it too)
         if (p >= 0 && p < NUM_THC_PARAMS && p != thc_editing_param && !want_send[p] && std::isfinite(r.value) &&

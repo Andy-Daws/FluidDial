@@ -40,19 +40,21 @@ void activate_scene(Scene* scene, void* arg) {
     button_mode_scene_change();  // the new scene draws its own legends
     _previous_scene = current_scene;
     current_scene   = scene;
+    // The button strip. A scene that shows the buttons after one that did not:
+    // they are drawn once its legends say which are greyed (refreshDisplay()),
+    // not before that as well, which was seen as a flicker. A scene without
+    // them: the strip is cleared before the scene draws itself, so the home
+    // screen's status in it isn't wiped.
+    bool show = current_scene->showButtons();
+    if (show && !prev_show) {
+        invalidateButtons();
+    }
     current_scene->onEntry(arg);
-    // Redraw (or clear) the button strip before the scene draws itself, so a
-    // scene that uses the blank strip (home screen status) isn't wiped.
-    // Otherwise after: which buttons are greyed depends on the legends the
-    // new scene draws (refreshDisplay() updates them too).
-    bool strip_changed = current_scene->showButtons() != prev_show;
-    if (strip_changed) {
+    if (!show && prev_show) {
         redrawButtons();
     }
     current_scene->reDisplay();
-    if (!strip_changed) {
-        update_button_states();  // e.g. a button the old or new scene blanks
-    }
+    update_button_states();  // for a scene that did not call refreshDisplay()
 }
 void push_scene(Scene* scene, void* arg) {
     scene_stack.push_back(current_scene);

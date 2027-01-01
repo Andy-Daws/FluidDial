@@ -17,12 +17,14 @@ int       thc_editing_param = -1;
 uint32_t  thc_params_changes = 0;
 
 bool thc_linked() {
-    return thc_status.rx_ms != 0 && millis() - thc_status.rx_ms < THC_LINK_TIMEOUT_MS;
+    uint32_t rx = thc_status.rx_ms;  // read before millis(): a report may arrive in between
+    return rx != 0 && millis() - rx < THC_LINK_TIMEOUT_MS;
 }
 
 void thc_status_received(const ThcStatus& s) {
     thc_status       = s;
-    thc_status.rx_ms = millis() | 1;
+    uint32_t now     = millis();
+    thc_status.rx_ms = now ? now : 1;  // 0 means never; not later than now, or thc_linked() is false until then
 }
 
 const char* thc_state_text(ThcState s) {
@@ -114,7 +116,12 @@ std::string thc_param_range_hint(int p) {
         return "5 to 390in/min";
     }
     const ParamDef& d = PARAMS[p];
-    return thc_param_text(p, d.min) + " to " + thc_param_text(p, d.max);
+    std::string from = thc_param_text(p, d.min);
+    size_t      u    = from.find("mm/min");
+    if (u != std::string::npos) {
+        from.erase(u);  // the unit once: "100mm/min to 10000mm/min" is wider than the screen
+    }
+    return from + " to " + thc_param_text(p, d.max);
 }
 
 void load_thc_settings() {
