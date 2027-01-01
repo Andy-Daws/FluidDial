@@ -80,7 +80,7 @@ Two settings are on the **Settings** screen (main menu > Settings > More):
 
 ## Low battery alarm
 
-On battery power, the pendant beeps twice every 5 minutes from about 20% left, with a "Battery low" strip on the screen, and four times a minute from about 10%, with a red "Charge now" strip. A touch stops the beeps and the strip until the next time. Plugging in USB ends it. The level is estimated from the battery voltage (20% = 3.73 V, 10% = 3.69 V). The code is in `src/s3/BatteryAlarm.cpp` (`STAGES`).
+On battery power, the pendant beeps twice every 5 minutes from about 20% left, with a "Battery low" strip on the screen, and four times a minute from about 10%, with a red "Charge now" strip. A touch stops the beeps and the strip until the next time. Plugging in USB ends it. The level is estimated from the battery voltage (20% = 3.73 V, 10% = 3.69 V). The code is in `src/BatteryAlarm.cpp` (`STAGES`), shared with the CYD pendant.
 
 ## Before wiring
 

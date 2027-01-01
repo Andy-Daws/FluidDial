@@ -30,6 +30,7 @@ Wi-Fi (WebSocket), its captive-portal setup and Wi-Fi OTA updates were removed b
 - **THC** (in progress): screens for a torch height controller, [SmartTHC](https://github.com/guiguijke/SmartTHC) ported to an ESP32-S3 DevKit with an external antenna and its own ESP-NOW radio. The THC screen shows its running values, and THC Setup edits its settings and pairs the THC. The ESP-NOW link is written but not yet tested on hardware.
 - **Pendant SD card** (optional): holds a copy of the loaded file. This means there is no file-size limit for the running-code display, and Simulate reads the copy.
 - **Battery indicator** (experimental, `CYD_BATTERY_ADC`): the voltage is shown on the Settings screen.
+- **Low battery alarm** (experimental): with a speaker on the SPEAK connector, the pendant beeps twice every 5 minutes when the battery is down to 3.60 V, and four times a minute from 3.46 V, with a warning strip on the screen. A touch clears it until the next time. It needs a board whose battery voltage is shown on the Settings screen (not the resistive-touch CYD).
 - **Power off:** hold the red button for 5 s. The pendant goes into deep sleep, and a press of the red button wakes it.
 
 ---

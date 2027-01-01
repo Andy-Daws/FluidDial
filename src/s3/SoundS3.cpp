@@ -6,6 +6,7 @@
 
 #include "SoundS3.h"
 #include "HardwareS3.h"
+#include "../Beeper.h"
 #include <Arduino.h>
 #include <driver/i2s.h>
 
@@ -134,4 +135,15 @@ void s3_sound_stop() {
 }
 bool s3_sound_playing() {
     return s_on;
+}
+
+// Beeper.h
+void beep(int count, int hz, int on_ms, int off_ms) {
+    s3_beep(count, hz, on_ms, off_ms);
+}
+void beep_stop() {
+    s3_sound_stop();
+}
+void beep_poll() {
+    s3_sound_poll();
 }
