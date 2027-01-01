@@ -9,7 +9,6 @@
 #include <vector>
 #include <cstring>
 #include <esp_system.h>
-#include <SD.h>
 #include "PendantSD.h"
 
 namespace {
@@ -138,7 +137,7 @@ namespace {
         if (_open_path != path) {
             _open_f.close();
             _open_path = nullptr;
-            _open_f    = SD.open(path, FILE_READ);
+            _open_f    = PSD_FS.open(path, FILE_READ);
             if (!_open_f) {
                 return nullptr;
             }
@@ -150,13 +149,13 @@ namespace {
         if (n == 0) {
             return true;
         }
-        File f  = SD.open(path, FILE_APPEND);
+        File f  = PSD_FS.open(path, FILE_APPEND);
         bool ok = f && f.write((const uint8_t*)p, n) == n;
         f.close();
         return ok;
     }
     bool sd_truncate(const char* path) {
-        File f  = SD.open(path, FILE_WRITE);
+        File f  = PSD_FS.open(path, FILE_WRITE);
         bool ok = (bool)f;
         f.close();
         return ok;

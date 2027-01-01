@@ -28,6 +28,19 @@ extern bool thc_enable;
 // the Status screen, independent of FluidNC's G20/G21.
 void set_pendant_inches(bool inches);  // sets inInches and saves it
 
+#ifdef S3_PENDANT
+// Sleep timer: minutes without use until the pendant powers off; 0 = never.
+// Saved as NVS key "sleepMinutes". Set on Settings > Sleep Timer.
+extern int sleep_minutes;
+void       set_sleep_minutes(int minutes);  // sets and saves it
+
+// Shake to wake: how hard to shake, 1 (light) to SHAKE_EFFORT_MAX (hard).
+// Saved as NVS key "shakeEffort". Set on Settings > Shake to Wake.
+constexpr int SHAKE_EFFORT_MAX = 10;
+extern int    shake_effort;
+void          set_shake_effort(int effort);  // sets and saves it
+#endif
+
 void load_global_settings();
 void set_z_home_enable(bool enable);  // sets the flag and saves it (off also turns Z Jog and THC off)
 void set_z_jog_enable(bool enable);   // sets the flag and saves it

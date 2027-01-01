@@ -14,11 +14,26 @@
 #include "Drawing.h"
 #include "NVS.h"
 #include "Scene.h"
+#ifdef S3_PENDANT
+#    include "Backup.h"
+#    include "BrightnessScene.h"
+#    include "DryRun.h"
+#    include "FluidNCModel.h"
+#    include "Framing.h"
+#    include "Settings.h"
+#endif
 
 #include <driver/uart.h>
 #include "hal/uart_hal.h"
 
 #include "Transport.h"
+
+#ifdef S3_PENDANT
+#    include "s3/SleepS3.h"
+#    include "FluidNCModel.h"
+#    include "s3/HardwareS3.h"  // this file's CYD set-up is replaced by src/s3/
+#    include <esp_wifi.h>
+#endif
 
 #ifndef CYD_BATTERY_ADC_PIN
 #    define CYD_BATTERY_ADC_PIN GPIO_NUM_39
@@ -33,6 +48,7 @@
 m5::Touch_Class  xtouch;
 m5::Touch_Class& touch = xtouch;
 
+#ifndef S3_PENDANT
 static uint32_t read_panel_reg(lgfx::IBus* bus, int32_t pin_cs, uint_fast16_t cmd, uint8_t dummy_bits, uint8_t real_reads) {
     size_t        dlen     = 8;
     uint_fast16_t read_cmd = cmd;
@@ -64,6 +80,8 @@ static uint32_t read_panel_reg(lgfx::IBus* bus, int32_t pin_cs, uint_fast16_t cm
     return res;
 }
 
+#endif  // !S3_PENDANT
+
 // xdisplay is an instance of the concrete wrapper class "LGFX" with knowledge
 // of various details of the panel and touch
 LGFX_Device  xdisplay;
@@ -71,6 +89,7 @@ LGFX_Device& display = xdisplay;
 
 LGFX_Sprite canvas(&display);
 
+#ifndef S3_PENDANT
 uint8_t base_rotation = 2;
 
 // Turn the whole screen (display and touch together) 180 degrees, to suit
@@ -159,7 +178,7 @@ static void init_panel_ili9341() {
 
     display.setPanel(&p);
 }
-
+#endif  // !S3_PENDANT
 
 // Hard-wired push buttons, named by their physical cap colour:
 // red = left, blue = centre, yellow = right. (The on-screen buttons are
@@ -174,6 +193,8 @@ int yellow_button_pin = -1;  // yellow, right
 int rotary_button_pin = -1;
 
 int enc_a, enc_b;
+
+#ifndef S3_PENDANT
 
 lgfx::Touch_CST816S _touch_cst816s;
 
@@ -250,6 +271,8 @@ void init_resistive_cyd() {
     pinMode(yellow_button_pin, INPUT_PULLUP);
 }
 
+#endif  // !S3_PENDANT
+
 bool round_display = false;
 
 const int n_buttons      = 3;
@@ -312,6 +335,7 @@ nvs_handle_t hw_nvs;
 
 int32_t display_num = 0;
 
+#ifndef S3_PENDANT
 bool try_touch(const char* message) {
     dbg_printf("Trying %s\n", message);
     display.fillRect(0, 0, display.width(), display.height(), WHITE);
@@ -382,6 +406,8 @@ void choose_board() {
     }
 }
 
+#endif  // !S3_PENDANT
+
 void initButton(int n) {
     (void)n;
 }
@@ -401,6 +427,25 @@ static void initButtons() {
 void init_hardware() {
     hw_nvs = nvs_init("hardware");
 
+#ifdef S3_PENDANT
+    Serial.begin(115200);
+    // Debug output must not wait for a computer. Not 0: the core then counts
+    // its tries down past 0 and waits for ever once the buffer is full
+    Serial.setTxTimeoutMs(1);
+    s3_check_wake();           // may go straight back to sleep
+    if (!s3_init_display(display)) {
+        dbg_println("No display");
+    }
+    enc_a             = S3_ENC_A;
+    enc_b             = S3_ENC_B;
+    red_button_pin    = S3_RED_BTN;
+    centre_button_pin = S3_BLUE_BTN;
+    yellow_button_pin = S3_YELLOW_BTN;
+    rotary_button_pin = S3_ROTARY_BTN;
+    for (int pin : { red_button_pin, centre_button_pin, yellow_button_pin, rotary_button_pin, S3_BOOT_BTN }) {
+        pinMode(pin, INPUT_PULLUP);
+    }
+#else
     init_light();
     init_bus();
     // or ... 0x04, 1, 3) == 0x0
@@ -414,6 +459,7 @@ void init_hardware() {
     display.init();
 
     choose_board();
+#endif
 
     nvs_get_i32(hw_nvs, "layout", &layout_num);
 
@@ -722,7 +768,14 @@ bool screen_button_touched(bool pressed, int x, int y, int& button) {
     return false;
 }
 
+#ifdef S3_PENDANT
+static void power_off_if_unused();
+#endif
+
 void update_events() {
+#ifdef DEV_SCREEN_SERIAL
+    s3_dev_serial();
+#endif
     auto ms = lgfx::millis();
     if (touch.isEnabled()) {
         if (touch_debounce) {
@@ -733,10 +786,86 @@ void update_events() {
         }
         touch.update(ms);
     }
+#ifdef S3_PENDANT
+    power_off_if_unused();
+#endif
 }
 
 void ackBeep() {}
 
+#ifdef S3_PENDANT
+int battery_millivolts() {
+    return s3_battery_millivolts();
+}
+int battery_level() {
+    return s3_battery_level();
+}
+bool battery_charging() {
+    return s3_battery_charging();
+}
+
+// Power off: deep sleep, ended by a shake or by holding the red button
+// (s3/SleepS3.cpp). Waking is a full start, not a resume.
+void deep_sleep(int us) {
+    s3_display_sleep();
+    esp_wifi_stop();
+    s3_power_off(us / 1000000);
+}
+
+// Work that must not be cut short by the sleep timer: a job, motion, or one of
+// the pendant's own programs
+static bool machine_busy() {
+    bool resting = state == Idle || state == Alarm || state == ConfigAlarm || state == Critical || state == GrblSleep || state == Disconnected;
+    return !resting || myJobActive || backup_active() || dryrun_active() || framing_active();
+}
+
+// Two ways to power off by itself:
+// - The sleep timer (Settings > Sleep Timer): not used for sleep_minutes, and
+//   the machine at rest or not connected. The screen dims shortly before.
+// - A shake on a trip starts the pendant with nobody there: if it is not used
+//   and finds no machine, it powers off again after 30 s. Once used or
+//   connected, only the sleep timer counts.
+static void power_off_if_unused() {
+    static constexpr uint32_t UNATTENDED_MS = 30000;
+    static constexpr uint32_t DIM_MS        = 10000;
+    static bool               watching      = s3_woken_by_shake();
+    static uint32_t           since         = millis();  // last use
+    static int16_t            wheel         = get_encoder();
+    static bool               dimmed        = false;
+
+    bool used = touch.getCount() > 0 || get_encoder() != wheel;
+    for (int pin : { red_button_pin, centre_button_pin, yellow_button_pin, rotary_button_pin }) {
+        used |= digitalRead(pin) == LOW;
+    }
+    if (watching && (used || state != Disconnected)) {
+        watching = false;
+#ifdef DEV_SCREEN_SERIAL
+        s3_kept_on = touch.getCount() > 0        ? "touch"
+                     : get_encoder() != wheel    ? "hand wheel"
+                     : state != Disconnected     ? "machine connected"
+                                                 : "a button";
+        s3_kept_on_ms = millis() - since;
+#endif
+    }
+    if (used || machine_busy()) {
+        wheel = get_encoder();
+        since = millis();
+    }
+
+    uint32_t unused = millis() - since;
+    uint32_t limit  = sleep_minutes * 60000u;  // 0 = never
+    if ((watching && unused >= UNATTENDED_MS) || (limit && unused >= limit)) {
+        display.setBrightness(0);
+        deep_sleep(0);
+    }
+    bool dim = limit && unused + DIM_MS >= limit;
+    if (dim != dimmed) {
+        dimmed = dim;
+        int full = brightnessScene.getBrightness();
+        display.setBrightness(dim ? std::max(4, full / 5) : full);
+    }
+}
+#else
 int adc_millivolts(int pin) {
     return analogReadMilliVolts(pin);
 }
@@ -850,3 +979,4 @@ void deep_sleep(int us) {
     }
     esp_deep_sleep_start();  // never returns
 }
+#endif  // S3_PENDANT

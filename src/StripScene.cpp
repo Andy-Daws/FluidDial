@@ -21,7 +21,6 @@
 #include "PendantSD.h"
 #include "RunCode.h"     // the scan of the stripped lines (for Simulate / Run)
 #include "DryRun.h"      // dryrun_set_live()
-#include <SD.h>
 #include <string>
 #include <vector>
 #include <cctype>
@@ -163,7 +162,7 @@ class StripScene : public Scene {
         _phase   = Phase::Stopped;
         _message = why;
         if (!_out.empty() && psd_ready()) {
-            SD.remove(_out.c_str());  // no half-written copy left
+            PSD_FS.remove(_out.c_str());  // no half-written copy left
         }
         runcode_clear();  // the scan goes too, and the card's memory
         reDisplay();
@@ -207,8 +206,8 @@ public:
             stop("No SD card in the pendant");
             return;
         }
-        SD.mkdir(OUT_DIR);
-        File f  = SD.open(_out.c_str(), FILE_WRITE);  // empty it
+        PSD_FS.mkdir(OUT_DIR);
+        File f  = PSD_FS.open(_out.c_str(), FILE_WRITE);  // empty it
         bool ok = (bool)f;
         f.close();
         if (!ok) {
@@ -236,7 +235,7 @@ public:
                 ++_dropped;
             }
         }
-        File f  = SD.open(_out.c_str(), FILE_APPEND);
+        File f  = PSD_FS.open(_out.c_str(), FILE_APPEND);
         bool ok = f && f.write((const uint8_t*)buf.data(), buf.size()) == buf.size();
         f.close();
         if (!ok) {

@@ -7,6 +7,10 @@
 bool z_home_enable = false;
 bool z_jog_enable  = true;
 bool thc_enable    = false;
+#ifdef S3_PENDANT
+int sleep_minutes = 10;
+int shake_effort  = 5;
+#endif
 
 static nvs_handle_t settings_nvs = 0;
 
@@ -36,7 +40,35 @@ void load_global_settings() {
     v = inInches ? 1 : 0;
     nvs_get_i32(settings_nvs, "unitsInches", &v);
     inInches = v != 0;
+
+#ifdef S3_PENDANT
+    v = sleep_minutes;
+    nvs_get_i32(settings_nvs, "sleepMinutes", &v);
+    sleep_minutes = v < 0 ? 0 : v;
+
+    v = shake_effort;
+    nvs_get_i32(settings_nvs, "shakeEffort", &v);
+    shake_effort = v < 1 ? 1 : v > SHAKE_EFFORT_MAX ? SHAKE_EFFORT_MAX : v;
+#endif
 }
+
+#ifdef S3_PENDANT
+void set_sleep_minutes(int minutes) {
+    sleep_minutes = minutes;
+    if (open_settings()) {
+        nvs_set_i32(settings_nvs, "sleepMinutes", minutes);
+        nvs_commit(settings_nvs);
+    }
+}
+
+void set_shake_effort(int effort) {
+    shake_effort = effort;
+    if (open_settings()) {
+        nvs_set_i32(settings_nvs, "shakeEffort", effort);
+        nvs_commit(settings_nvs);
+    }
+}
+#endif
 
 void set_z_home_enable(bool enable) {
     z_home_enable = enable;

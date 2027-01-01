@@ -8,7 +8,13 @@
 void dbg_printf(const char* format, ...) {
     va_list args;
     va_start(args, format);
+#ifdef S3_PENDANT
+    char buf[200];
+    vsnprintf(buf, sizeof(buf), format, args);
+    dbg_print(buf);
+#else
     vprintf(format, args);
+#endif
     va_end(args);
 }
 

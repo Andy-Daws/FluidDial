@@ -386,8 +386,13 @@ static void power_off() {
     }
     drawBackground(BLACK);
     drawMenuTitle("Powering Off");
+#ifdef S3_PENDANT
+    centered_text("To power on: shake,", 110, LIGHTGREY, TINY);
+    centered_text("or hold the red button", 135, LIGHTGREY, TINY);
+#else
     centered_text("Press the red button", 110, LIGHTGREY, TINY);
     centered_text("to power on", 135, LIGHTGREY, TINY);
+#endif
     refreshDisplay();
     delay(1500);
     display.setBrightness(0);

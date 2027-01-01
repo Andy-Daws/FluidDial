@@ -1,6 +1,6 @@
 # ESP32-S3 pendant wiring
 
-Planned wiring for the port to the **Waveshare ESP32-S3-Touch-LCD-3.5B** (SKU 31137, 8 MB PSRAM, 320×480). There is no board yet, so check every pin against the real board before soldering.
+Wiring for the pendant firmware (`pio run -e s3pendant`) on the **Waveshare ESP32-S3-Touch-LCD-3.5B** (SKU 31137, 8 MB PSRAM, 320×480). The display, touch and I²C pins are confirmed on a real board. The buttons, encoder and FluidNC UART are not wired up yet, so check those pins before soldering.
 
 <img src="images/s3Wiring.svg" alt="ESP32-S3 pendant wiring: PEC11R hand-wheel encoder and its push switch, the three P9 buttons and FluidNC UART to the Waveshare ESP32-S3-Touch-LCD-3.5B header">
 
@@ -68,6 +68,15 @@ Planned wiring for the port to the **Waveshare ESP32-S3-Touch-LCD-3.5B** (SKU 31
 | USB | 19, 20 |
 | BOOT button (and IMU INT1) | 0 |
 | Audio codec MCLK (R61 0 Ω on V2) | 44 |
+
+## Power off and on
+
+Hold the red button for 5 s to power off (deep sleep). To power on, **shake the pendant**, or hold the red button for about 2 s. The motion sensor (QMI8658) signals movement on GPIO0, and the firmware starts only if it finds a real shake; otherwise it goes back to sleep with the screen dark. GPIO39 cannot wake the S3 from deep sleep, so the red button is checked once a second. After a shake, the pendant powers off again if nobody uses it and no machine answers for 30 s. The code is in `src/s3/SleepS3.cpp`.
+
+Two settings are on the **Settings** screen (main menu > Settings > More):
+
+- **Sleep Timer**: the pendant powers off when it has not been used for this long: 1 to 60 minutes (default 10), or Never. The screen dims 10 s before; any touch, button or turn of the wheel keeps it on. It counts while the machine is at rest (Idle or Alarm) or not connected, never during a job or other motion.
+- **Shake to Wake**: how hard to shake it, from 1 (light) to 10 (hard), default 5. Press **Try it** and shake the pendant within 6 s: it says whether that would have woken it (touch is off meanwhile). At the lightest settings, picking it up or driving with it may wake it too.
 
 ## Before wiring
 

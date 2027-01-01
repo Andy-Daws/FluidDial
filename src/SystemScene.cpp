@@ -9,6 +9,9 @@
 #include "Drawing.h"
 #include "System.h"
 #include "FluidNCModel.h"
+#ifdef S3_PENDANT
+#    include "s3/SleepScenes.h"
+#endif
 
 struct SysItem {
     const char* label;
@@ -19,13 +22,22 @@ static const SysItem items[] = {
     { "Restart",    ""                   },
     { "Orientation",    "" },
     { "Brightness", ""     },
+#ifdef S3_PENDANT
+    { "Sleep Timer", "" },
+    { "Shake to Wake", "" },
+#endif
 };
 static const int N_ITEMS = (int)(sizeof(items) / sizeof(items[0]));
 
 static constexpr int ITEM_H_ROUND     = 38;
 static constexpr int ITEM_PITCH_ROUND = 38;
+#ifdef S3_PENDANT
+static constexpr int ITEM_H_CYD       = 34;  // five items
+static constexpr int ITEM_PITCH_CYD   = 33;
+#else
 static constexpr int ITEM_H_CYD       = 40;
 static constexpr int ITEM_PITCH_CYD   = 42;
+#endif
 static constexpr int START_Y_ROUND    = 38;
 static constexpr int START_Y_CYD      = 46;
 
@@ -54,6 +66,14 @@ void SystemScene::activateSelected() {
         case 2:
             activate_scene(&brightnessScene);
             break;
+#ifdef S3_PENDANT
+        case 3:
+            activate_scene(&sleepTimerScene);
+            break;
+        case 4:
+            activate_scene(&shakeWakeScene);
+            break;
+#endif
     }
 }
 

@@ -399,9 +399,15 @@ void delay_ms(uint32_t ms) {
 }
 
 void dbg_write(uint8_t c) {
+#ifdef S3_PENDANT
+    Serial.write(c);  // the USB port
+#endif
 }
 
 void dbg_print(const char* s) {
+#ifdef S3_PENDANT
+    Serial.print(s);
+#endif
 }
 
 nvs_handle_t nvs_init(const char* name) {

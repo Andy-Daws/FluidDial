@@ -8,7 +8,7 @@ The main target is the **ESP32-2432S028 "Cheap Yellow Display" (CYD)**: a classi
 
 - The display controller is detected at runtime: the firmware reads register `0xDA` over SPI. A result of 0 means ILI9341, otherwise ST7789.
 - In `cyddial` builds the touch type is detected on first boot and saved to NVS (`hardware/display`). To force detection again, hold **BOOT (GPIO0)** during the first second after reset.
-- This fork builds for the CYD only. The upstream M5Dial, PiBot, USB-debug and SDL-simulator builds and their code were removed in Version_3.
+- This fork builds for the CYD and, on the `s3-35b` branch, the ESP32-S3 board (`s3pendant`, below). The upstream M5Dial, PiBot, USB-debug and SDL-simulator builds and their code were removed in Version_3.
 
 Board-specific code is in `src/Hardware2432.cpp` / `src/Hardware2432.hpp`.
 
@@ -36,6 +36,8 @@ pio device monitor                       # serial monitor, 115200 baud (with esp
 `cyddial` is the pendant (the default): CYD with resistive and capacitive touch (detected at runtime), `CYD_BUTTONS`, `CYD_BATTERY_ADC`, `USE_ESPNOW`, `USE_LOVYANGFX`.
 
 `thcdisplay` is a separate firmware for an optional display on the THC controller board: a resistive ESP32-2432S028R wired by P1 (UART0, 115200, `src/ThcWire.h`), with only the THC running screen and THC Setup. Its code is in `src/thcdisplay/`; it shares `THC.cpp` and `THCSetupScene.cpp` (`#ifdef THC_DISPLAY`), so build both environments after changing those. `ThcWire.h` and `ThcLinkProtocol.h` must stay identical to the THC firmware's copies.
+
+`s3pendant` is the same pendant firmware on the Waveshare ESP32-S3-Touch-LCD-3.5B (320x480 AXS15231B over QSPI, 16 MB flash, 8 MB PSRAM). Board code is in `src/s3/` (`S3_PENDANT`); layouts and buttons are still shared through `Hardware2432.cpp`. Scenes draw on a 240x320 picture in PSRAM, which a task on core 0 enlarges 4/3 and sends as whole frames. Wiring is in `docs/S3-Wiring.md`, flash layout in `partitions_s3.csv`. With `-DDEV_SCREEN_SERIAL` the board sends screen pictures and takes test taps over USB (`s3_dev_serial()`). Build environments one at a time, or with separate `PLATFORMIO_BUILD_DIR`s.
 
 Transports to FluidNC (`src/Transport.h`): wired UART (the default) or ESP-NOW, chosen on the first-boot screen or with Settings > Switch Mode. The Wi-Fi/WebSocket link, its access-point setup page and the Wi-Fi OTA update were removed (unreliable; as in dJOS1475/FluidDial-CYD v2.2.0). Firmware is updated over USB or with the web installer. The OTA partition layout is unchanged.
 

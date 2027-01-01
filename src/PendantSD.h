@@ -14,6 +14,14 @@
 
 #pragma once
 
+#ifdef S3_PENDANT  // the S3 board's socket is on the SD/MMC pins
+#    include <SD_MMC.h>
+#    define PSD_FS SD_MMC
+#else
+#    include <SD.h>
+#    define PSD_FS SD
+#endif
+
 // Mount the card if it is not mounted (tried again, at most every 10 s,
 // while there is no card, so one put in later is found). True if mounted.
 bool psd_mount();
