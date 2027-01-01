@@ -30,6 +30,7 @@
 
 #ifdef S3_PENDANT
 #    include "s3/SleepS3.h"
+#    include "s3/BatteryAlarm.h"
 #    include "FluidNCModel.h"
 #    include "s3/HardwareS3.h"  // this file's CYD set-up is replaced by src/s3/
 #    include <esp_wifi.h>
@@ -788,6 +789,7 @@ void update_events() {
     }
 #ifdef S3_PENDANT
     power_off_if_unused();
+    s3_battery_alarm_poll(touch.getCount() > 0);
 #endif
 }
 

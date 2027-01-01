@@ -5,6 +5,7 @@
 
 #include "HardwareS3.h"
 #include "SleepS3.h"
+#include "SoundS3.h"
 #include "../System.h"
 #include "AxsPanel.h"
 #include "SoftI2C.h"
@@ -76,7 +77,7 @@ int s3_i2c_read(uint8_t addr, uint8_t reg) {
 }
 
 // ── Pin expander: display reset on EXIO1, SD card CS on EXIO3 ─────────────────
-static constexpr uint8_t LCD_RST = 1 << 1, SD_CS = 1 << 3;
+static constexpr uint8_t LCD_RST = 1 << 1, SD_CS = 1 << 3, AMP_ON = 1 << 7;
 static constexpr uint8_t REG_OUT = 1, REG_DIR = 3;  // direction: 0 = output
 
 static bool init_expander() {
@@ -86,8 +87,9 @@ static bool init_expander() {
         return false;
     }
     out |= LCD_RST | SD_CS;  // CS high: the card is in SD mode, not SPI mode
+    out &= ~AMP_ON;          // speaker amplifier off
     s3_i2c_write(ADDR_TCA9554, REG_OUT, out);
-    s3_i2c_write(ADDR_TCA9554, REG_DIR, dir & ~(LCD_RST | SD_CS));
+    s3_i2c_write(ADDR_TCA9554, REG_DIR, dir & ~(LCD_RST | SD_CS | AMP_ON));
     delay(10);
     s3_i2c_write(ADDR_TCA9554, REG_OUT, out & ~LCD_RST);
     delay(20);
@@ -432,6 +434,7 @@ static int s_sleep_variant = 0;  // 1: asleep but not held in reset, to compare
 //   B s        motion sensor read failures in s seconds
 //   A s        send the motion readings for s seconds
 //   I          timings and free memory
+static void s3_dev_battery(int mv);
 void s3_dev_serial() {
     static uint32_t chatter_until = 0, chatter_ms = 0;
     if ((int32_t)(chatter_until - millis()) > 0 && millis() - chatter_ms >= 15) {
@@ -486,6 +489,16 @@ void s3_dev_serial() {
             case 'y':  // keep printing for a seconds, with or without a reader
                 chatter_until = millis() + a * 1000;
                 break;
+            case 'v':  // pretend to run on a battery of a mV (0: no)
+                s3_dev_battery(a);
+                break;
+            case 'Q':  // drive and level of the beeps, %
+                s3_sound_drive = a / 100.0f;
+                s3_sound_level = b / 100.0f;
+                break;
+            case 'q':  // a beeps of b Hz
+                Serial.printf("beep %d\n", s3_beep(a, b, 200, 150));
+                break;
             case 'z':  // to repeat the fault of a 0 ms wait
                 Serial.setTxTimeoutMs(a);
                 break;
@@ -529,7 +542,13 @@ void s3_dev_serial() {
 }
 #endif
 
+bool s3_speaker_amp(bool on) {
+    int out = s3_i2c_read(ADDR_TCA9554, REG_OUT);
+    return out >= 0 && s3_i2c_write(ADDR_TCA9554, REG_OUT, on ? out | AMP_ON : out & ~AMP_ON);
+}
+
 void s3_display_sleep() {
+    s3_sound_stop();
     _panel.stop();
 #ifdef DEV_SCREEN_SERIAL
     if (s_sleep_variant == 1) {
@@ -552,9 +571,30 @@ namespace {
         int  mv       = -1;
         bool charging = false;
     } _battery;
+    bool _usb = true;
+#ifdef DEV_SCREEN_SERIAL
+    int _pretend_mv = 0;  // > 0: as if running on a battery with this voltage
+#endif
+
+    // Level from the voltage, for a 1-cell LiPo at the pendant's light load.
+    // The AXP2101's own percentage is not set up for this cell
+    int level_of(int mv) {
+        static const int16_t curve[][2] = { { 4200, 100 }, { 4110, 90 }, { 4020, 80 }, { 3950, 70 }, { 3870, 60 }, { 3840, 50 },
+                                            { 3800, 40 },  { 3770, 30 }, { 3730, 20 }, { 3690, 10 }, { 3610, 5 },  { 3270, 0 } };
+        if (mv >= curve[0][0]) {
+            return 100;
+        }
+        for (int i = 1; i < 12; i++) {
+            if (mv >= curve[i][0]) {
+                return curve[i][1] + (mv - curve[i][0]) * (curve[i - 1][1] - curve[i][1]) / (curve[i - 1][0] - curve[i][0]);
+            }
+        }
+        return 0;
+    }
 
     void read_battery() {
         static uint32_t next_ms = 0;
+        static int      smooth  = 0;
         uint32_t        now     = millis();
         if ((int32_t)(now - next_ms) < 0) {
             return;
@@ -564,6 +604,16 @@ namespace {
         if (status < 0) {
             return;  // keep the last reading
         }
+#ifdef DEV_SCREEN_SERIAL
+        if (_pretend_mv) {
+            _usb     = false;
+            _battery.level    = level_of(_pretend_mv);
+            _battery.mv       = _pretend_mv;
+            _battery.charging = false;
+            return;
+        }
+#endif
+        _usb     = status & 0x20;
         _battery = {};
         if (!(status & 0x08)) {  // no battery fitted
             return;
@@ -571,14 +621,15 @@ namespace {
         int current       = s3_i2c_read(ADDR_AXP2101, 0x01);
         int high          = s3_i2c_read(ADDR_AXP2101, 0x34);
         int low           = s3_i2c_read(ADDR_AXP2101, 0x35);
-        int percent       = s3_i2c_read(ADDR_AXP2101, 0xA4);
         _battery.charging = current >= 0 && ((current >> 5) & 3) == 1;
         _battery.mv       = high < 0 || low < 0 ? -1 : (high & 0x1F) << 8 | low;
         if (_battery.mv < 2500 || _battery.mv > 4500) {  // the charger with nothing connected
             _battery = {};
+            smooth   = 0;
             return;
         }
-        _battery.level    = percent >= 0 && percent <= 100 ? percent : -1;
+        smooth         = smooth ? (smooth * 7 + _battery.mv) / 8 : _battery.mv;
+        _battery.level = level_of(smooth);
     }
 }
 
@@ -594,3 +645,12 @@ bool s3_battery_charging() {
     read_battery();
     return _battery.charging;
 }
+bool s3_usb_power() {
+    read_battery();
+    return _usb;
+}
+#ifdef DEV_SCREEN_SERIAL
+static void s3_dev_battery(int mv) {
+    _pretend_mv = mv;
+}
+#endif

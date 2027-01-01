@@ -43,5 +43,7 @@ void s3_display_sleep();
 
 // From the AXP2101 power chip. Level 0-100 or -1, millivolts or -1 (no battery)
 int  s3_battery_level();
+bool s3_usb_power();  // powered by USB, whether or not it is charging
+bool s3_speaker_amp(bool on);
 int  s3_battery_millivolts();
 bool s3_battery_charging();

@@ -67,7 +67,7 @@ Wiring for the pendant firmware (`pio run -e s3pendant`) on the **Waveshare ESP3
 | SD card (1-bit SD_MMC) | CLK 11, CMD 10, D0 9; CS/D3 on EXIO3 |
 | USB | 19, 20 |
 | BOOT button (and IMU INT1) | 0 |
-| Audio codec MCLK (R61 0 Ω on V2) | 44 |
+| Audio codec (ES8311, speaker) | MCLK 44 (R61 0 Ω on V2), BCLK 13, LRCK 15, data out 16, microphone 14; amplifier on EXIO7 |
 
 ## Power off and on
 
@@ -77,6 +77,10 @@ Two settings are on the **Settings** screen (main menu > Settings > More):
 
 - **Sleep Timer**: the pendant powers off when it has not been used for this long: 1 to 60 minutes (default 10), or Never. The screen dims 10 s before; any touch, button or turn of the wheel keeps it on. It counts while the machine is at rest (Idle or Alarm) or not connected, never during a job or other motion.
 - **Shake to Wake**: how hard to shake it, from 1 (light) to 10 (hard), default 5. Press **Try it** and shake the pendant within 6 s: it says whether that would have woken it (touch is off meanwhile). At the lightest settings, picking it up or driving with it may wake it too.
+
+## Low battery alarm
+
+On battery power, the pendant beeps twice every 5 minutes from about 20% left, with a "Battery low" strip on the screen, and four times a minute from about 10%, with a red "Charge now" strip. A touch stops the beeps and the strip until the next time. Plugging in USB ends it. The level is estimated from the battery voltage (20% = 3.73 V, 10% = 3.69 V). The code is in `src/s3/BatteryAlarm.cpp` (`STAGES`).
 
 ## Before wiring
 

@@ -3,6 +3,9 @@
 
 #include "System.h"
 #include "Drawing.h"
+#ifdef S3_PENDANT
+#    include "s3/BatteryAlarm.h"
+#endif
 #include "FluidNCModel.h"
 #include "RunCode.h"  // drawRunningCode()
 #include "alarm.h"
@@ -644,6 +647,9 @@ static void drawSignalOverlay() {
 void refreshDisplay() {
     drawSignalOverlay();
     drawBatteryLevelOverlay();
+#ifdef S3_PENDANT
+    s3_battery_alarm_draw();
+#endif
     display.startWrite();
     canvas.pushSprite(sprite_offset.x, sprite_offset.y);
     display.endWrite();
