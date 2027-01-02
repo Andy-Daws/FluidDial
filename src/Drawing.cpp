@@ -585,6 +585,15 @@ void drawSignalBars(int x0, int y_bot) {
     }
 }
 
+// As drawBatteryLevel() draws it: four fill levels, with or without the bolt
+int battery_icon() {
+    int level = battery_level();
+    if (level < 0) {
+        return -1;
+    }
+    return (level >= 75 ? 3 : level >= 50 ? 2 : level >= 25 ? 1 : 0) + (battery_charging() ? 4 : 0);
+}
+
 void drawBatteryLevel(int x0, int y_bot) {
     int level = battery_level();
     if (level < 0) return;

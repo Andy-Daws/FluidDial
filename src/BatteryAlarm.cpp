@@ -45,6 +45,20 @@ namespace {
     }
 }
 
+// Scenes draw the battery icon only when they redraw: ask for that when it
+// should look different. Called once a second; a new look must last 3 s, so
+// that a level on the edge of two looks does not redraw all the time.
+static void refresh_icon() {
+    static int shown = battery_icon(), seen = shown, times = 0;
+    int        now = battery_icon();
+    times          = now == seen ? times + 1 : 1;
+    seen           = now;
+    if (now != shown && times >= 3) {
+        shown = now;
+        request_redisplay();
+    }
+}
+
 void battery_alarm_poll(bool touched) {
     beep_poll();
 
@@ -63,6 +77,7 @@ void battery_alarm_poll(bool touched) {
         return;
     }
     read_ms = now;
+    refresh_icon();
     s_level = read_level();
     if (s_level < 0) {
         s_stage  = -1;

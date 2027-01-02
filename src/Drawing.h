@@ -111,6 +111,7 @@ void drawPngBackground(const char* filename);
 void drawSignalBars(int x0, int y_bot);
 
 void drawBatteryLevel(int x0, int y_bot);
+int  battery_icon();  // which look the battery icon has now; -1 = not shown
 
 void refreshDisplay();
 
