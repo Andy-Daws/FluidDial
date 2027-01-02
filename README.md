@@ -399,9 +399,9 @@ The ranges, steps and defaults are SmartTHC's. The THC's own saved settings are 
 
 ### THC display
 
-An optional 2.8" screen for the THC itself: a resistive **ESP32-2432S028R** CYD running the `thcdisplay` build of this firmware. It has only the THC running screen and THC Setup, and works alongside the pendant. It has not been tested on hardware yet.
+An optional 2.8" screen for the THC itself: an **ELEGOO 2.8" ESP32 display** (LCDWIKI E32R28T, resistive touch) running the `thcdisplay` build of this firmware. A resistive ESP32-2432S028R CYD has the same screen and touch pins. It has only the THC running screen and THC Setup, and works alongside the pendant. It has not been tested on hardware yet.
 
-- **Wiring:** its **P1** socket goes to the THC controller board's DISPLAY socket with a 4-wire 1.25 mm cable, pin 1 to pin 1: 5 V, TX, RX, GND. Check the cable first: some are made with the order reversed, which would put 5 V on the wrong pin. There is no pairing.
+- **Wiring:** its serial socket goes to the THC controller board's DISPLAY socket with a 4-wire 1.25 mm cable, pin 1 to pin 1: 5 V, GND, TX, RX. Check the cable first: some are made with the order reversed, which would put 5 V on the wrong pin. The ESP32-2432S028R's P1 socket has another order (5 V, TX, RX, GND), so its cable must be re-pinned. There is no pairing.
 - **Running screen:** the THC state, the measured arc voltage, the set voltage, Z correction and speed. **Setup** (centre) opens THC Setup when the THC is in Idle or Fault. When a cut starts, the display goes back to the running screen.
 - **THC Setup:** tap a line to open it, then tap or hold **-** and **+**. They stop at each end of the range. **Enter** sends the value to the THC, which saves it. With no link, the value is not changed.
 
@@ -410,7 +410,7 @@ pio run -e thcdisplay -t upload      # firmware
 pio run -e thcdisplay -t uploadfs    # button images
 ```
 
-Unplug the P1 cable before connecting USB: they share the serial port and the 5 V supply.
+Switch the THC off and unplug the display cable before connecting USB: they share the serial port and the 5 V supply.
 
 ---
 
